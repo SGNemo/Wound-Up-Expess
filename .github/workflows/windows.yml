@@ -12,7 +12,7 @@ permissions:
 jobs:
   spielen:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - name: Frisch geholt starten
@@ -31,10 +31,17 @@ jobs:
           exit $LASTEXITCODE
       - name: Anfang durchspielen, von der Geschichte bis zum Ende der ersten Fahrt
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 8  # ohne Grafikkarte, gemessen 3 bis 5 Minuten
         run: |
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
-          & $godot --path . --script res://tests/play_test.gd
+          & $godot --path . --script res://tests/play_test.gd -- --ohne-kurt
+          exit $LASTEXITCODE
+      - name: Aufzieher einstellen, Nachtfahrt, Bericht, Spielstand sichern
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --path . --script res://tests/play_test.gd -- --nur-kurt
           exit $LASTEXITCODE
       - name: Fensterzustände
         shell: pwsh

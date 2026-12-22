@@ -786,5 +786,8 @@ class RouteCard:
 			var wanted := str(roundi(_wanted.get(game, 0.0)))
 			draw_string(Hud.TEXT_FONT, Vector2(x + 29, 63), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Hud.CREAM)
 			var after := x + 33 + Hud.TEXT_FONT.get_string_size(wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-			draw_string(Hud.TEXT_FONT, Vector2(after, 62), "/ %d Plätze" % _places.get(game, 0.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.DIM)
+			var seats := "für %d" % _places.get(game, 0.0)
+			draw_string(Hud.TEXT_FONT, Vector2(after, 62), seats, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.DIM)
+			after += Hud.TEXT_FONT.get_string_size(seats, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 4.0
+			draw_texture_rect_region(Hud.ICONS, Rect2(after, 47, 18, 18), Hud.icon_region(Hud.Icon.SEAT), Hud.DIM)
 			x += 129.0

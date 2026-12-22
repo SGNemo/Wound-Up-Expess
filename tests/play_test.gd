@@ -1,7 +1,7 @@
 extends SceneTree
 ## Spielt den Anfang mit echten Klicks und Tasten durch, von der Geschichte bis zum
 ## Ende der ersten Fahrt. Braucht einen Bildschirm:
-##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon] [--nur-kurt]
+##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon] [--nur-kurt] [--ohne-kurt]
 ## --nur-waggon springt gleich zum zweiten Waggon, --nur-kurt zum Aufzieher.
 
 var _failures := 0
@@ -182,17 +182,20 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 	await _play_second_wagon(stage)
-	await _play_alone(stage)
+	if "--ohne-kurt" not in arguments:
+		await _play_alone(stage)
 	_finish()
 
 
 func _finish() -> void:
+	print("Fertig nach %d Sekunden" % (Time.get_ticks_msec() / 1000))
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "SPIELTEST OK")
 	quit(1 if _failures else 0)
 
 
 ## Zweiter Waggon: kaufen, umbauen, Strecke wählen, hinüberlaufen, in der Kurve werfen.
 func _play_second_wagon(stage: Stage) -> void:
+	print("Zweiter Waggon, Sekunde %d" % (Time.get_ticks_msec() / 1000))
 	var wheel: RouletteSim = _sim.get_module(&"curve_roulette")
 	var train: TrainSim = _sim.get_module(&"train")
 	_sim.buttons += 40_000
@@ -238,12 +241,13 @@ func _play_second_wagon(stage: Stage) -> void:
 	await _wait(7.0)
 	_check(stage.active != null and stage.active.title == "Roulette", "Heizer nicht am Roulette")
 	await _picture("25-roulette")
-	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg.
-	while train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC) < 0.9:
+	await _click_button("Auf Glut")
+	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg. Zwischen hier und
+	# dem Wurf vergehen ein paar Bilder, auf langsamen Rechnern gut eine Sekunde.
+	while not _curve_ahead(train):
 		_main.skip(0.3)
 		_sim.advance_to(_sim.now_usec + 300_000)
 	await process_frame
-	await _click_button("Auf Glut")
 	await _click_button("Werfen")
 	_check(wheel.last_bets.size() == RouletteGame.SECTOR and wheel.last_lean > 0.8, "Wurf in der Kurve geht nicht")
 	_check(_main.hud.hidden_buttons == wheel.last_payout, "Gewinn wird zu früh verraten")
@@ -280,6 +284,14 @@ func _play_second_wagon(stage: Stage) -> void:
 	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
 
 
+## Liegt der Zug bei jedem Wurf in den nächsten zwei Sekunden in der Kurve?
+func _curve_ahead(train: TrainSim) -> bool:
+	for tenth in 21:
+		if train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC + tenth * 100_000) < 0.9:
+			return false
+	return true
+
+
 ## Am Halt eine von drei Sachen mitnehmen, nicht die aus der Vorgabe.
 func _pick_bonus() -> void:
 	await _wait(0.5)
@@ -294,6 +306,7 @@ func _pick_bonus() -> void:
 
 ## Kurt einstellen, Zug allein fahren lassen, Bericht lesen, Spielstand sichern.
 func _play_alone(stage: Stage) -> void:
+	print("Aufzieher, Sekunde %d" % (Time.get_ticks_msec() / 1000))
 	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
 	await _run_to_end()
 	_sim.buttons += 2_000

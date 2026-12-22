@@ -49,12 +49,17 @@ func _init() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--nur="):
 			wanted = argument.trim_prefix("--nur=").split(",")
+	var ran := 0
 	for test in TESTS:
 		for part in wanted:
-			if String(test).contains(part):
+			# contains("") ist in Godot falsch, ohne Filter liefe sonst nichts.
+			if part.is_empty() or String(test).contains(part):
 				call(test)
+				ran += 1
 				break
-	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK" if wanted == PackedStringArray([""]) else "DIESE TESTS OK")
+	_check(ran > 0, "Kein Test passt zu --nur")
+	print("%d von %d Tests gelaufen" % [ran, TESTS.size()])
+	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK" if ran == TESTS.size() else "DIESE TESTS OK")
 	quit(1 if _failures else 0)
 
 
