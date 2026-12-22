@@ -50,5 +50,6 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Innenraum und Haus haben getrennte Lampen (`Patina.INSIDE_LAYER`). Neue Lampen im Waggon brauchen diese `light_cull_mask`. Qualm immer über `Haze`, im kleinen Fenster steht er still.
 - Alle Symbole liegen untereinander in `modules/slot/symbols.svg`, Reihenfolge wie in `slot_game.gd`, danach Knopf (10) und Lok (11).
 - Automat: Ketten ab 3 auf Nachbarwalzen zahlen überall. In den Freispielen füllt das gezogene Glutzeichen seine Walzen, sobald es auf 3 davon liegt. Zeiten stehen in `slot_sim.gd`, `slot_view.gd` zeigt sie nur.
+- Gewinnchancen: `slot_odds.gd` rechnet sie aus den Regeln aus, `slot_board.gd` zeigt sie (rechnet nebenher in einem Thread). Wer Gewichte oder Gewinne des Automaten ändert, erneuert dort `MEASURED` und `FREE_SPIN`; der Test vergleicht die Tafel mit echten Drehs.
 - Ein weiterer Automat ist ein eigenes Modul mit eigenem Spiel, eigener Simulation und Ansicht. Das Walzenbild (5x3) dafür ist `app/reel_screen.gd`, es kennt keine Regeln.
 - Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts.

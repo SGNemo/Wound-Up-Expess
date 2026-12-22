@@ -88,6 +88,12 @@ func _run() -> void:
 	await _wait(0.35)
 	await _picture("05-gewinn")
 	_check(_main.hud.hidden_buttons == 0, "Gewinn bleibt versteckt")
+	await _click_button("Gewinnchancen")
+	await _wait(3.0)
+	var boards := root.find_children("*", "SlotBoard", true, false)
+	_check(boards.size() == 1 and boards[0].is_visible_in_tree() and not boards[0]._result.is_empty(), "Tafel mit den Gewinnchancen fehlt")
+	await _picture("05a-gewinnchancen")
+	await _click_button("Gewinnchancen")
 
 	# Den Rest des Anfangs vorspulen.
 	while not _trip.can_depart(_sim):

@@ -5,6 +5,7 @@ render_mode unshaded, shadows_disabled;
 
 const vec2 SIZE = vec2(3.12, 1.98);
 const vec2 INNER = vec2(2.8, 1.66);
+const float BULGE = 0.72;  // 0 = flach, 1 = halbe Walze
 
 uniform sampler2D symbols : source_color, filter_linear_mipmap, repeat_disable;
 uniform float symbol_count = 12.0;  // Symbole untereinander in der Textur
@@ -91,7 +92,8 @@ vec3 frame(vec2 p) {
 
 void fragment() {
 	vec2 p = (UV - 0.5) * SIZE;
-	vec2 q = (p / INNER + 0.5) * vec2(5.0, 3.0);
+	// Walzen sind rund: Oben und unten rücken die Symbole zusammen.
+	vec2 q = (vec2(p.x / INNER.x, asin(clamp(p.y / INNER.y * 2.0 * BULGE, -1.0, 1.0)) / asin(BULGE) * 0.5) + 0.5) * vec2(5.0, 3.0);
 	vec2 dx = dFdx(q);
 	vec2 dy = dFdy(q);
 	if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(5.0, 3.0)))) {
@@ -119,9 +121,10 @@ void fragment() {
 			symbol = reel_color(reel, vec2(column, q.y - rest[reel]), dx, dy, zoom, filled ? fill_symbol[reel] : -1);
 			symbol.rgb *= symbol.a;
 		} else {
-			for (int i = 0; i < 5; i++) {
-				vec4 part = reel_color(reel, vec2(column, q.y - rest[reel] + (float(i) - 2.0) * blur[reel] / 5.0), dx, dy, zoom, -1);
-				symbol += vec4(part.rgb * part.a, part.a) / 5.0;
+			vec2 smear = vec2(dy.x, max(abs(dy.y), blur[reel] / 14.0));
+			for (int i = 0; i < 7; i++) {
+				vec4 part = reel_color(reel, vec2(column, q.y - rest[reel] + (float(i) - 3.0) * blur[reel] / 7.0), dx, smear, zoom, -1);
+				symbol += vec4(part.rgb * part.a, part.a) / 7.0;
 			}
 		}
 		color = color * (1.0 - symbol.a) + symbol.rgb;

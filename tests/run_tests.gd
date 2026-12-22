@@ -352,6 +352,11 @@ func _test_slot_odds() -> void:
 			upgrades.levels[id] = mini(setup[1], UpgradeSim.ALL[id]["levels"])
 		var paid := 0
 		var won := 0
+		var paid_spins := 0.0
+		var seen := {"any": 0, "even": 0, "dry": 0}
+		var chains: Array[PackedInt32Array] = []
+		for symbol in SlotGame.PAYING:
+			chains.append(PackedInt32Array([0, 0, 0]))
 		for spin in 120_000:
 			slot.hoard = SlotSim.HOARD if setup[0] else 0
 			simulation.buttons = 1000
@@ -359,9 +364,45 @@ func _test_slot_odds() -> void:
 			simulation.submit(&"slot", &"spin", {"stake": 10})
 			paid += 0 if slot.last_free else 10
 			won += slot.last_payout
+			if slot.last_free:
+				continue
+			paid_spins += 1.0
+			seen["any"] += int(slot.last_payout > 0)
+			seen["even"] += int(slot.last_payout >= 10)
+			seen["dry"] += int(slot.last_payout == 0 and slot.last_grid.count(SlotGame.TICKET) < SlotGame.TICKETS_NEEDED)
+			for hit in slot.last_hits:
+				chains[hit[0]][SlotGame.hit_length(hit) - 3] += 1
 		var rate := float(won) / paid
+		_check_board(setup[0], slot, simulation, seen, chains, paid_spins, rate)
 		print("  Vorrat %s, Stufe %d: %.1f %%" % [setup[0], setup[1], rate * 100.0])
 		_check(rate > setup[2] and rate < setup[3], "Rückzahlung %.3f" % rate)
+	_check(absf(SlotOdds.free_spin_average(false, 1) - SlotOdds.FREE_SPIN[false][0]) < 1e-4, "SlotOdds.FREE_SPIN ist veraltet")
+	var glow := PackedInt32Array([SlotGame.BELL, SlotGame.GEAR])
+	var random := RandomNumberGenerator.new()
+	random.seed = 9
+	var filled := {SlotGame.BELL: 0, SlotGame.GEAR: 0}
+	for spin in 40_000:
+		for fill in SlotGame.fills(SlotGame.new().draw_grid(random, false, glow), glow):
+			filled[fill[0]] += 1
+	for symbol in glow:
+		var told := SlotOdds.sum(SlotOdds.fill_chances(symbol, SlotGame.weights(false, glow)))
+		_check(absf(filled[symbol] / 40_000.0 - told) < 0.01, "%s füllt %d mal statt %.4f" % [SlotGame.NAMES[symbol], filled[symbol], told])
+	_check(SlotBoard.one_in(0.0072) == "1 von 140" and SlotBoard.one_in(0.125) == "1 von 8" and SlotBoard.one_in(5.28e-5) == "1 von 19.000", "Chancen falsch gerundet")
+
+
+## Was die Tafel am Automaten verspricht, muss im Spiel auch passieren.
+func _check_board(lucky: bool, slot: SlotSim, simulation: Simulation, seen: Dictionary, chains: Array[PackedInt32Array], spins: float, rate: float) -> void:
+	for key: String in seen:
+		_check(absf(seen[key] / spins - SlotOdds.MEASURED[lucky][key]) < 0.008, "%s: %.4f statt %.4f" % [key, seen[key] / spins, SlotOdds.MEASURED[lucky][key]])
+	for symbol in SlotGame.PAYING:
+		var told := SlotOdds.chain_chances(symbol, SlotGame.weights(lucky))
+		for i in 3:
+			var margin := 5.0 * sqrt(told[i] / spins) + 1.0 / spins
+			_check(absf(chains[symbol][i] / spins - told[i]) < margin, "%d x %s: %.5f statt %.5f" % [i + 3, SlotGame.NAMES[symbol], chains[symbol][i] / spins, told[i]])
+	var started := Time.get_ticks_usec()
+	var told_rate := SlotOdds.payback(lucky, SlotSim.EXTRA_FREE_SPINS * UpgradeSim.level_of(simulation, &"tickets"), slot.pressure_full(simulation))
+	print("  Tafel sagt %.1f %%, gerechnet in %.1f ms" % [told_rate * 100.0, (Time.get_ticks_usec() - started) / 1000.0])
+	_check(absf(rate - told_rate) < 0.06, "Tafel verspricht %.3f, es kommen %.3f" % [told_rate, rate])
 
 
 func _test_upgrades_and_mouse() -> void:
