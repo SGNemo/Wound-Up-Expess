@@ -22,6 +22,7 @@ var _plates := PackedFloat32Array()  ## Lage auf dem Blech und seine halbe Grö�
 var _joints := PackedFloat32Array()
 var _joint := Joint.NONE
 var _rivet := 0.014
+static var _blank := PackedFloat32Array([1.0, 0.0, 0.0, 1.0])  ## Tangenten für Teile ohne Blechlage
 var _parts := 0
 var _standing := -1.0  ## ab 0 fest vorgegeben, sonst aus der Lage
 
@@ -222,6 +223,15 @@ func pipe(points: Array[Vector3], radius: float, color: Color, finish := Finish.
 	return self
 
 
+## Dünner Draht: wenige Kanten, keine runden Ecken.
+func wire(points: Array[Vector3], radius: float, color: Color) -> TinMesh:
+	for i in points.size() - 1:
+		var way := points[i + 1] - points[i]
+		var turn := (Basis.looking_at(way) * Basis(Vector3.RIGHT, PI / 2.0)).get_euler() * (180.0 / PI)
+		barrel(radius, way.length(), color, (points[i] + points[i + 1]) / 2.0, turn, Finish.METAL, 4)
+	return self
+
+
 ## Schlauch durch eine Reihe von Ringen, jeder [Mitte: Vector3, Breite, Tiefe]. folds legt
 ## unten Falten wie bei einem Mantel, dents verbeult die Fläche. Nahe der Ringe gerundet.
 func tube(rings: Array, color: Color, finish: Finish, folds := 0.0, dents := 0.0, position := Vector3.ZERO, rotation := Vector3.ZERO, segments := 18) -> TinMesh:
@@ -369,17 +379,24 @@ func _append(points: PackedVector3Array, normals: PackedVector3Array, indices: P
 	var first := _vertices.size()
 	_wind(points, normals, indices)
 	_vertices.append_array(place * points)
-	var turned := place.basis.inverse().transposed()
-	for normal in normals:
-		_normals.append((turned * normal).normalized())
+	var count := points.size()
+	# Am Stück rechnen: Bei gedrehten Teilen ohne Streckung reicht die Drehung selbst.
+	if place.basis.is_equal_approx(place.basis.orthonormalized()):
+		_normals.append_array(Transform3D(place.basis, Vector3.ZERO) * normals)
+	else:
+		var turned := place.basis.inverse().transposed()
+		for normal in normals:
+			_normals.append((turned * normal).normalized())
 	for index in indices:
 		_indices.append(first + index)
-	_colors.resize(_vertices.size())
-	_kinds.resize(_vertices.size())
-	var kind := Vector2(finish, RUSTS[finish] if _rust < 0.0 else _rust)
-	for i in range(first, _vertices.size()):
-		_colors[i] = color
-		_kinds[i] = kind
+	var tints := PackedColorArray()
+	tints.resize(count)
+	tints.fill(color)
+	_colors.append_array(tints)
+	var sorts := PackedVector2Array()
+	sorts.resize(count)
+	sorts.fill(Vector2(finish, RUSTS[finish] if _rust < 0.0 else _rust))
+	_kinds.append_array(sorts)
 	_parts += 1
 	if plates.is_empty():
 		_fill_plain()
@@ -396,8 +413,10 @@ func _append(points: PackedVector3Array, normals: PackedVector3Array, indices: P
 
 ## Teile ohne Blechlage bekommen Platzhalter.
 func _fill_plain() -> void:
-	while _tangents.size() < _vertices.size() * 4:
-		_tangents.append_array([1.0, 0.0, 0.0, 1.0])
+	var missing := _vertices.size() * 4 - _tangents.size()
+	while _blank.size() < missing:
+		_blank.append_array(_blank)
+	_tangents.append_array(_blank.slice(0, missing))
 	_plates.resize(_vertices.size() * 4)
 	_joints.resize(_vertices.size() * 4)
 

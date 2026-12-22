@@ -11,6 +11,7 @@ func _init() -> void:
 	_test_position_depends_only_on_time()
 	_test_train_follows_timetable()
 	_test_track_is_closed_and_even()
+	_test_track_is_clear()
 	_test_vehicles_stay_rigid_and_on_track()
 	_test_commands_reach_module()
 	_test_train_stays_smooth()
@@ -136,6 +137,34 @@ func _test_track_is_closed_and_even() -> void:
 		var next := TrackPath.point_at((i + 1) * step)
 		_check(absf(here.distance_to(next) - step) < 1e-4, "Sprung bei s=%f" % (i * step))
 		_check((next - here).normalized().dot(TrackPath.direction_at((i + 0.5) * step)) > 0.9999, "Richtung bei s=%f" % (i * step))
+
+
+## Gerümpel, Masten und alles an den Halten lassen dem Zug Platz, auch in der Kurve.
+func _test_track_is_clear() -> void:
+	print("Nichts ragt ins Gleis")
+	var track: Array[Vector2] = []
+	for i in int(TrackPath.LENGTH * 2.0):
+		track.append(TrackPath.point_at(i * 0.5))
+	var stage := Node3D.new()
+	var parts := Clutter.build(stage)
+	parts.append_array(StationWorks.build(stage))
+	for part in parts:
+		# Die Szene läuft hier nicht, darum der Weg über den Elternknoten statt global_transform.
+		var parent := part.get_parent() as Node3D
+		var place := part.transform if parent == stage else parent.transform * part.transform
+		var closest := INF
+		var where := Vector3.ZERO
+		for point: Vector3 in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			point = place * point
+			if point.y < 0.2 or point.y > 2.9 or point.y > 0.45 and point.y < 0.55:
+				continue
+			for spot in track:
+				var away := spot.distance_squared_to(Vector2(point.x, point.z))
+				if away < closest:
+					closest = away
+					where = point
+		_check(sqrt(closest) > 1.0, "Teil %d steht %.2f neben dem Gleis bei %s" % [parts.find(part), sqrt(closest), where])
+	stage.free()
 
 
 func _test_vehicles_stay_rigid_and_on_track() -> void:

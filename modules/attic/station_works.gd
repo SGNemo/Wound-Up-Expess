@@ -26,7 +26,9 @@ static func platform(name: String) -> Dictionary:
 	return plan if is_instance_valid(plan.get("node")) else {}
 
 
-static func build(view: Node3D) -> void:
+## Gibt den Kleinkram je Bahnsteig zurück, damit das kleine Fenster ihn sparen kann.
+static func build(view: Node3D) -> Array[MeshInstance3D]:
+	var details: Array[MeshInstance3D] = []
 	for name in _plans:
 		var plan := _plans[name]
 		var at := TrackPath.point_at(plan["s"])
@@ -39,6 +41,9 @@ static func build(view: Node3D) -> void:
 		var t := TinMesh.new()
 		var lamps := _iron(t, plan)
 		t.build(place, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
+		var decor := TinMesh.new()
+		StationDecor.dress(decor, name, plan)
+		details.append(decor.build(place, Vector3.ZERO, 0.0, Patina.Use.HOUSE))
 		_letters(place, name, Vector3(0, 3.62 if plan["roof"] else 3.32, BACK + 1.34), 0.44, Color(0.95, 0.62, 0.3))
 		# Ein Licht je Bahnsteig, der Rest leuchtet nur selbst. Sonst rechnet jedes Dielenbrett alle mit.
 		var glow := OmniLight3D.new()
@@ -48,6 +53,7 @@ static func build(view: Node3D) -> void:
 		glow.omni_range = 7.0
 		glow.light_cull_mask = 1
 		place.add_child(glow)
+	return details
 
 
 static func _letters(view: Node3D, text: String, at: Vector3, size: float, color: Color, turn := 0.0) -> void:

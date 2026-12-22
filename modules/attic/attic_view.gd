@@ -12,6 +12,13 @@ const Finish := TinMesh.Finish
 const Joint := TinMesh.Joint
 
 var _haze: Haze
+var _dust: Dust
+var _fire: OmniLight3D
+var _shafts: Node3D  ## Lichtbahnen aus der Luke, im kleinen Fenster aus
+var _clock := 0.0
+var _small := false
+var _clutter: Array[MeshInstance3D] = []
+var _details: Array[MeshInstance3D] = []  ## Kleinkram der Bahnsteige
 var _shut := TinMesh.new()  ## Wände, durch die das Lampenlicht fällt
 var _environment := Environment.new()
 var _random := RandomNumberGenerator.new()
@@ -24,7 +31,8 @@ func setup(_sim: SimModule) -> void:
 	room.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
 	_shut.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_furnish()
-	StationWorks.build(self)
+	_clutter = Clutter.build(self)
+	_details = StationWorks.build(self)
 	_build_light()
 	var puffs := []
 	for i in 9:
@@ -33,17 +41,37 @@ func setup(_sim: SimModule) -> void:
 		puffs.append([Vector3(-26.0 + i * 9.0, 1.2, 8.0 + 3.0 * sin(i * 2.0)), 8.0, 0.14])
 	for i in 4:
 		puffs.append([STOVE + Vector3(-1.4 + i * 0.9, 3.2 + i * 1.3, 1.6), 4.2, 0.5, 0.05])
-	_haze = Haze.new(puffs, Color(0.46, 0.38, 0.32))
-	add_child(_haze)
 	stage.room_from = Vector3(14, 16, 34)
 	stage.room_at = Vector3(-2, 1, 3)
+	_haze = Haze.new(puffs, Color(0.46, 0.38, 0.32))
+	add_child(_haze)
+	_dust = Dust.new([[Vector3(14, 6, 9), Vector3(6, 6, 9), 90, 0.7], [Vector3(-4, 5, 5), Vector3(14, 5, 9), 110, 0.4], [Vector3(-24, 5, 4), Vector3(10, 5, 12), 70, 0.35]], 0.085, 0.9, Color(1.0, 0.82, 0.62))
+	add_child(_dust)
+	_build_shafts()
 	stage.follow_from = Vector3(4, 20, 30)  # von hier verdeckt auf der ganzen Strecke kein Möbel den Zug
 
 
 func refresh(delta: float) -> void:
 	_environment.glow_enabled = not stage.small
+	if _small != stage.small:
+		_save(stage.small)
 	if not stage.small and maxf(stage.openness, stage.back_openness) < 1.0:
 		_haze.advance(delta)
+		_dust.advance(delta)
+		_clock += delta
+		_fire.light_energy = 3.6 * (1.0 + 0.09 * sin(_clock * 5.3) + 0.07 * sin(_clock * 8.9 + 1.7))
+
+
+## Das kleine Fenster zeigt nur die Gegend um den Zug: Kleinkram fern vom Bild fällt weg, Staub
+## und Schatten des Gerümpels auch.
+func _save(small: bool) -> void:
+	_small = small
+	_dust.visible = not small
+	_shafts.visible = not small
+	for node in _details:
+		node.visibility_range_end = 21.0 if small else 0.0
+	for node: MeshInstance3D in _details + _clutter:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 func _build_room(room: TinMesh) -> void:
@@ -189,8 +217,8 @@ func _build_light() -> void:
 	lamp.directional_shadow_max_distance = 46.0
 	lamp.light_cull_mask = 1
 	add_child(lamp)
-	var fire := _add_glow(STOVE + Vector3(0.4, 2.2, 4.4), Color(1.0, 0.45, 0.18), 3.6, 12.0)
-	fire.omni_attenuation = 1.2
+	_fire = _add_glow(STOVE + Vector3(0.4, 2.2, 4.4), Color(1.0, 0.45, 0.18), 3.6, 12.0)
+	_fire.omni_attenuation = 1.2
 	_add_glow(Vector3(8.4, 5.6, 9.5), Color(1.0, 0.6, 0.26), 4.0, 12.0)
 	_add_glow(Vector3(LEFT + 6.0, 11.0, 3.0), Color(0.42, 0.56, 0.95), 5.0, 24.0)
 	_add_glow(Vector3(-20, 9.0, -8), Color(1.0, 0.62, 0.34), 3.0, 20.0)
@@ -235,6 +263,29 @@ func _build_light() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = _environment
 	add_child(world)
+
+
+## Mondlicht steht als blasse Bahn im Staub: von der Luke bis auf den Boden der Schleife.
+func _build_shafts() -> void:
+	_shafts = Node3D.new()
+	add_child(_shafts)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://modules/attic/shaft.gdshader")
+	var from := Vector3(16.0, 17.0, -9.0)
+	var to := Vector3(14.0, 0.0, 14.0)
+	var way := to - from
+	for i in 3:
+		var quad := QuadMesh.new()
+		quad.size = Vector2([3.4, 1.7, 2.2][i], way.length())
+		quad.material = material
+		var shaft := MeshInstance3D.new()
+		shaft.mesh = quad
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Die Breite zeigt quer zum Blick der Übersicht, die Länge am Licht entlang.
+		var up := -way.normalized()
+		var side := up.cross(stage.room_from - from).normalized()
+		shaft.transform = Transform3D(Basis(side, up, side.cross(up)), (from + to) / 2.0 + side * [-1.9, 0.9, 2.9][i])
+		_shafts.add_child(shaft)
 
 
 func _add_glow(at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
