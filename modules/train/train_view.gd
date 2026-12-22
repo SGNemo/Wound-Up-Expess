@@ -138,26 +138,28 @@ func _add_quad(tool: SurfaceTool, corners: Array, normals: Array) -> void:
 func _build_locomotive(wheelbase: float) -> Node3D:
 	var body := Node3D.new()
 	add_child(body)
-	Shapes.box(body, Vector3(0.95, 0.14, 2.45), _black, Vector3(0, 0.32, 0))
-	Shapes.box(body, Vector3(0.99, 0.05, 2.49), _brass, Vector3(0, 0.39, 0))
-	Shapes.box(body, Vector3(1.0, 0.18, 0.08), _red, Vector3(0, 0.3, -1.25))
+	var tin := TinMesh.new()
+	tin.box(Vector3(0.95, 0.14, 2.45), _black.albedo_color, Vector3(0, 0.32, 0))
+	tin.box(Vector3(0.99, 0.05, 2.49), _brass.albedo_color, Vector3(0, 0.39, 0), Vector3.ZERO, TinMesh.Finish.METAL)
+	tin.box(Vector3(1.0, 0.18, 0.08), _red.albedo_color, Vector3(0, 0.3, -1.25))
 	for x: float in [-0.32, 0.32]:
-		Shapes.cylinder(body, 0.09, 0.1, _steel, Vector3(x, 0.3, -1.33), Vector3(90, 0, 0))
+		tin.cylinder(0.09, 0.09, 0.1, _steel.albedo_color, Vector3(x, 0.3, -1.33), Vector3(90, 0, 0), TinMesh.Finish.METAL)
 
 	# Kessel mit Messingringen
-	Shapes.cylinder(body, 0.4, 1.55, _red, Vector3(0, 0.8, -0.35), Vector3(90, 0, 0))
+	tin.cylinder(0.4, 0.4, 1.55, _red.albedo_color, Vector3(0, 0.8, -0.35), Vector3(90, 0, 0))
 	for z: float in [-1.06, -0.6, 0.1]:
-		Shapes.cylinder(body, 0.415, 0.05, _brass, Vector3(0, 0.8, z), Vector3(90, 0, 0))
-	Shapes.cylinder(body, 0.34, 0.06, _black, Vector3(0, 0.8, -1.14), Vector3(90, 0, 0))
+		tin.cylinder(0.415, 0.415, 0.05, _brass.albedo_color, Vector3(0, 0.8, z), Vector3(90, 0, 0), TinMesh.Finish.METAL)
+	tin.cylinder(0.34, 0.34, 0.06, _black.albedo_color, Vector3(0, 0.8, -1.14), Vector3(90, 0, 0))
 	Shapes.cylinder(body, 0.1, 0.08, _window, Vector3(0, 0.8, -1.18), Vector3(90, 0, 0))
-	Shapes.cylinder(body, 0.11, 0.4, _black, Vector3(0, 1.32, -0.85), Vector3.ZERO, 0.17)
-	Shapes.cylinder(body, 0.18, 0.05, _brass, Vector3(0, 1.53, -0.85))
+	tin.cylinder(0.11, 0.17, 0.4, _black.albedo_color, Vector3(0, 1.32, -0.85))
+	tin.cylinder(0.18, 0.18, 0.05, _brass.albedo_color, Vector3(0, 1.53, -0.85), Vector3.ZERO, TinMesh.Finish.METAL)
 
 	# Führerhaus
-	Shapes.box(body, Vector3(0.92, 0.95, 0.75), _red, Vector3(0, 0.88, 0.75))
+	tin.box(Vector3(0.92, 0.95, 0.75), _red.albedo_color, Vector3(0, 0.88, 0.75))
 	Shapes.box(body, Vector3(0.94, 0.3, 0.4), _window, Vector3(0, 1.08, 0.75))
-	Shapes.box(body, Vector3(1.08, 0.07, 0.98), _black, Vector3(0, 1.39, 0.75))
+	tin.box(Vector3(1.08, 0.07, 0.98), _black.albedo_color, Vector3(0, 1.39, 0.75))
 
+	tin.build(body)
 	_key = Figures.key().build(body)
 	_key.position = Vector3(0, 1.16, -0.12)
 	_build_steam(body)
@@ -197,6 +199,7 @@ func _build_steam(body: Node3D) -> void:
 func _build_wagon(wheelbase: float) -> Node3D:
 	var body := Node3D.new()
 	add_child(body)
+	var tin := TinMesh.new()  # alles, was stehen bleibt
 	_roof = Node3D.new()
 	body.add_child(_roof)
 	_front = Node3D.new()
@@ -207,29 +210,27 @@ func _build_wagon(wheelbase: float) -> Node3D:
 	var window: StandardMaterial3D = _window.duplicate()
 	_fading = [green, cream, brass, window]
 
-	Shapes.box(body, Vector3(0.95, 0.1, 2.75), _black, Vector3(0, WAGON_FLOOR - 0.05, 0))
+	tin.box(Vector3(0.95, 0.1, 2.75), _black.albedo_color, Vector3(0, WAGON_FLOOR - 0.05, 0))
 	for side: float in [-1.0, 1.0]:
-		var wall := _front if side > 0.0 else body
-		var paint: Array[StandardMaterial3D] = [green, cream, brass]
-		if side < 0.0:
-			paint = [_green, _cream, _brass]
 		var x := side * 0.445
-		Shapes.box(body, Vector3(0.03, 0.1, WAGON_LENGTH), _green, Vector3(x, 0.51, 0))
-		Shapes.box(body, Vector3(0.05, 0.03, WAGON_LENGTH + 0.03), _brass, Vector3(x, 0.565, 0))
-		Shapes.box(wall, Vector3(0.03, 0.31, WAGON_LENGTH), paint[0], Vector3(x, 0.725, 0))
-		Shapes.box(wall, Vector3(0.05, 0.04, WAGON_LENGTH + 0.03), paint[2], Vector3(x, 0.88, 0))
-		Shapes.box(wall, Vector3(0.03, 0.06, WAGON_LENGTH), paint[1], Vector3(x, 0.93, 0))
-		Shapes.box(wall, Vector3(0.03, 0.08, WAGON_LENGTH), paint[1], Vector3(x, 1.28, 0))
+		tin.box(Vector3(0.03, 0.1, WAGON_LENGTH), _green.albedo_color, Vector3(x, 0.51, 0))
+		tin.box(Vector3(0.05, 0.03, WAGON_LENGTH + 0.03), _brass.albedo_color, Vector3(x, 0.565, 0), Vector3.ZERO, TinMesh.Finish.METAL)
+		_add_wall(tin if side < 0.0 else null, Vector3(0.03, 0.31, WAGON_LENGTH), green, Vector3(x, 0.725, 0))
+		_add_wall(tin if side < 0.0 else null, Vector3(0.05, 0.04, WAGON_LENGTH + 0.03), brass, Vector3(x, 0.88, 0))
+		_add_wall(tin if side < 0.0 else null, Vector3(0.03, 0.06, WAGON_LENGTH), cream, Vector3(x, 0.93, 0))
+		_add_wall(tin if side < 0.0 else null, Vector3(0.03, 0.08, WAGON_LENGTH), cream, Vector3(x, 1.28, 0))
 		for i in 6:
 			var outer := i == 0 or i == 5
-			Shapes.box(wall, Vector3(0.03, 0.28, 0.175 if outer else 0.2), paint[1], Vector3(x, 1.1, (i - 2.5) * (0.495 if outer else 0.5)))
+			_add_wall(tin if side < 0.0 else null, Vector3(0.03, 0.28, 0.175 if outer else 0.2), cream, Vector3(x, 1.1, (i - 2.5) * (0.495 if outer else 0.5)))
 		for i in 5:
 			_panes.append(Shapes.box(body, Vector3(0.012, 0.28, 0.3), window, Vector3(x, 1.1, (i - 2) * 0.5)))
 	for end: float in [-1.0, 1.0]:
-		Shapes.box(body, Vector3(0.9, 0.42, 0.03), _green, Vector3(0, 0.67, end * (WAGON_LENGTH / 2.0 - 0.015)))
-		Shapes.box(body, Vector3(0.9, 0.44, 0.03), _cream, Vector3(0, 1.1, end * (WAGON_LENGTH / 2.0 - 0.015)))
+		tin.box(Vector3(0.9, 0.42, 0.03), _green.albedo_color, Vector3(0, 0.67, end * (WAGON_LENGTH / 2.0 - 0.015)))
+		tin.box(Vector3(0.9, 0.44, 0.03), _cream.albedo_color, Vector3(0, 1.1, end * (WAGON_LENGTH / 2.0 - 0.015)))
 	var barrel := Shapes.cylinder(_roof, 0.52, 2.85, green, Vector3(0, 1.32, 0), Vector3(90, 0, 0))
 	barrel.scale = Vector3(1.0, 1.0, 0.36)  # flache Tonne
+
+	tin.build(body)
 
 	stage.interior = _build_interior(body)
 	for i in 2:
@@ -241,6 +242,14 @@ func _build_wagon(wheelbase: float) -> Node3D:
 			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), _steel)
 	assert(wheelbase < WAGON_LENGTH)
 	return body
+
+
+## Teil der Rückwand (fest) oder, ohne tin, der Vorderwand, die ausblendet.
+func _add_wall(tin: TinMesh, size: Vector3, material: StandardMaterial3D, position: Vector3) -> void:
+	if tin:
+		tin.box(size, material.albedo_color, position)
+	else:
+		Shapes.box(_front, size, material, position)
 
 
 ## Im Innenraum zeigt +X zur Lok und +Z zur offenen Seite, Maße in Figurengröße.
