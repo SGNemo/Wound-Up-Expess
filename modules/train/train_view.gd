@@ -146,6 +146,7 @@ func _age(delta: float) -> void:
 	if _tier >= 0:
 		stage.hud.announce(TIER_NEWS[tier][0], TIER_NEWS[tier][1])
 	_tier = tier
+	Plate.set_tier(tier)  # die Tafeln altern mit
 	for part in _tier_parts:
 		(part["node"] as Node3D).visible = tier >= part["from"] and tier <= part["to"]
 	for wagon in _letters.size():

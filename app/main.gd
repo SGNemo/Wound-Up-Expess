@@ -39,7 +39,15 @@ func _ready() -> void:
 	for view in _views:
 		view.submitted.connect(simulation.submit)
 	stage.start()
-	var menu := SaveMenu.new()
+	var menu := GameMenu.new()
+	menu.opened.connect(func(sheet: Control) -> void:
+		stage.scripted = true
+		hud.show_sheet(sheet))
+	menu.closed.connect(func(sheet: Control) -> void:
+		stage.scripted = false
+		hud.close_sheet(sheet))
+	menu.small_wanted.connect(window_states.toggle_small)
+	menu.quit_wanted.connect(func() -> void: get_tree().quit())
 	menu.export_wanted.connect(_export)
 	menu.import_wanted.connect(_import)
 	hud.add_menu(menu)
