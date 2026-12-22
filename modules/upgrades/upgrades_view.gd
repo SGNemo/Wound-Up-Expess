@@ -2,15 +2,17 @@ extends ModuleView
 ## Die Bar: Hier schenkt die Ratte aus, liefert gefundene Knöpfe ab und
 ## verkauft Verbesserungen.
 
+const ICONS: Dictionary[StringName, int] = {
+	&"mouse": Hud.Icon.RAT, &"speed": Hud.Icon.OIL, &"pressure": Hud.Icon.GAUGE,
+	&"stake": Hud.Icon.STAKE, &"tickets": Hud.Icon.TICKET, &"seats": Hud.Icon.SEAT,
+	&"wagon": Hud.Icon.WAGON, &"spots": Hud.Icon.SPOTS, &"chips": Hud.Icon.CHIP,
+}
 const SPOT := Vector3(-1.75, 0, -1.25)
 
 var _sim: UpgradeSim
 var _mouse: MouseSim
 var _keeper: Figure
-var _cards: Dictionary[StringName, Button] = {}
-var _names: Dictionary[StringName, Label] = {}
-var _effects: Dictionary[StringName, Label] = {}
-var _prices: Dictionary[StringName, Label] = {}
+var _cards: Dictionary[StringName, TinCard] = {}
 var _found := Hud.label("", 20, Hud.CREAM)
 var _collect_button: Button
 var _station: Station
@@ -24,7 +26,7 @@ func setup(sim: SimModule) -> void:
 	_mouse = simulation.get_module(&"mouse")
 	_build_bar()
 	_station = Station.new({
-		"title": "Bar", "range_x": Vector2(-2.7, -0.35), "stand": Vector2(-1.75, 0.75), "facing": 180.0,
+		"title": "Bar", "icon": Hud.Icon.BAR, "range_x": Vector2(-2.7, -0.35), "stand": Vector2(-1.75, 0.75), "facing": 180.0,
 		"camera_from": Vector3(-1.75, 3.5, 6.6), "camera_at": Vector3(-1.75, 0.75, -0.3),
 		"panel": _build_panel(), "primary": _press_collect,
 	})
@@ -82,12 +84,13 @@ func _build_bar() -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Bar")
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	panel.add_child(rows)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
+	top.add_child(Hud.icon(Hud.Icon.RAT, 26, Hud.GOLD))
 	_found.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_found)
 	_collect_button = Hud.button("Einsammeln", false)
@@ -105,23 +108,13 @@ func _build_panel() -> Control:
 	return panel
 
 
-func _build_card(id: StringName) -> Button:
-	var card := Hud.button("", false)
+func _build_card(id: StringName) -> TinCard:
+	var card := TinCard.new(Vector2(274, 78))
 	card.name = String(id)
-	card.custom_minimum_size = Vector2(282, 72)
+	card.picture = 36
+	card.show_picture(Hud.ICONS, Hud.icon_region(ICONS.get(id, Hud.Icon.HELP)), Hud.GOLD)
 	card.pressed.connect(func() -> void: submitted.emit(&"upgrades", &"buy", {"id": String(id)}))
-	var name_label := Hud.label("", 19, Hud.CREAM)
-	name_label.position = Vector2(14, 6)
-	var effect := Hud.label("", 15, Hud.DIM)
-	effect.position = Vector2(14, 29)
-	var price := Hud.label("", 19, Hud.GOLD)
-	price.position = Vector2(14, 47)
-	for label: Label in [name_label, effect, price]:
-		card.add_child(label)
 	_cards[id] = card
-	_names[id] = name_label
-	_effects[id] = effect
-	_prices[id] = price
 	return card
 
 
@@ -157,10 +150,14 @@ func refresh(delta: float) -> void:
 		var level: int = _sim.levels.get(id, 0)
 		var full := _sim.is_full(id)
 		var rich := not full and _sim.is_open(id) and stage.hud.visible_buttons() >= _sim.price(id)
-		_set_text(_names[id], "%s  %d/%d" % [UpgradeSim.ALL[id]["name"], level, UpgradeSim.ALL[id]["levels"]])
-		_set_text(_effects[id], _effect(id, level, full))
-		_set_text(_prices[id], "Fertig ausgebaut" if full else "braucht den zweiten Waggon" if not _sim.is_open(id) else "%s Knöpfe" % Hud.number(_sim.price(id)))
-		_prices[id].modulate = Color.WHITE if rich or full else Color(0.65, 0.6, 0.62)
+		_cards[id].show_text(UpgradeSim.ALL[id]["name"], _effect(id, level, full))
+		_cards[id].show_level(level, UpgradeSim.ALL[id]["levels"])
+		if full:
+			_cards[id].show_note("Fertig ausgebaut", Hud.GOLD)
+		elif not _sim.is_open(id):
+			_cards[id].show_note("Braucht den zweiten Waggon")
+		else:
+			_cards[id].show_price(_sim.price(id), rich)
 		_cards[id].disabled = not rich
 
 
@@ -184,7 +181,7 @@ func _effect(id: StringName, level: int, full: bool) -> String:
 	match id:
 		&"mouse":
 			now = "%d" % roundi(MouseSim.PER_MINUTE * pow(MouseSim.GROWTH, level))
-			next = "%d Knöpfe pro Minute" % roundi(MouseSim.PER_MINUTE * pow(MouseSim.GROWTH, level + 1))
+			next = "%d Knöpfe je Minute" % roundi(MouseSim.PER_MINUTE * pow(MouseSim.GROWTH, level + 1))
 		&"speed":
 			now = _seconds(level)
 			next = "%s s pro Dreh" % _seconds(level + 1)
@@ -209,7 +206,7 @@ func _effect(id: StringName, level: int, full: bool) -> String:
 		&"chips":
 			now = str(RouletteSim.CHIPS[RouletteSim.START_CHIPS + level - 1])
 			next = "" if full else "%d je Chip am Roulette" % RouletteSim.CHIPS[RouletteSim.START_CHIPS + level]
-	return "jetzt %s" % now if full else "%s, dann %s" % [now, next]
+	return "Jetzt %s" % now if full else "%s › %s" % [now, next]
 
 
 static func _seconds(level: int) -> String:
