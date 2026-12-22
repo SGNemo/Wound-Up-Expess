@@ -15,6 +15,7 @@ const MODULES: Array[Dictionary] = [
 	{"id": &"report", "view": "res://modules/report/report_view.gd"},
 	{"id": &"mouse", "sim": "res://modules/mouse/mouse_sim.gd"},
 	{"id": &"upgrades", "sim": "res://modules/upgrades/upgrade_sim.gd", "view": "res://modules/upgrades/upgrades_view.gd"},
+	{"id": &"pantry", "sim": "res://modules/pantry/pantry_sim.gd", "view": "res://modules/pantry/pantry_view.gd"},
 	{"id": &"debt", "sim": "res://modules/debt/debt_sim.gd", "view": "res://modules/debt/debt_view.gd"},
 	{"id": &"luggage", "sim": "res://modules/luggage/luggage_sim.gd", "view": "res://modules/luggage/luggage_view.gd"},
 	{"id": &"story", "sim": "res://modules/story/story_sim.gd", "view": "res://modules/story/story_view.gd"},

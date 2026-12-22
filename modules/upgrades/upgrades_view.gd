@@ -108,7 +108,7 @@ func _build_panel() -> Control:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	for id in UpgradeSim.ALL:
-		if not UpgradeSim.ALL[id].has("staff"):  # Personal stellt man an seinem Platz ein
+		if not UpgradeSim.ALL[id].has("staff") and not UpgradeSim.ALL[id].has("at_shelf"):  # gibt es an ihrem Platz
 			grid.add_child(_build_card(id))
 	rows.add_child(grid)
 	return panel

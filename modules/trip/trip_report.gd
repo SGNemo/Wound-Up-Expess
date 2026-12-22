@@ -10,11 +10,14 @@ var since_usec := 0  ## Abfahrt der ersten Fahrt darin
 var until_usec := 0
 var trips := 0
 var income := 0
+var sales := 0  ## der Teil davon aus den Vorräten
 var best := 0
 var best_route := &""
 var last: Array[int] = []  ## Ertrag der letzten Fahrten, älteste zuerst
 var guests: Dictionary[StringName, int] = {}  ## Gastart -> so viele fuhren mit
 var missed: Dictionary[StringName, int] = {}  ## Spiel -> so viele fanden dort keinen Platz
+var sold: Dictionary[StringName, int] = {}  ## Ware -> verkauft
+var short: Dictionary[StringName, int] = {}  ## Ware -> so oft war sie aus
 var boni: Dictionary[StringName, int] = {}  ## Bonus -> so oft an Bord
 
 
@@ -56,7 +59,12 @@ func save_state() -> Dictionary:
 		"seen": seen, "since_usec": since_usec, "until_usec": until_usec, "trips": trips, "income": income,
 		"best": best, "best_route": String(best_route), "last": last,
 		"guests": to_text(guests), "missed": to_text(missed), "boni": to_text(boni),
-	}
+	}.merged(pantry_state())
+
+
+## Der Teil, der mit den Vorräten dazukam.
+func pantry_state() -> Dictionary:
+	return {"sales": sales, "sold": to_text(sold), "short": to_text(short)}
 
 
 func load_state(data: Dictionary) -> void:
@@ -71,6 +79,9 @@ func load_state(data: Dictionary) -> void:
 	guests = from_text(data["guests"])
 	missed = from_text(data["missed"])
 	boni = from_text(data["boni"])
+	sales = int(data["sales"])
+	sold = from_text(data["sold"])
+	short = from_text(data["short"])
 
 
 ## Zähler für JSON, das nur Text als Schlüssel kennt.
