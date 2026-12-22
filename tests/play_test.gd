@@ -241,12 +241,13 @@ func _play_second_wagon(stage: Stage) -> void:
 	await _wait(7.0)
 	_check(stage.active != null and stage.active.title == "Roulette", "Heizer nicht am Roulette")
 	await _picture("25-roulette")
-	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg.
-	while train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC) < 0.9:
+	await _click_button("Auf Glut")
+	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg. Zwischen hier und
+	# dem Wurf vergehen ein paar Bilder, auf langsamen Rechnern gut eine Sekunde.
+	while not _curve_ahead(train):
 		_main.skip(0.3)
 		_sim.advance_to(_sim.now_usec + 300_000)
 	await process_frame
-	await _click_button("Auf Glut")
 	await _click_button("Werfen")
 	_check(wheel.last_bets.size() == RouletteGame.SECTOR and wheel.last_lean > 0.8, "Wurf in der Kurve geht nicht")
 	_check(_main.hud.hidden_buttons == wheel.last_payout, "Gewinn wird zu früh verraten")
@@ -281,6 +282,14 @@ func _play_second_wagon(stage: Stage) -> void:
 	await _wait(2.0)
 	await _picture("32-dachboden")
 	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
+
+
+## Liegt der Zug bei jedem Wurf in den nächsten zwei Sekunden in der Kurve?
+func _curve_ahead(train: TrainSim) -> bool:
+	for tenth in 21:
+		if train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC + tenth * 100_000) < 0.9:
+			return false
+	return true
 
 
 ## Am Halt eine von drei Sachen mitnehmen, nicht die aus der Vorgabe.
