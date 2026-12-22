@@ -72,7 +72,7 @@ func setup(sim: SimModule) -> void:
 	stage.interior.add_child(_bonus_props)
 	for spot in TripSim.MAX_SPOTS:
 		var sign := EdgeSign.new()
-		sign.position = Vector3(SPOTS[spot], 2.42, -1.62)
+		sign.position = Vector3(SPOTS[spot], 2.4, -1.5)
 		_home(spot).add_child(sign)
 		_edge_signs.append(sign)
 	_crowd = PlatformCrowd.new(simulation)
@@ -361,7 +361,7 @@ func _write_panel() -> void:
 		_edge_signs[spot].visible = TripSim.has_edges(simulation) and spot < _trip.spots(simulation)
 		_edge_signs[spot].show_edge(simulation.games[_trip.tables[spot]], _trip.edges[spot])
 	for station in _table_stations:
-		station.open = plural
+		station.open = plural and (not station.back or _trip.spots(simulation) > TripSim.FRONT_SPOTS)
 	for entry in _place_buttons:
 		var button: Button = entry["button"]
 		var spot: int = entry["spot"]

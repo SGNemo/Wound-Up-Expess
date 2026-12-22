@@ -323,7 +323,7 @@ func _test_slot_rules() -> void:
 	simulation.advance_to(slot.ready_usec)
 	simulation.buttons = 9
 	_check(not simulation.submit(&"slot", &"spin", {"stake": 20}), "mehr gesetzt als vorhanden")
-	simulation.buttons = 1_000_000
+	simulation.buttons = 10_000_000
 	var bonus_rounds := 0
 	for spin in 4000:
 		var held := simulation.buttons
@@ -1169,7 +1169,7 @@ func _test_debt_and_story() -> void:
 	var debt: DebtSim = simulation.get_module(&"debt")
 	var story: StorySim = simulation.get_module(&"story")
 	var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
-	simulation.buttons = 1_000_000
+	simulation.buttons = 10_000_000
 	_check(story.pending(simulation) == &"" and not simulation.submit(&"debt", &"pay"), "Schuldschein vor der ersten Fahrt")
 	_drive(simulation, 1)
 	_check(story.pending(simulation) == &"note", "Kapitel zum Schuldschein fehlt")
@@ -1202,7 +1202,7 @@ func _test_luggage() -> void:
 	_drive(simulation, 10)
 	_check(luggage.cases.is_empty(), "Koffer ohne Fundbüro")
 	debt.paid = 1
-	simulation.buttons = 1_000_000
+	simulation.buttons = 10_000_000
 	simulation.submit(&"debt", &"pay")
 	_check(luggage.cases.size() == LuggageSim.FIRST_CASES, "%d Koffer am Anfang" % luggage.cases.size())
 	_drive(simulation, 30)
@@ -1228,13 +1228,13 @@ func _test_luggage() -> void:
 		_drive(simulation, 1)
 		while not luggage.cases.is_empty():
 			auctions += 1
-			simulation.buttons = 1_000_000
+			simulation.buttons = 10_000_000
 			var level := auctions % LuggageGame.BIDS.size()
 			sizes[luggage.cases[0].size] = true
 			simulation.submit(&"luggage", &"bid", {"case": 0, "level": level})
 			var last := luggage.last
 			_check(last.won == (last.bid >= last.case.rivals.max()), "falscher Zuschlag")
-			_check(simulation.buttons == 1_000_000 + (last.value - last.bid if last.won else 0), "falsch abgerechnet")
+			_check(simulation.buttons == 10_000_000 + (last.value - last.bid if last.won else 0), "falsch abgerechnet")
 			_check(level < 3 or last.won, "höchstes Gebot verliert")
 			if last.won:
 				dry = 0 if last.piece != &"" else dry + 1

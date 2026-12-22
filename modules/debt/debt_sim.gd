@@ -7,10 +7,10 @@ extends SimModule
 ## jeweiligen Modul. Alle Zahlen sind Startwerte für die Testwoche.
 const RATES: Array[Dictionary] = [
 	{"price": 2000, "perk": "Stellschrauben für den Hausvorteil"},
-	{"price": 6000, "perk": "Das Fundbüro samt Kofferauktion", "wagon": true},
-	{"price": 20000, "perk": "Schrankkoffer im Fundbüro"},
-	{"price": 60000, "perk": "Überseekoffer im Fundbüro"},
-	{"price": 150000, "perk": "Der Zugbrief: 25 % mehr je Fahrt"},
+	{"price": 8000, "perk": "Das Fundbüro samt Kofferauktion", "wagon": true},
+	{"price": 75000, "perk": "Schrankkoffer im Fundbüro"},
+	{"price": 750000, "perk": "Überseekoffer im Fundbüro"},
+	{"price": 5000000, "perk": "Der Zugbrief: 25 % mehr je Fahrt"},
 ]
 
 ## So viele Raten braucht es.

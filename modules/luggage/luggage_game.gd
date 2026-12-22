@@ -7,8 +7,8 @@ extends RefCounted
 
 const SIZES: Array[Dictionary] = [
 	{"name": "Handkoffer", "base": 400},
-	{"name": "Schrankkoffer", "base": 2000},
-	{"name": "Überseekoffer", "base": 8000},
+	{"name": "Schrankkoffer", "base": 5000},
+	{"name": "Überseekoffer", "base": 40000},
 ]
 
 const BIDS: Array[float] = [0.4, 0.8, 1.5, 2.5]

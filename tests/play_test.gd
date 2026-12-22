@@ -385,7 +385,7 @@ func _play_debt(stage: Stage) -> void:
 	var debt: DebtSim = _sim.get_module(&"debt")
 	var luggage: LuggageSim = _sim.get_module(&"luggage")
 	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
-	_sim.buttons = 40_000
+	_sim.buttons = 400_000
 	await _listen(stage, "50-kapitel")
 	await _click_button("Schuldschein")
 	await _wait(4.0)
@@ -403,7 +403,7 @@ func _play_debt(stage: Stage) -> void:
 	await _wait(9.0)
 	await _click_button("Schuldschein")
 	await _wait(3.0)
-	await _click_button("Rate 2 zahlen: 6.000 Knöpfe")
+	await _click_button("Rate 2 zahlen: 8.000 Knöpfe")
 	_check(debt.paid == 2 and luggage.cases.size() == 2, "Fundbüro macht nicht auf")
 	await _listen(stage, "")
 	await _wait(4.0)
@@ -425,6 +425,7 @@ func _play_debt(stage: Stage) -> void:
 	luggage._put(1)
 	luggage.cases[1].load = 4
 	_sim.revision += 1
+	await _wait(0.5)
 	await _click(_card_center("koffer1"))
 	await _wait(1.0)
 	await _picture("57-ueberseekoffer")

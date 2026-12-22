@@ -1,6 +1,6 @@
 class_name PieceIcon
 extends TextureRect
-## Bild eines Sammelstücks aus pieces.svg. Was noch fehlt, ist nur ein Schatten.
+## Bild eines Sammelstücks aus pieces.svg. Was noch fehlt, ist nur ein matter Schatten.
 
 const ICONS := preload("res://modules/luggage/pieces.svg")
 
@@ -16,7 +16,7 @@ func _init(side: float) -> void:
 
 func show_piece(id: StringName, found: bool) -> void:
 	(texture as AtlasTexture).region = region(id)
-	self_modulate = Color.WHITE if found else Color(0, 0, 0, 0.55)
+	self_modulate = Color.WHITE if found else Color(0.34, 0.27, 0.21, 0.5)
 	tooltip_text = LuggageSim.PIECES[id] if found else "Fehlt noch"
 
 

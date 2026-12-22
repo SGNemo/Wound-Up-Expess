@@ -43,6 +43,13 @@ jobs:
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --path . --script res://tests/play_test.gd -- --nur-kurt
           exit $LASTEXITCODE
+      - name: Schuldschein, Hausvorteil und Kofferauktion
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --path . --script res://tests/play_test.gd -- --nur-koffer
+          exit $LASTEXITCODE
       - name: Fensterzustände
         shell: pwsh
         timeout-minutes: 3

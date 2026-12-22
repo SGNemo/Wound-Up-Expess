@@ -7,8 +7,8 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Start: `godot --path .`
 - Start mit Vorgaben: `godot --path . --rendering-method gl_compatibility -- --zustand=klein` (alle Parameter: `app/launch_options.gd`)
 - Test (gut 1 Minute): `godot --headless --script res://tests/run_tests.gd`, nur einzelne mit `-- --nur=winder,boni`
-- Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`
-- Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`, nur ein Teil mit `--nur-waggon` oder `--nur-kurt`
+- Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`, nur der Weg durch die Raten mit `-- --nur-schulden`
+- Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`, nur ein Teil mit `--nur-waggon`, `--nur-kurt` oder `--nur-koffer`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
 - Export: `godot --headless --export-release "Windows" build/windows/wound-up-express.exe` (Ordner muss existieren)
 - Messen (Windows, nur Release-Export): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
@@ -32,10 +32,13 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Herumlaufen und Zoomen sind reine Darstellung, solange sie im Spiel nichts bewirken.
 - Es gibt immer nur eine große Meldung (`Hud.announce`). Figuren und Möbel als `TinMesh` bauen, das spart Zeichenaufrufe. Was hinter geschlossenem Dach liegt, wird weder gezeichnet noch bewegt.
 - Messwerte nie schätzen. Nicht Gemessenes heißt „offen“.
-- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `roulette_game.gd`, `roulette_sim.gd`, `trip_sim.gd`, `boni.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
+- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `roulette_game.gd`, `roulette_sim.gd`, `trip_sim.gd`, `boni.gd`, `debt_sim.gd`, `luggage_game.gd`, `luggage_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
 - Es muss immer auch ohne Glück vorangehen: Die Ratte (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
 - Look: verrostete Bruchbude voller Qualm, die durch Upgrades zum Luxuszug wird. Der kleine Zug fährt durch ein riesiges Haus. Gäste tragen Mantel und eine Tiermaske aus Blech, je Sorte ein eigenes Tier; nur der Heizer (Spieler) trägt Gasmaske. Nichts Glattes, Buntes, Niedliches. Anzeigen „Glut“: dunkle Tafeln, glimmende Zahlen, Farben aus `hud.gd`.
-- Geschichte „Schrottgewinn“: Zug beim Kartenspielen gewonnen, Schulden beim Sparschwein, keiner traut dir den Luxuszug zu.
+- Geschichte „Schrottgewinn“: Zug beim Kartenspielen gewonnen, Schulden beim Sparschwein, keiner traut dir den Luxuszug zu. Vorbesitzer ist Herr Marder, er schreibt nur Briefe. Kapitel: Bedingung und Reihenfolge in `story_sim.gd`, Texte in `story_view.gd`. Sie kommen von selbst, wenn im Waggon Ruhe ist.
+- Schuldschein (`debt_sim.gd`): fünf Raten ohne Frist, jede schaltet etwas frei (Hausvorteil, Fundbüro, größere Koffer, Zugbrief). Neues, das man sich verdienen soll, gehört hier oder in die Bar.
+- Hausvorteil je Stellplatz (`TripSim.EDGES`, `edges`, vorgemerkt `planned_edges`): höher bringt mehr je Runde, aber Gäste bleiben kürzer. Keine Stufe darf immer die beste sein (Test prüft das).
+- Fundbüro (`modules/luggage`): Gebote sind verdeckt, der Inhalt steht schon beim Hinstellen fest und bleibt bis zum Deckel geheim (`Hud.hide_buttons`). Verlust höchstens das eigene Gebot. Die Hinweise müssen das beste Gebot ändern (Test prüft das). Sammelstücke: Eintrag in `LuggageSim.PIECES`, Bild in `pieces.svg` (gleiche Reihenfolge).
 - Oberflächen kommen alle aus `patina.gdshaderinc` (Materialien in `Patina`). `TinMesh` legt Farbe, Sorte und Rostneigung in die Eckpunkte; keine eigenen Materialien je Teil. `UpgradeSim.progress()` steuert Rost und Qualm stufenlos, `train_view.gd` tauscht bei `TIERS` ganze Teile aus (`_add_part`).
 - Wo etwas altert, folgt aus der Lage auf dem Blech, nie aus Zufallsflecken: `TinMesh` schreibt je Fläche Maß, Naht und Nietgröße in CUSTOM0/1 (`with_joint`), der Shader macht daraus Nieten, Schweißnähte, Kantenrost und Rostfahnen. `app/textures/skin*.webp` sind 7 Lagen untereinander (Rost, Blech, Holz, Stoff, Leder, Samt, Dielen), `chips.webp` ist die Abplatzmaske. Modelle in `app/props` haben Farben in den Eckpunkten und werden mit `TinMesh.prop` eingefügt.
 - Bauart des Zugs: genietet, anfangs voller geschweißter Flicken und vernagelter Fenster. Alles Blech am Zug steht in `works.gd`. Flicken gibt es früh und spät (`*_patches(late)`), beim Ausbau fallen sie nacheinander weg, die Nieten werden Messing.

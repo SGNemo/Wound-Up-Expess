@@ -10,13 +10,13 @@ var _text := Label3D.new()
 func _init() -> void:
 	var tin := TinMesh.new()
 	tin.with_joint(TinMesh.Joint.RIVETS, 0.012)
-	tin.box(Vector3(0.52, 0.25, 0.03), Color(0.1, 0.075, 0.06), Vector3.ZERO)
+	tin.box(Vector3(0.66, 0.31, 0.03), Color(0.1, 0.075, 0.06), Vector3.ZERO)
 	tin.with_joint(TinMesh.Joint.NONE)
 	for side: float in [-1.0, 1.0]:
-		tin.barrel(0.007, 0.22, Figures.IRON, Vector3(side * 0.2, 0.22, 0), Vector3.ZERO, TinMesh.Finish.METAL, 6)
+		tin.barrel(0.007, 0.22, Figures.IRON, Vector3(side * 0.26, 0.25, 0), Vector3.ZERO, TinMesh.Finish.METAL, 6)
 	tin.build(self)
 	_text.font = Hud.FONT
-	_text.font_size = 64
+	_text.font_size = 80
 	_text.pixel_size = 0.0025
 	_text.outline_size = 0
 	_text.position = Vector3(0, -0.005, 0.018)

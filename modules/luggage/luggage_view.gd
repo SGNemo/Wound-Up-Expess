@@ -36,7 +36,7 @@ var _seen_revision := -1
 
 var _title := Hud.label("", 21, Hud.CREAM)
 var _hint := Hud.label("", 17, Hud.DIM)
-var _case_row := HBoxContainer.new()
+var _case_row := HFlowContainer.new()
 var _case_buttons: Array[Button] = []
 var _bid_row := HBoxContainer.new()
 var _bids: Array[Button] = []
@@ -56,7 +56,7 @@ func setup(sim: SimModule) -> void:
 	_furnish()
 	_station = Station.new({
 		"title": "Fundbüro", "back": true, "range_x": Vector2(5.55, 6.8), "stand": Vector2(5.62, 0.45), "facing": 135.0,
-		"camera_from": Vector3(6.05, 2.75, 4.5), "camera_at": Vector3(6.3, 0.95, -0.7),
+		"camera_from": Vector3(6.35, 2.6, 3.7), "camera_at": Vector3(6.3, 0.98, -0.7),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": LuggageSim.is_open(simulation),
 	})
 	stage.stations.append(_station)
@@ -99,18 +99,18 @@ func _furnish() -> void:
 func _build_panel() -> Control:
 	var panel := Hud.panel()
 	var halves := HBoxContainer.new()
-	halves.add_theme_constant_override("separation", 26)
+	halves.add_theme_constant_override("separation", 18)
 	panel.add_child(halves)
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 560
+	rows.custom_minimum_size.x = 500
 	rows.add_theme_constant_override("separation", 8)
 	halves.add_child(rows)
 	for line: Label in [_title, _hint]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_title)
-	for row: HBoxContainer in [_case_row, _bid_row]:
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 8)
+	_case_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	_bid_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bid_row.add_theme_constant_override("separation", 8)
 	rows.add_child(_case_row)
 	var group := ButtonGroup.new()
 	for i in LuggageSim.SHELF + LuggageSim.MORE_SHELF:
@@ -124,7 +124,7 @@ func _build_panel() -> Control:
 	for level in LuggageGame.BIDS.size():
 		var button := Hud.button("", false)
 		button.name = "gebot%d" % level
-		button.custom_minimum_size.x = 132
+		button.custom_minimum_size.x = 119
 		button.pressed.connect(func() -> void: submitted.emit(&"luggage", &"bid", {"case": _picked, "level": level}))
 		_bids.append(button)
 		_bid_row.add_child(button)
