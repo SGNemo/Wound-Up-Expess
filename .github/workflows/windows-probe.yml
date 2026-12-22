@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           g=/c/godot/godot.exe
-          $g --headless --import > import.log 2>&1; grep -E 'ERROR' import.log
+          $g --headless --import > import.log 2>&1; grep -E 'ERROR' import.log || true
           $g --headless --script res://tests/run_tests.gd 2>&1 | tee tests.log
           grep -q 'ALLE TESTS OK' tests.log
           mkdir -p build/windows
