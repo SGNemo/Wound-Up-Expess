@@ -46,7 +46,7 @@ func _init(new_hud: Hud) -> void:
 	add_child(_camera)
 	_camera.fov = 34.0
 	_camera.near = 0.1
-	_camera.far = 60.0
+	_camera.far = 130.0
 
 
 ## Nach dem Aufbau aller Ansichten.
