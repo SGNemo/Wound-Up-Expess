@@ -1,6 +1,6 @@
 class_name MouseSim
 extends SimModule
-## Die Staubmaus sucht verlorene Knöpfe, auch wenn das Spiel zu ist. Ganz ohne
+## Die Ratte sucht verlorene Knöpfe, auch wenn das Spiel zu ist. Ganz ohne
 ## Glück: So geht es immer voran. Ihr Beutel fasst POUCH_HOURS, dann wartet sie.
 
 const PER_MINUTE := 60.0

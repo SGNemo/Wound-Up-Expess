@@ -1,16 +1,18 @@
 extends ModuleView
-## Der alte Automat, das Prunkstück des Waggons: Walzen, Gewinnlinien, Freispiele
-## und die Bedienung. Das Ergebnis steht beim Ziehen fest, hier wird es nur gezeigt.
+## Der Automat, das Prunkstück des Waggons, steckt in einem alten Lokkessel. Nieten heizen
+## das Feuer unten an, die große Druckanzeige zeigt, wie nah die Freispiele sind. Das Ergebnis steht beim Ziehen fest, hier wird es nur gezeigt.
 
 const SPOT := Vector3(-5.1, 0, -1.15)
-const SCREEN := Vector3(0, 1.86, 0.62)
+const SCREEN := Vector3(0, 2.05, 0.54)
+const GAUGE := Vector3(0, 3.44, 0.56)
+const GAUGE_SWING := 125.0  ## Grad links und rechts der Mitte
 const OVERSHOOT := 0.4  ## Walzen federn beim Halten leicht nach
 const HIT_SECONDS := 1.0  ## so lange bleibt jede Gewinnlinie stehen
 const START_GRID: Array[int] = [0, 5, 3, 1, 5, 4, 7, 5, 6, 4, 5, 2, 3, 5, 0]
 ## Ab diesem Vielfachen des Einsatzes die große Meldung.
 const TITLES: Dictionary[int, String] = {75: "Jackpot!", 30: "Riesengewinn!", 12: "Großer Gewinn!"}
-const NORMAL_TINT := Color(0.2, 0.035, 0.075)
-const FREE_TINT := Color(0.05, 0.09, 0.3)
+const NORMAL_TINT := Color(0.15, 0.06, 0.045)
+const FREE_TINT := Color(0.34, 0.09, 0.02)
 
 var _sim: SlotSim
 var _reels := ShaderMaterial.new()
@@ -19,7 +21,14 @@ var _seen_spin := 0
 var _spinning := false
 var _shown_free := 0  ## Freispiele vor dem laufenden Dreh, damit nichts verraten wird
 var _shown_factor := 1
+var _shown_pressure := 0
 var _handle: Node3D
+var _needle: Node3D
+var _heat := 0.0  ## gezeigter Druck, 0 bis 1
+var _embers := Shapes.glowing(Color(1.0, 0.34, 0.06), 1.0)
+var _fire := OmniLight3D.new()
+var _steam: Haze
+var _smoke: Haze
 var _marquee := Label3D.new()
 var _flash := OmniLight3D.new()
 var _coins := CPUParticles3D.new()
@@ -44,13 +53,14 @@ func setup(sim: SimModule) -> void:
 	_seen_spin = _sim.spin_usec
 	_shown_free = _sim.free_left
 	_shown_factor = _sim.free_factor
+	_shown_pressure = _sim.pressure
 	var machine := Node3D.new()
 	machine.position = SPOT
 	stage.interior.add_child(machine)
 	_build_machine(machine)
 	_station = Station.new({
 		"title": "Automat", "range_x": Vector2(-9.0, -2.95), "stand": Vector2(-3.05, 0.35), "facing": -95.0,
-		"camera_from": Vector3(-5.1, 2.75, 5.6), "camera_at": Vector3(-5.1, 1.52, -0.5),
+		"camera_from": Vector3(-4.75, 2.6, 7.9), "camera_at": Vector3(-4.75, 1.36, -0.6),
 		"panel": _build_panel(), "primary": _spin,
 	})
 	stage.stations.append(_station)
@@ -59,61 +69,128 @@ func setup(sim: SimModule) -> void:
 
 
 func _build_machine(machine: Node3D) -> void:
-	var black := Color(0.035, 0.03, 0.04)
-	var wine := Color(0.3, 0.02, 0.06)
-	var gold := Figures.GOLD
+	var iron := Color(0.3, 0.24, 0.21)
+	var rusty := Color(0.55, 0.33, 0.2)
+	var brass := Figures.BRASS
+	var metal := TinMesh.Finish.METAL
+	var middle := Vector3(0, 1.97, 0)
+	var radius := 1.84
+	var facing := Vector3(90, 0, 0)
 	var tin := TinMesh.new()
-	tin.box(Vector3(3.5, 0.14, 1.2), black, Vector3(0, 0.07, 0.05))
-	tin.box(Vector3(3.3, 2.9, 1.0), black, Vector3(0, 1.5, 0))
-	tin.box(Vector3(2.7, 0.46, 0.05), wine, Vector3(0, 0.44, 0.52))
-	tin.box(Vector3(2.8, 0.56, 0.04), gold, Vector3(0, 0.44, 0.5), Vector3.ZERO, TinMesh.Finish.METAL)
-	# Strahlen wie an einem alten Lichtspielhaus
-	for i in 7:
-		tin.box(Vector3(0.025, 0.42, 0.02), gold, Vector3((i - 3) * 0.13, 0.44, 0.55), Vector3(0, 0, (3 - i) * 11.0), TinMesh.Finish.METAL)
-	tin.box(Vector3(3.26, 2.12, 0.08), gold, SCREEN + Vector3(0, 0, -0.08), Vector3.ZERO, TinMesh.Finish.METAL)
-	tin.box(Vector3(2.5, 0.05, 0.36), gold, Vector3(0, 0.77, 0.66), Vector3.ZERO, TinMesh.Finish.METAL)
-	tin.box(Vector3(2.5, 0.1, 0.04), gold, Vector3(0, 0.8, 0.83), Vector3.ZERO, TinMesh.Finish.METAL)
-	# Krone in Stufen
+	# Kessel, von vorn gesehen, mit genietetem Ring
+	tin.cylinder(radius, radius, 1.2, iron, middle + Vector3(0, 0, -0.2), facing, TinMesh.Finish.LACQUER, 48)
+	tin.ring(radius - 0.09, radius + 0.09, rusty, middle + Vector3(0, 0, 0.4), facing, TinMesh.Finish.LACQUER, 56)
+	tin.ring(radius - 0.04, radius + 0.06, brass, middle + Vector3(0, 0, 0.05), facing, metal, 48)
+	for i in 30:
+		var angle := TAU * i / 30.0
+		tin.sphere(0.045, brass, middle + Vector3(cos(angle) * (radius - 0.17), sin(angle) * (radius - 0.17), 0.41), Vector3(1, 1, 0.7), Vector3.ZERO, metal, 8)
+	tin.box(Vector3(3.36, 2.2, 0.14), rusty, SCREEN + Vector3(0, 0, -0.08))
+	tin.box(Vector3(3.22, 2.08, 0.16), Figures.SOOT, SCREEN + Vector3(0, 0, -0.085), Vector3.ZERO, TinMesh.Finish.PLAIN)
+	for x: float in [-1.62, 1.62]:
+		for y: float in [-1.04, 1.04]:
+			tin.sphere(0.05, brass, SCREEN + Vector3(x, y, 0), Vector3.ONE, Vector3.ZERO, metal, 8)
+	# Schild und Feuerloch
+	tin.box(Vector3(2.3, 0.3, 0.1), Color(0.12, 0.09, 0.08), Vector3(0, 0.79, 0.56), Vector3(0, 0, -0.6))
+	tin.box(Vector3(2.38, 0.38, 0.06), rusty, Vector3(0, 0.79, 0.54), Vector3(0, 0, -0.6))
+	tin.box(Vector3(2.1, 0.6, 1.15), rusty, Vector3(0, 0.3, 0.02))
+	tin.box(Vector3(1.4, 0.46, 0.04), Figures.SOOT, Vector3(0, 0.32, 0.6), Vector3.ZERO, TinMesh.Finish.PLAIN)
+	for i in 6:
+		tin.box(Vector3(0.06, 0.44, 0.05), iron, Vector3((i - 2.5) * 0.24, 0.32, 0.63))
+	for y: float in [0.09, 0.55]:
+		tin.box(Vector3(1.5, 0.05, 0.06), iron, Vector3(0, y, 0.63))
+	for side: float in [-1.0, 1.0]:
+		tin.box(Vector3(0.42, 0.75, 1.0), iron, Vector3(side * 1.32, 0.34, -0.05), Vector3(0, 0, side * 16))
+	# Anzeigen: die große läuft mit, die kleinen klemmen
+	_add_dial(tin, GAUGE, 0.36)
+	for side: float in [-1.0, 1.0]:
+		var at := GAUGE + Vector3(side * 0.82, -0.17, -0.03)
+		_add_dial(tin, at, 0.19)
+		tin.box(Vector3(0.018, 0.15, 0.012), Color(0.55, 0.06, 0.04), at + Vector3(side * 0.03, 0.03, 0.05), Vector3(0, 0, side * -40), TinMesh.Finish.PLAIN)
+	# Schlot, Rohre, Ventilrad, Pfeife
+	tin.cylinder(0.24, 0.32, 0.9, iron, Vector3(-0.95, 3.95, -0.35), Vector3(0, 0, 2))
+	tin.cylinder(0.05, 0.05, 0.45, brass, Vector3(0.85, 3.8, 0.0), Vector3.ZERO, metal, 12)
+	tin.cylinder(0.08, 0.08, 0.16, brass, Vector3(0.85, 4.05, 0.0), Vector3.ZERO, metal, 12)
+	tin.cylinder(0.075, 0.075, 2.6, rusty, Vector3(-2.06, 1.9, 0.1), Vector3.ZERO, TinMesh.Finish.LACQUER, 14)
+	for y: float in [0.62, 3.18]:
+		tin.cylinder(0.075, 0.075, 0.75, rusty, Vector3(-1.72, y, 0.1), Vector3(0, 0, 90), TinMesh.Finish.LACQUER, 14)
+		tin.sphere(0.1, rusty, Vector3(-2.06, y, 0.1), Vector3.ONE, Vector3.ZERO, TinMesh.Finish.LACQUER, 12)
+	for y: float in [1.2, 2.6]:
+		tin.cylinder(0.11, 0.11, 0.1, iron, Vector3(-2.06, y, 0.1))
+	tin.ring(0.17, 0.22, Color(0.62, 0.16, 0.12), Vector3(-2.06, 1.9, 0.28), facing, TinMesh.Finish.LACQUER)
 	for i in 3:
-		tin.box(Vector3(3.0 - i * 0.55, 0.22, 0.8 - i * 0.12), black, Vector3(0, 3.05 + i * 0.22, 0))
-		tin.box(Vector3(3.04 - i * 0.55, 0.035, 0.84 - i * 0.12), gold, Vector3(0, 3.16 + i * 0.22, 0), Vector3.ZERO, TinMesh.Finish.METAL)
-	for side: float in [-1.0, 1.0]:
-		tin.cylinder(0.05, 0.05, 2.7, gold, Vector3(side * 1.66, 1.5, 0.46), Vector3.ZERO, TinMesh.Finish.METAL)
+		tin.box(Vector3(0.03, 0.4, 0.025), iron, Vector3(-2.06, 1.9, 0.28), Vector3(0, 0, i * 60))
 	tin.build(machine)
-	var neon := Shapes.glowing(Color(1.0, 0.12, 0.28), 1.6)
-	for side: float in [-1.0, 1.0]:
-		Shapes.box(machine, Vector3(0.05, 2.6, 0.05), neon, Vector3(side * 1.76, 1.5, 0.36))
+
+	var glow := TinMesh.new()
+	glow.box(Vector3(1.3, 0.4, 0.02), Color.WHITE, Vector3(0, 0.32, 0.615))
+	glow.build(machine).material_override = _embers
+	_fire.position = Vector3(0, 0.4, 1.15)
+	_fire.light_color = Color(1.0, 0.4, 0.1)
+	_fire.omni_range = 0.85
+	_fire.light_cull_mask = Patina.INSIDE_LAYER
+	machine.add_child(_fire)
+	_needle = Node3D.new()
+	_needle.position = GAUGE + Vector3(0, 0, 0.055)
+	machine.add_child(_needle)
+	TinMesh.new() \
+		.box(Vector3(0.028, 0.32, 0.012), Color(0.62, 0.05, 0.03), Vector3(0, 0.1, 0), Vector3.ZERO, TinMesh.Finish.PLAIN) \
+		.cylinder(0.035, 0.035, 0.03, brass, Vector3.ZERO, facing, metal, 12) \
+		.build(_needle)
 
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3.12, 1.98)
 	_reels.shader = preload("res://modules/slot/reels.gdshader")
 	_reels.set_shader_parameter("symbols", Hud.SYMBOLS)
+	_reels.set_shader_parameter("surfaces", Patina.SURFACES)
 	_reels.set_shader_parameter("grid", _grid)
 	Shapes.add_mesh(machine, quad, _reels, SCREEN)
 
 	_marquee.font = Hud.FONT
 	_marquee.font_size = 96
-	_marquee.pixel_size = 0.0034
+	_marquee.pixel_size = 0.0026
 	_marquee.outline_size = 0
-	_marquee.modulate = Hud.GOLD
-	_marquee.position = Vector3(0, 3.17, 0.45)
+	_marquee.modulate = Color(1.0, 0.55, 0.2)
+	_marquee.position = Vector3(0, 0.79, 0.625)
 	machine.add_child(_marquee)
 
 	_flash.position = Vector3(0, 2.0, 2.0)
 	_flash.light_color = Hud.GOLD
 	_flash.light_energy = 0.0
 	_flash.omni_range = 1.6
+	_flash.light_cull_mask = Patina.INSIDE_LAYER
 	machine.add_child(_flash)
 
 	_handle = Node3D.new()
-	_handle.position = Vector3(1.86, 1.35, 0.1)
+	_handle.position = Vector3(2.02, 1.3, 0.15)
 	machine.add_child(_handle)
 	TinMesh.new() \
-		.cylinder(0.11, 0.11, 0.16, gold, Vector3.ZERO, Vector3(0, 0, 90), TinMesh.Finish.METAL) \
-		.cylinder(0.04, 0.03, 0.95, Figures.STEEL, Vector3(0.06, 0.48, 0), Vector3.ZERO, TinMesh.Finish.METAL) \
-		.sphere(0.12, Color(0.6, 0.02, 0.08), Vector3(0.06, 1.0, 0)) \
+		.cylinder(0.13, 0.13, 0.2, iron, Vector3.ZERO, Vector3(0, 0, 90)) \
+		.cylinder(0.045, 0.035, 1.05, brass, Vector3(0.08, 0.52, 0), Vector3.ZERO, metal) \
+		.sphere(0.13, Color(0.7, 0.2, 0.13), Vector3(0.08, 1.1, 0)) \
 		.build(_handle)
+	_smoke = Haze.new([
+		[Vector3(-0.97, 4.4, -0.35), 1.7, 1.0, 0.1], [Vector3(-0.97, 4.4, -0.35), 1.7, 1.0, 0.1], [Vector3(-0.97, 4.4, -0.35), 1.7, 1.0, 0.1],
+	], Color(0.3, 0.25, 0.22))
+	_steam = Haze.new([
+		[Vector3(0.85, 4.1, 0.1), 1.3, 1.0, 0.5], [Vector3(0.85, 4.1, 0.1), 1.3, 1.0, 0.5],
+		[Vector3(-2.05, 3.2, 0.3), 1.0, 0.9, 0.4], [Vector3(2.0, 0.5, 0.5), 1.1, 0.8, 0.35], [Vector3(-1.9, 0.5, 0.5), 1.1, 0.8, 0.35],
+	], Color(0.72, 0.66, 0.6))
+	machine.add_child(_smoke)
+	machine.add_child(_steam)
 	_build_coins(machine)
+
+
+## Zifferblatt mit Strichen, die letzten beiden rot.
+func _add_dial(tin: TinMesh, at: Vector3, radius: float) -> void:
+	var facing := Vector3(90, 0, 0)
+	tin.cylinder(radius, radius, 0.08, Figures.BRASS, at, facing, TinMesh.Finish.METAL, 28)
+	tin.with_rust(0.05)
+	tin.cylinder(radius * 0.86, radius * 0.86, 0.085, Color(0.82, 0.74, 0.58), at + Vector3(0, 0, 0.002), facing, TinMesh.Finish.LACQUER, 28)
+	tin.with_rust(-1.0)
+	for i in 9:
+		var angle := lerpf(-GAUGE_SWING, GAUGE_SWING, i / 8.0)
+		var out := Vector3(sin(deg_to_rad(angle)), cos(deg_to_rad(angle)), 0)
+		tin.box(Vector3(radius * 0.06, radius * 0.22, 0.01), Color(0.65, 0.07, 0.04) if i > 6 else Figures.SOOT, at + out * radius * 0.68 + Vector3(0, 0, 0.045), Vector3(0, 0, -angle), TinMesh.Finish.PLAIN)
 
 
 func _build_coins(machine: Node3D) -> void:
@@ -183,8 +260,8 @@ func _build_panel() -> Control:
 	_kettle.show_percentage = false
 	_kettle.custom_minimum_size = Vector2(150, 12)
 	_kettle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_kettle.add_theme_stylebox_override("background", Hud.plate(Color(0.14, 0.08, 0.1), Hud.EDGE, 1, 3, Vector2.ZERO))
-	_kettle.add_theme_stylebox_override("fill", Hud.plate(Color(0.85, 0.16, 0.2), Color(1.0, 0.5, 0.3), 1, 3, Vector2.ZERO))
+	_kettle.add_theme_stylebox_override("background", Hud.plate(Hud.SHADE, Hud.EDGE, 1, 1, Vector2.ZERO))
+	_kettle.add_theme_stylebox_override("fill", Hud.plate(Hud.GLOW, Hud.GOLD, 1, 1, Vector2.ZERO))
 	below.add_child(_kettle)
 	_kettle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	below.add_child(_kettle_label)
@@ -200,9 +277,9 @@ static func _toggle(text: String) -> Button:
 	var button := Hud.button(text, false)
 	button.toggle_mode = true
 	for state: String in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, Hud.plate(Hud.GOLD, Hud.CREAM, 2, 4, Vector2(16, 9)))
+		button.add_theme_stylebox_override(state, Hud.plate(Color(0.34, 0.12, 0.04), Hud.GOLD, 2, 1, Vector2(16, 9)))
 	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, Color(0.12, 0.04, 0.05))
+		button.add_theme_color_override(state, Color(1.0, 0.82, 0.55))
 	return button
 
 
@@ -254,16 +331,13 @@ func refresh(delta: float) -> void:
 		_shown_hit = -1
 		_shown_free = _sim.free_left
 		_shown_factor = _sim.free_factor
+		_shown_pressure = _sim.pressure
 		_celebrate()
 	stage.hud.hidden_buttons = _sim.last_payout if _spinning else 0
 	var here := stage.active == _station and not stage.scripted
 	if here and (_auto_button.button_pressed or _shown_free > 0 or _spin_button.button_pressed):
 		_spin()
 	_since_stop += delta
-	if here:
-		stage.hud.top.visible = _shown_free == 0  # Platz für die Anzeige über den Walzen
-	elif not stage.scripted:
-		stage.hud.top.visible = true
 	_festive = move_toward(_festive, 1.0 if _shown_free > 0 else 0.0, delta * 0.7)
 	if stage.openness <= 0.0:
 		return
@@ -273,9 +347,25 @@ func refresh(delta: float) -> void:
 	_reels.set_shader_parameter("festive", clampf(_festive, 0.0, 1.0))
 	var pull := (simulation.now_usec - _sim.spin_usec) / 6e5 if _spinning else 1.0
 	_handle.rotation.x = sin(clampf(pull, 0.0, 1.0) * PI) * 1.2
+	_stoke(delta)
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 0.9)
 	_flash.visible = _flash.light_energy > 0.0
 	_write_panel()
+
+
+## Feuer, Zeiger und Dampf folgen dem Druck im Kessel.
+func _stoke(delta: float) -> void:
+	var goal := 1.0 if _shown_free > 0 else float(_shown_pressure) / _sim.pressure_full(simulation)
+	_heat = lerpf(_heat, goal, 1.0 - exp(-3.0 * delta))
+	var flicker := 0.85 + 0.1 * sin(_clock * 11.0) + 0.05 * sin(_clock * 23.7)
+	_needle.rotation_degrees.z = -lerpf(-GAUGE_SWING, GAUGE_SWING, _heat) + sin(_clock * 31.0) * 2.5 * _heat * _heat
+	_embers.emission_energy_multiplier = lerpf(0.55, 3.2, _heat) * flicker
+	_fire.light_energy = lerpf(0.7, 3.4, _heat) * flicker
+	_steam.set_density(clampf((_heat - 0.55) * 1.6, 0.0, 0.75))
+	_smoke.set_density(lerpf(0.4, 0.95, _heat) * lerpf(0.4, 1.0, stage.wear))
+	_smoke.advance(delta)
+	_steam.advance(delta)
+	_reels.set_shader_parameter("aged", 0.5 * stage.wear)
 
 
 func _write_panel() -> void:
@@ -288,8 +378,13 @@ func _write_panel() -> void:
 		_stake_buttons[i].disabled = i > 0 and simulation.buttons < SlotSim.STAKES[i] and not _spinning
 	var full := _sim.pressure_full(simulation)
 	_kettle.max_value = full
-	_kettle.value = _sim.pressure
-	var text := "Noch %d Nieten im Kessel, dann sicher Freispiele." % (full - _sim.pressure)
+	_kettle.value = _shown_pressure
+	var left := full - _shown_pressure
+	var text := "Noch %d Nieten im Kessel, dann sicher Freispiele." % left
+	if left == 1:
+		text = "Noch eine Niete im Kessel, dann sicher Freispiele."
+	elif left < 1:  # „Heißer Kessel“ gekauft, als er fast voll war
+		text = "Der Kessel ist voll, der nächste Dreh bringt Freispiele."
 	if _sim.is_lucky():
 		text += " Er klemmt und zahlt zu viel!"
 	_set_text(_kettle_label, text)

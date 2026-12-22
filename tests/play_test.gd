@@ -45,7 +45,7 @@ func _run() -> void:
 	_check(not stage.scripted, "Geschichte endet nicht")
 
 	await _wait(0.6)
-	_check(stage.active != null and stage.active.title == "Automat", "Schaffner nicht am Automaten")
+	_check(stage.active != null and stage.active.title == "Automat", "Heizer nicht am Automaten")
 	await _click_button("30")
 	await _picture("03-automat")
 	_key(KEY_SPACE, true)
@@ -87,7 +87,7 @@ func _run() -> void:
 	await _picture("05b-bar")
 	var before := _sim.buttons
 	await _click_button("Einsammeln")
-	_check(_sim.buttons > before, "Staubmaus liefert nichts ab")
+	_check(_sim.buttons > before, "Ratte liefert nichts ab")
 	await _click(_card_center("mouse"))
 	_check(UpgradeSim.level_of(_sim, &"mouse") == 1, "Verbesserung nicht gekauft")
 	while not _trip.can_depart(_sim):
@@ -118,11 +118,11 @@ func _run() -> void:
 	_key(KEY_A, true)
 	await _wait(1.0)
 	_key(KEY_A, false)
-	_check(stage.active == null, "Schaffner läuft nicht weg")
+	_check(stage.active == null, "Heizer läuft nicht weg")
 
 	await _skip_to(TripSim.Phase.AT_STOP)
 	await _wait(1.2)
-	await _picture("12-schaukelpferd")
+	await _picture("12-alter-ofen")
 	await _wait(3.0)
 	await _picture("13-eingestiegen")
 	await _skip_to(TripSim.Phase.DRIVING)

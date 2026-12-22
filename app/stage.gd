@@ -1,6 +1,6 @@
 class_name Stage
 extends Node3D
-## Bühne für alle Ansichten: Kamera vom Dachboden bis in den Waggon, der Schaffner
+## Bühne für alle Ansichten: Kamera vom Dachboden bis in den Waggon, der Heizer
 ## und seine Plätze. Herumlaufen und Zoomen sind reine Darstellung und ändern im
 ## Spiel nichts, darum laufen sie nicht als Befehl durch die Simulation.
 
@@ -21,6 +21,7 @@ var active: Station
 var scripted := false  ## die Geschichte führt Regie, Eingaben ruhen
 var small := false
 var zoom_goal := 1.0  ## 0 = ganzer Dachboden, 1 = im Waggon
+var wear := 1.0  ## 1 = Bruchbude, 0 = Luxuszug, kommt von der Zug-Ansicht
 var openness := 0.0  ## 0 = Waggon zu, 1 = Dach und Vorderwand weg
 
 var _zoom := 0.0
@@ -52,7 +53,7 @@ func _init(new_hud: Hud) -> void:
 func start() -> void:
 	_conductor = Node3D.new()
 	interior.add_child(_conductor)
-	Figures.conductor().build(_conductor)
+	TinMesh.place_mesh(_conductor, Figures.stoker())
 	for station in stations:
 		hud.add_station(station, walk_to.bind(station))
 	refresh(0.0)
@@ -76,6 +77,7 @@ func is_inside() -> bool:
 
 func set_small(value: bool) -> void:
 	small = value
+	Patina.set_relief(0.0 if small else 1.0)
 	_shot_seconds = 0.0
 	_shot = 0.0
 	_zoom = 0.0 if small else zoom_goal

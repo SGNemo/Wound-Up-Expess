@@ -23,12 +23,16 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Simulationsmodule melden ihr nächstes Ereignis über `next_event_usec` und rechnen dazwischen nichts. Zufall nur aus dem eigenen `rng`.
 - Neue Zustandswerte eines Moduls gehören in `save_state()`/`load_state()`. Ändert sich das Format, `Simulation.SAVE_VERSION` erhöhen und alte Stände umrechnen.
 - Neue Inhalte kommen als eigener Ordner unter `modules/` dazu, plus eine Zeile in `modules/registry.gd`.
-- Ansichten (`*_view.gd`) lesen die Simulation nur. Was der Spieler tut, melden sie über `submitted`. `app/stage.gd` führt Kamera, Schaffner und Plätze (`Station`), `app/hud.gd` alles Flache.
+- Ansichten (`*_view.gd`) lesen die Simulation nur. Was der Spieler tut, melden sie über `submitted`. `app/stage.gd` führt Kamera, Heizer und Plätze (`Station`), `app/hud.gd` alles Flache.
 - Herumlaufen und Zoomen sind reine Darstellung, solange sie im Spiel nichts bewirken.
 - Es gibt immer nur eine große Meldung (`Hud.announce`). Figuren und Möbel als `TinMesh` bauen, das spart Zeichenaufrufe. Was hinter geschlossenem Dach liegt, wird weder gezeichnet noch bewegt.
 - Messwerte nie schätzen. Nicht Gemessenes heißt „offen“.
 - Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `trip_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
-- Es muss immer auch ohne Glück vorangehen: Die Staubmaus (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
-- Look: Nachtcasino aus Blech. Schwarz, Bordeaux, Messing, Samt, Neon; Figuren schlank in Abendgarderobe. Farben aus `hud.gd` und `figures.gd`, nichts Kinderzimmer-Buntes.
+- Es muss immer auch ohne Glück vorangehen: Die Ratte (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
+- Look: verrostete Bruchbude voller Qualm, die durch Upgrades zum Luxuszug wird. Der kleine Zug fährt durch ein riesiges Haus. Gäste tragen Mantel und eine Tiermaske aus Blech, je Sorte ein eigenes Tier; nur der Heizer (Spieler) trägt Gasmaske. Nichts Glattes, Buntes, Niedliches. Anzeigen „Glut“: dunkle Tafeln, glimmende Zahlen, Farben aus `hud.gd`.
+- Geschichte „Schrottgewinn“: Zug beim Kartenspielen gewonnen, Schulden beim Sparschwein, keiner traut dir den Luxuszug zu.
+- Oberflächen kommen alle aus `patina.gdshaderinc` (Materialien in `Patina`). `TinMesh` legt Farbe, Sorte und Rostneigung in die Eckpunkte; keine eigenen Materialien je Teil. `UpgradeSim.progress()` steuert Rost und Qualm stufenlos, `train_view.gd` tauscht bei `TIERS` ganze Teile aus (`_add_part`).
+- `app/textures/patina*.webp` sind je 6 Lagen untereinander (Rost mit Maske im Alpha, Blech, Holz, Stoff, Leder, Samt), Reihenfolge wie in `patina.gdshaderinc`. Modelle in `app/props` haben Farben in den Eckpunkten und werden mit `TinMesh.prop` eingefügt.
+- Innenraum und Haus haben getrennte Lampen (`Patina.INSIDE_LAYER`). Neue Lampen im Waggon brauchen diese `light_cull_mask`. Qualm immer über `Haze`, im kleinen Fenster steht er still.
 - Alle Symbole liegen untereinander in `modules/slot/symbols.svg`, Reihenfolge wie in `slot_game.gd`, danach Knopf (8) und Lok (9).
 - Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts.

@@ -2,7 +2,7 @@ class_name Simulation
 extends RefCounted
 ## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit, Ereignisse und Befehle.
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 var now_usec: int = 0
 var buttons: int = 0  ## Knöpfe, die Spielwährung
@@ -84,6 +84,8 @@ func save_state() -> Dictionary:
 func load_state(data: Dictionary) -> void:
 	if int(data["version"]) < 2:
 		data = _from_version_1(data)
+	if int(data["version"]) < 3:
+		data = _from_version_2(data)
 	now_usec = int(data["now_usec"])
 	buttons = int(data["buttons"])
 	for id in _modules:
@@ -95,7 +97,7 @@ func load_state(data: Dictionary) -> void:
 		module.advance_to(self)
 
 
-## Version 2 rechnet mit zehnmal so vielen Knöpfen, Automat und Staubmaus sind neu.
+## Version 2 rechnet mit zehnmal so vielen Knöpfen, Automat und Ratte sind neu.
 static func _from_version_1(old: Dictionary) -> Dictionary:
 	var data := old.duplicate(true)
 	data["buttons"] = data["buttons"] * 10
@@ -108,4 +110,13 @@ static func _from_version_1(old: Dictionary) -> Dictionary:
 		for guest: Array in trip["guests"]:
 			guest[1] *= 10
 	modules["mouse"] = {"stored": 0.0, "since_usec": data["now_usec"], "rng": "1"}
+	return data
+
+
+## Version 3 kennt statt Zinnsoldat und Mottendame fünf Tiere mit denselben Vorlieben.
+static func _from_version_2(old: Dictionary) -> Dictionary:
+	var data := old.duplicate(true)
+	if data["modules"].has("trip"):
+		for guest: Array in data["modules"]["trip"]["guests"]:
+			guest[0] = {"tin_soldier": "crow", "moth_lady": "owl"}.get(guest[0], guest[0])
 	return data

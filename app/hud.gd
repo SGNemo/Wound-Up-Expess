@@ -7,18 +7,21 @@ const FONT := preload("res://app/fonts/Limelight.woff2")  ## Überschriften und 
 const TEXT_FONT := preload("res://app/fonts/JosefinSans-SemiBold.woff2")
 const SYMBOLS := preload("res://modules/slot/symbols.svg")
 const BUTTON := 8  ## Platz des Knopfs in symbols.svg
-const GOLD := Color(0.94, 0.75, 0.4)
-const CREAM := Color(0.97, 0.93, 0.87)
-const DIM := Color(0.74, 0.66, 0.63)
-const EDGE := Color(0.5, 0.36, 0.2)
-const RED := Color(0.55, 0.03, 0.12)
-const PLUM := Color(0.13, 0.07, 0.095)
-const DARK := Color(0.045, 0.025, 0.038, 0.94)
+const GOLD := Color(1.0, 0.6, 0.24)  ## glimmende Zahlen
+const CREAM := Color(0.95, 0.85, 0.71)
+const DIM := Color(0.69, 0.57, 0.47)
+const EDGE := Color(0.42, 0.29, 0.2)
+const RED := Color(0.72, 0.24, 0.05)  ## Glut hinter der wichtigsten Taste
+const GLOW := Color(0.92, 0.38, 0.08)  ## gefüllte Balken
+const PLUM := Color(0.105, 0.085, 0.075)  ## übrige Tasten
+const DARK := Color(0.055, 0.045, 0.04, 0.93)
+const RUST := Color(0.5, 0.35, 0.23)  ## Rahmen der Tafeln
+const SHADE := Color(0.05, 0.025, 0.015)
 const MESSAGE_SECONDS := 4.5
 
 ## Knöpfe, die schon gewonnen, aber noch nicht gezeigt sind (Walzen laufen).
 var hidden_buttons := 0
-var top := VBoxContainer.new()  ## Platz oben in der Mitte, für den Fahrplan
+var corner := VBoxContainer.new()  ## Platz oben rechts, für Ziel und Fahrplan
 
 var _large := _layer()
 var _small := _layer()
@@ -44,17 +47,18 @@ var _story_next: Button
 
 
 func _init() -> void:
+	_build_vignette()
 	_build_purse()
-	_place(top, Control.PRESET_CENTER_TOP, Vector2(0, 14))
-	_large.add_child(top)
+	_place(corner, Control.PRESET_TOP_RIGHT, Vector2(-18, 14))
+	_large.add_child(corner)
 
 	_message.alignment = BoxContainer.ALIGNMENT_CENTER
 	for line: Label in [_message_title, _message_text]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		line.add_theme_constant_override("outline_size", 14)
-		line.add_theme_color_override("font_outline_color", Color(0.04, 0.015, 0.03))
+		line.add_theme_color_override("font_outline_color", SHADE)
 		_message.add_child(line)
-	_place(_message, Control.PRESET_CENTER_TOP, Vector2(0, 124))
+	_place(_message, Control.PRESET_CENTER_TOP, Vector2(0, 96))
 	_message.modulate.a = 0.0
 	_large.add_child(_message)
 
@@ -68,12 +72,33 @@ func _init() -> void:
 	_hint = label("Klick oder WASD  laufen\nMausrad  Zoom\nTab  kleines Fenster", 15, DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.add_theme_constant_override("outline_size", 6)
-	_hint.add_theme_color_override("font_outline_color", Color(0.04, 0.015, 0.03))
+	_hint.add_theme_color_override("font_outline_color", SHADE)
 	_place(_hint, Control.PRESET_BOTTOM_RIGHT, Vector2(-18, -18))
 	_large.add_child(_hint)
 
 	_build_story()
 	_build_small()
+
+
+## Dunkle Ränder. Liest das Bild nicht zurück, kostet also fast nichts.
+func _build_vignette() -> void:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(0, 0, 0, 0))
+	gradient.set_offset(0, 0.55)
+	gradient.set_color(1, Color(0.02, 0.01, 0.005, 0.72))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.08, 0.5)
+	texture.width = 256
+	texture.height = 144
+	var shade := TextureRect.new()
+	shade.texture = texture
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_large.add_child(shade)
 
 
 func _build_purse() -> void:
@@ -98,7 +123,7 @@ func _build_small() -> void:
 	row.add_child(_small_status)
 	for line: Label in [_small_count, _small_status]:
 		line.add_theme_constant_override("outline_size", 18)
-		line.add_theme_color_override("font_outline_color", Color(0.04, 0.015, 0.03))
+		line.add_theme_color_override("font_outline_color", SHADE)
 	_place(row, Control.PRESET_BOTTOM_LEFT, Vector2(26, -14))
 	_small.add_child(row)
 	_small.visible = false
@@ -174,7 +199,7 @@ func set_small_status(text: String) -> void:
 func tell(speaker: String, text: String, next: Callable, next_text: String) -> void:
 	_story.visible = true
 	_purse.visible = false
-	top.visible = false
+	corner.visible = false
 	_story_speaker.visible = speaker != ""
 	_story_speaker.text = speaker
 	_story_text.text = text
@@ -187,7 +212,7 @@ func tell(speaker: String, text: String, next: Callable, next_text: String) -> v
 func end_story() -> void:
 	_story.visible = false
 	_purse.visible = true
-	top.visible = true
+	corner.visible = true
 
 
 func refresh(delta: float, buttons: int) -> void:
@@ -217,7 +242,17 @@ static func label(text: String, size: int, color: Color, headline := false) -> L
 	result.add_theme_color_override("font_color", color)
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	result.add_theme_font_override("font", FONT if headline else TEXT_FONT)
+	if headline:
+		glimmer(result)
 	return result
+
+
+## Schein um die Schrift, als käme sie aus der Glut.
+static func glimmer(target: Label) -> void:
+	target.add_theme_color_override("font_shadow_color", Color(1.0, 0.32, 0.04, 0.32))
+	target.add_theme_constant_override("shadow_offset_x", 0)
+	target.add_theme_constant_override("shadow_offset_y", 0)
+	target.add_theme_constant_override("shadow_outline_size", 14)
 
 
 ## 12345 wird 12.345.
@@ -230,7 +265,7 @@ static func number(value: int) -> String:
 
 static func panel() -> PanelContainer:
 	var result := PanelContainer.new()
-	result.add_theme_stylebox_override("panel", plate(DARK, GOLD, 2, 4, Vector2(20, 12)))
+	result.add_theme_stylebox_override("panel", plate(DARK, RUST, 2, 1, Vector2(20, 12)))
 	return result
 
 
@@ -243,7 +278,7 @@ static func button(text: String, big: bool) -> Button:
 	result.add_theme_font_size_override("font_size", 28 if big else 20)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		result.add_theme_color_override(state, CREAM)
-	result.add_theme_color_override("font_disabled_color", Color(0.6, 0.52, 0.44))
+	result.add_theme_color_override("font_disabled_color", Color(0.5, 0.42, 0.35))
 	_paint(result, RED if big else PLUM, GOLD if big else EDGE)
 	return result
 
@@ -268,11 +303,11 @@ static func symbol_region(index: int) -> Rect2:
 
 static func _paint(target: Button, fill: Color, edge: Color) -> void:
 	var margin := Vector2(16, 9)
-	target.add_theme_stylebox_override("normal", plate(fill, edge, 2, 4, margin))
-	target.add_theme_stylebox_override("hover", plate(fill.lightened(0.12), edge, 2, 4, margin))
+	target.add_theme_stylebox_override("normal", plate(fill, edge, 2, 1, margin))
+	target.add_theme_stylebox_override("hover", plate(fill.lightened(0.12), edge, 2, 1, margin))
 	for state: String in ["pressed", "hover_pressed"]:
-		target.add_theme_stylebox_override(state, plate(fill.darkened(0.25), GOLD, 3, 4, margin))
-	target.add_theme_stylebox_override("disabled", plate(Color(0.09, 0.06, 0.075), Color(0.28, 0.21, 0.17), 2, 4, margin))
+		target.add_theme_stylebox_override(state, plate(fill.darkened(0.25), GOLD, 3, 1, margin))
+	target.add_theme_stylebox_override("disabled", plate(Color(0.07, 0.058, 0.05), Color(0.2, 0.15, 0.12), 2, 1, margin))
 
 
 static func plate(fill: Color, edge: Color, border: int, corner: int, margin: Vector2) -> StyleBoxFlat:

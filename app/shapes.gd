@@ -1,6 +1,6 @@
 class_name Shapes
 extends RefCounted
-## Kurzschreibweisen für einfache Formen und Materialien.
+## Kurzschreibweisen für die wenigen Teile, die kein TinMesh sind (Bildschirme, Münzen).
 
 
 static func add_mesh(parent: Node3D, mesh: Mesh, material: Material, position: Vector3, rotation := Vector3.ZERO) -> MeshInstance3D:
@@ -16,26 +16,6 @@ static func add_mesh(parent: Node3D, mesh: Mesh, material: Material, position: V
 static func box(parent: Node3D, size: Vector3, material: Material, position: Vector3, rotation := Vector3.ZERO) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	return add_mesh(parent, mesh, material, position, rotation)
-
-
-## Zylinder entlang Y; mit rotation kippen.
-static func cylinder(parent: Node3D, radius: float, height: float, material: Material, position: Vector3, rotation := Vector3.ZERO, top_radius := -1.0) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.bottom_radius = radius
-	mesh.top_radius = radius if top_radius < 0.0 else top_radius
-	mesh.height = height
-	mesh.radial_segments = 24
-	mesh.rings = 1
-	return add_mesh(parent, mesh, material, position, rotation)
-
-
-static func torus(parent: Node3D, inner: float, outer: float, material: Material, position: Vector3, rotation := Vector3.ZERO) -> MeshInstance3D:
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = inner
-	mesh.outer_radius = outer
-	mesh.rings = 24
-	mesh.ring_segments = 10
 	return add_mesh(parent, mesh, material, position, rotation)
 
 
