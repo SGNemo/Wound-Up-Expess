@@ -37,6 +37,7 @@ func setup(_sim: SimModule) -> void:
 	add_child(_haze)
 	stage.room_from = Vector3(14, 16, 34)
 	stage.room_at = Vector3(-2, 1, 3)
+	stage.follow_from = Vector3(4, 20, 30)  # von hier verdeckt auf der ganzen Strecke kein Möbel den Zug
 
 
 func refresh(delta: float) -> void:

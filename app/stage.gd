@@ -13,6 +13,9 @@ const DOOR_Z := 0.95
 const WALK_Z := Vector2(0.35, 1.5)
 const WAGON_FROM := Vector3(0, 8.8, 12.6)
 const WAGON_AT := Vector3(0, 1.0, -0.1)
+const FRONT_EDGE := Vector2(2.4, 2.4)  ## Vorderkante des offenen Waggons: z und Höhe
+const NEAR := 0.1
+const FOLLOW_DISTANCE := 15.0
 const ZOOM_STEP := 0.25
 
 var hud: Hud
@@ -23,6 +26,7 @@ var has_back := false  ## zweiter Waggon hängt am Zug
 var locomotive: Node3D
 var room_from := Vector3(0, 8, 14)
 var room_at := Vector3.ZERO
+var follow_from := Vector3(0, 8, 14)  ## aus dieser Richtung begleitet die Kamera den Zug im kleinen Fenster
 var stations: Array[Station] = []
 var active: Station
 var scripted := false  ## die Geschichte führt Regie, Eingaben ruhen
@@ -56,7 +60,7 @@ func _init(new_hud: Hud) -> void:
 	hud = new_hud
 	add_child(_camera)
 	_camera.fov = 34.0
-	_camera.near = 0.1
+	_camera.near = NEAR
 	_camera.far = 130.0
 
 
@@ -120,15 +124,29 @@ func refresh(delta: float) -> void:
 	var near := smoothstep(0.0, 1.0, _focus)
 	var from := room_from.lerp(wagon * WAGON_FROM.lerp(_focus_from, near), blend)
 	var at := room_at.lerp(wagon * WAGON_AT.lerp(_focus_at, near), blend)
+	if small:
+		at = interior.global_position + Vector3(0, 0.9, 0)
+		from = at + (follow_from - at).normalized() * FOLLOW_DISTANCE
 	var shot := smoothstep(0.0, 1.0, _shot)
 	var seen := (_shot_of if _shot_of else locomotive).global_position
 	_camera.look_at_from_position(from.lerp(_shot_from, shot), at.lerp(seen + Vector3(-0.8, 1.35, 0), shot))
+	_cut_away(wagon, WAGON_AT.lerp(_focus_at, near).x, maxf(openness, back_openness))
 	hud.show_station(active if is_inside() and _zoom > 0.6 and not scripted else null)
 	hud.set_wayfinder_visible(is_inside() and not scripted)
 	var down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)
 	_key_free = not scripted and (_key_free or not down)
 	if active and is_inside() and down and _key_free:
 		active.primary.call()
+
+
+## Bei offenem Waggon fällt alles weg, was zwischen Kamera und Waggon steht. Der Zug fährt
+## dicht an Möbeln vorbei, und die Kamera steckt dann mittendrin.
+func _cut_away(wagon: Transform3D, x: float, open: float) -> void:
+	var ahead := -_camera.global_basis.z
+	var depth := INF
+	for y: float in [0.0, FRONT_EDGE.y]:
+		depth = minf(depth, (wagon * Vector3(x, y, FRONT_EDGE.x) - _camera.global_position).dot(ahead))
+	_camera.near = maxf(NEAR, depth * open)
 
 
 static func _approach(value: float, goal: float, amount: float) -> float:
