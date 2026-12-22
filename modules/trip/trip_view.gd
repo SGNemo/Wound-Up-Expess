@@ -5,6 +5,7 @@ const SEAT_X := 0.35  ## erster Platz an der Automatenbank
 const SEAT_GAP := 0.82
 const BANK_Z := -1.55
 const SEAT_Z := -0.8
+const STOOL := preload("res://app/props/metal_stool_01.res")
 const AISLE_Z := 0.95
 const DOOR := Vector3(7.0, 0, AISLE_Z)
 const GUEST_SPEED := 2.6
@@ -14,8 +15,8 @@ var _region: Region
 var _seats: Array[Passenger] = []  ## je Platz, null = frei
 var _leaving: Array[Passenger] = []
 var _screens: Array[MeshInstance3D] = []
-var _screen_on := Shapes.glowing(Color(1.0, 0.42, 0.2), 1.1)
-var _screen_off := Shapes.matte(Color(0.12, 0.09, 0.07))
+var _screen_on := Shapes.glowing(Color(1.0, 0.46, 0.18), 1.3)
+var _screen_off := Shapes.matte(Color(0.05, 0.04, 0.035))
 var _key: Node3D
 var _station: Station
 var _calling := false
@@ -53,30 +54,35 @@ func setup(sim: SimModule) -> void:
 
 
 func _build_bank() -> void:
-	var length := SEAT_GAP * _trip.seats
-	var middle := SEAT_X + SEAT_GAP * (_trip.seats - 1) / 2.0
 	var bank := TinMesh.new()
-	bank.box(Vector3(length, 0.6, 0.6), Color(0.13, 0.045, 0.04), Vector3(middle, 0.3, BANK_Z - 0.08))
-	bank.box(Vector3(length + 0.06, 0.05, 0.7), Figures.GOLD, Vector3(middle, 0.62, BANK_Z - 0.06), Vector3.ZERO, TinMesh.Finish.METAL)
 	for i in _trip.seats:
 		var x := SEAT_X + i * SEAT_GAP
-		var color: Color = [Color(0.05, 0.04, 0.055), Color(0.3, 0.02, 0.06)][i % 2]
-		bank.box(Vector3(0.52, 0.62, 0.36), color, Vector3(x, 0.95, BANK_Z - 0.1))
-		bank.cylinder(0.26, 0.26, 0.36, color, Vector3(x, 1.26, BANK_Z - 0.1), Vector3(90, 0, 0))
-		bank.cylinder(0.02, 0.02, 0.3, Figures.STEEL, Vector3(x + 0.31, 1.1, BANK_Z), Vector3.ZERO, TinMesh.Finish.METAL)
-		bank.sphere(0.05, Color(0.85, 0.1, 0.08), Vector3(x + 0.31, 1.27, BANK_Z))
-		_screens.append(Shapes.box(stage.interior, Vector3(0.38, 0.24, 0.02), _screen_off, Vector3(x, 1.12, BANK_Z + 0.09)))
+		var color: Color = [Color(0.55, 0.16, 0.12), Color(0.3, 0.36, 0.3), Color(0.5, 0.33, 0.16)][i % 3]
+		var crooked := Vector3(0, 0, [1.5, -1.0, 0.6][i % 3])
+		bank.box(Vector3(0.68, 0.76, 0.56), [Color(0.2, 0.3, 0.25), Color(0.3, 0.2, 0.16)][i % 2], Vector3(x, 0.38, BANK_Z - 0.1))
+		bank.box(Vector3(0.6, 0.72, 0.42), color, Vector3(x, 1.12, BANK_Z - 0.1), crooked)
+		bank.cylinder(0.3, 0.3, 0.42, color, Vector3(x, 1.48, BANK_Z - 0.1), Vector3(90, 0, 0), TinMesh.Finish.LACQUER, 24)
+		bank.ring(0.27, 0.32, Figures.BRASS, Vector3(x, 1.48, BANK_Z + 0.12), Vector3(90, 0, 0))
+		bank.box(Vector3(0.66, 0.05, 0.52), Figures.BRASS, Vector3(x, 0.78, BANK_Z - 0.08), Vector3.ZERO, TinMesh.Finish.METAL)
+		bank.box(Vector3(0.46, 0.32, 0.03), Figures.IRON, Vector3(x, 1.22, BANK_Z + 0.115), crooked)
+		bank.cylinder(0.018, 0.018, 0.4, Figures.IRON, Vector3(x + 0.35, 1.22, BANK_Z), Vector3(0, 0, -8), TinMesh.Finish.METAL, 8)
+		bank.sphere(0.045, Color(0.8, 0.2, 0.14), Vector3(x + 0.38, 1.43, BANK_Z), Vector3.ONE, Vector3.ZERO, TinMesh.Finish.LACQUER, 10)
+		bank.prop(STOOL, Vector3(x, 0.02, SEAT_Z), Vector3(0, i * 37, 0), 0.82)
+		var screen := Shapes.box(stage.interior, Vector3(0.4, 0.26, 0.02), _screen_off, Vector3(x, 1.22, BANK_Z + 0.13), crooked)
+		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		screen.layers = Patina.INSIDE_LAYER
+		_screens.append(screen)
 	bank.build(stage.interior)
 	_seats.resize(_trip.seats)
 
 
 func _build_piggy() -> void:
 	var corner := Vector3(6.15, 0, -1.05)
-	TinMesh.new() \
-		.box(Vector3(1.15, 0.5, 1.15), Color(0.13, 0.045, 0.04), Vector3(0, 0.25, 0)) \
-		.box(Vector3(1.22, 0.06, 1.22), Figures.GOLD, Vector3(0, 0.5, 0)) \
-		.build(stage.interior, corner)
-	Figures.piggy_bank().build(stage.interior, corner + Vector3(0, 0.53, 0), -32.0)
+	var pedestal := TinMesh.new()
+	pedestal.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(0, 0.02, 0), Vector3(0, 4, 0), 1.5)
+	pedestal.box(Vector3(1.2, 0.05, 0.8), Color(0.34, 0.24, 0.17), Vector3(0, 0.56, 0.02), Vector3(0, -3, 0), TinMesh.Finish.WOOD)
+	pedestal.build(stage.interior, corner)
+	Figures.piggy_bank().build(stage.interior, corner + Vector3(0, 0.58, 0), -32.0)
 	_key = Node3D.new()
 	_key.position = Vector3(5.75, 0, -0.05)
 	stage.interior.add_child(_key)
@@ -102,14 +108,14 @@ func _build_panel() -> Control:
 func _build_top() -> void:
 	var plate := Hud.panel()
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 520
+	rows.custom_minimum_size.x = 330
 	plate.add_child(rows)
 	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_goal_bar.show_percentage = false
 	_goal_bar.max_value = TripSim.FIRST_DEPARTURE_PRICE
 	_goal_bar.custom_minimum_size.y = 14
-	_goal_bar.add_theme_stylebox_override("background", Hud.plate(Color(0.14, 0.08, 0.1), Hud.EDGE, 1, 3, Vector2.ZERO))
-	_goal_bar.add_theme_stylebox_override("fill", Hud.plate(Hud.GOLD, Hud.GOLD, 0, 3, Vector2.ZERO))
+	_goal_bar.add_theme_stylebox_override("background", Hud.plate(Hud.SHADE, Hud.EDGE, 1, 1, Vector2.ZERO))
+	_goal_bar.add_theme_stylebox_override("fill", Hud.plate(Hud.GLOW, Hud.GOLD, 0, 1, Vector2.ZERO))
 	_goal_box.add_child(_goal_label)
 	_goal_box.add_child(_goal_bar)
 	rows.add_child(_goal_box)
@@ -117,7 +123,7 @@ func _build_top() -> void:
 	rows.add_child(_route)
 	_route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_route_label)
-	stage.hud.top.add_child(plate)
+	stage.hud.corner.add_child(plate)
 
 
 ## Leertaste: nur ein frischer Druck, sonst führe man beim Festhalten versehentlich los.
@@ -205,7 +211,7 @@ func _update_top() -> void:
 	if not _trip.unlocked:
 		var saved := mini(stage.hud.visible_buttons(), TripSim.FIRST_DEPARTURE_PRICE)
 		_goal_bar.value = saved
-		_set_text(_goal_label, "Aufziehschlüssel: %s von %s Knöpfen" % [Hud.number(saved), Hud.number(TripSim.FIRST_DEPARTURE_PRICE)])
+		_set_text(_goal_label, "Schlüssel: %s von %s Knöpfen" % [Hud.number(saved), Hud.number(TripSim.FIRST_DEPARTURE_PRICE)])
 		stage.hud.set_small_status("Schlüssel ab %s" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE))
 		return
 	if not driving:
@@ -240,6 +246,7 @@ func _seat_guests(at_once: bool) -> void:
 		if seat != null and not _trip.guests.has(seat.guest):
 			_seats[i] = null
 			seat.path = [Vector3(seat.figure.position.x, 0, AISLE_Z), DOOR]
+			seat.body.mesh = Figures.guest(seat.guest.type)
 			if at_once:
 				seat.figure.queue_free()
 			else:
@@ -255,7 +262,7 @@ func _seat_guests(at_once: bool) -> void:
 		seat.happy = _trip.tables.has(_region.guest_types[guest.type].favorite)
 		seat.figure = Node3D.new()
 		stage.interior.add_child(seat.figure)
-		Figures.guest(guest.type).build(seat.figure)
+		seat.body = TinMesh.place_mesh(seat.figure, Figures.guest(guest.type))
 		if at_once:
 			seat.figure.position = place
 		else:
@@ -272,6 +279,7 @@ func _move_guests(delta: float) -> void:
 	for i in _seats.size():
 		if _seats[i] != null and not _step(_seats[i], delta):
 			_play(_seats[i], i)
+			_seats[i].body.mesh = Figures.guest(_seats[i].guest.type, true)
 	for seat: Passenger in _leaving.duplicate():
 		if not _step(seat, delta):
 			seat.figure.queue_free()
@@ -309,6 +317,7 @@ class Passenger:
 	extends RefCounted
 	var guest: TripSim.Guest
 	var figure: Node3D
+	var body: MeshInstance3D
 	var happy := false
 	var path: Array[Vector3] = []
 	var delay := 0.0
@@ -324,7 +333,7 @@ class RouteStrip:
 		for stop in region.stops:
 			_names.append(stop.name)
 		_names.append("Ziel")
-		custom_minimum_size = Vector2(520, 50)
+		custom_minimum_size = Vector2(330, 48)
 
 	func show_progress(value: float) -> void:
 		if absf(value - _progress) * size.x / _names.size() < 0.5:
@@ -334,14 +343,14 @@ class RouteStrip:
 
 	func _draw() -> void:
 		var font := Hud.TEXT_FONT
-		var left := 55.0
+		var left := 40.0
 		var gap := (size.x - 2.0 * left) / (_names.size() - 1)
 		var y := 14.0
 		var here := left + gap * _progress
-		draw_line(Vector2(left, y), Vector2(size.x - left, y), Color(0.33, 0.23, 0.2), 4.0)
+		draw_line(Vector2(left, y), Vector2(size.x - left, y), Hud.EDGE, 4.0)
 		draw_line(Vector2(left, y), Vector2(here, y), Hud.GOLD, 4.0)
 		for i in _names.size():
 			var at := Vector2(left + gap * i, y)
-			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Color(0.33, 0.23, 0.2))
+			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Hud.EDGE)
 			draw_string(font, at + Vector2(-gap / 2.0, 30), _names[i], HORIZONTAL_ALIGNMENT_CENTER, gap, 15, Hud.DIM)
 		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Hud.symbol_region(9))

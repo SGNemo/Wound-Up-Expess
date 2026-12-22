@@ -1,0 +1,45 @@
+class_name Patina
+extends RefCounted
+## Die gemeinsamen Materialien. Weil sich alles wenige Materialien teilt, bleibt es bei
+## wenigen Zeichenaufrufen, und ein einziger Wert macht aus der Rostlaube den Luxuszug.
+
+const SURFACES := preload("res://app/textures/patina.webp")
+const BUMPS := preload("res://app/textures/patina_normal.webp")
+
+## Zug außen, die Teile davon, die ausblenden, Innenraum samt Figuren, das Haus.
+enum Use { TRAIN, SHELL, INSIDE, HOUSE }
+
+## Innenraum und Haus haben getrennte Lampen, sonst rechnet jede Fläche mit allen.
+const INSIDE_LAYER := 2
+
+const TILES: Array[float] = [0.4, 0.4, 0.36, 0.17]
+
+static var _materials: Array[ShaderMaterial] = []
+
+
+static func material(use: Use) -> ShaderMaterial:
+	if _materials.is_empty():
+		for i in Use.size():
+			var made := ShaderMaterial.new()
+			made.shader = preload("res://app/patina_fading.gdshader") if i == Use.SHELL else preload("res://app/patina.gdshader")
+			made.set_shader_parameter("surfaces", SURFACES)
+			made.set_shader_parameter("bumps", BUMPS)
+			made.set_shader_parameter("tiles", TILES[i])
+			_materials.append(made)
+	return _materials[use]
+
+
+## 1 = Bruchbude, 0 = Luxuszug. Das Haus bleibt, wie es ist.
+static func set_wear(value: float) -> void:
+	for use: Use in [Use.TRAIN, Use.SHELL, Use.INSIDE]:
+		material(use).set_shader_parameter("wear", value)
+
+
+static func set_fade(value: float) -> void:
+	material(Use.SHELL).set_shader_parameter("fade", value)
+
+
+## Unebenheiten im Licht. Im kleinen Fenster sieht man sie nicht, also werden sie gespart.
+static func set_relief(value: float) -> void:
+	for use: Use in Use.values():
+		material(use).set_shader_parameter("relief", value)

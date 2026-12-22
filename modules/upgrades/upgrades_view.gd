@@ -1,5 +1,5 @@
 extends ModuleView
-## Die Bar: Hier schenkt die Staubmaus aus, liefert gefundene Knöpfe ab und
+## Die Bar: Hier schenkt die Ratte aus, liefert gefundene Knöpfe ab und
 ## verkauft Verbesserungen.
 
 const SPOT := Vector3(-1.75, 0, -1.25)
@@ -30,45 +30,53 @@ func setup(sim: SimModule) -> void:
 	stage.stations.append(_station)
 
 
+## Eine Theke aus dem, was am Bahndamm lag.
 func _build_bar() -> void:
-	var black := Color(0.04, 0.032, 0.045)
-	var wood := Color(0.13, 0.045, 0.04)
-	var gold := Figures.GOLD
+	var wood := Color(0.36, 0.25, 0.18)
+	var iron := Figures.IRON
 	var bar := TinMesh.new()
-	bar.box(Vector3(2.3, 0.95, 0.5), wood, Vector3(0, 0.475, 0.35))
-	bar.box(Vector3(2.5, 0.07, 0.7), black, Vector3(0, 0.985, 0.37))
-	bar.box(Vector3(2.52, 0.03, 0.72), gold, Vector3(0, 0.94, 0.37), Vector3.ZERO, TinMesh.Finish.METAL)
-	bar.cylinder(0.025, 0.025, 2.3, gold, Vector3(0, 0.2, 0.72), Vector3(0, 0, 90), TinMesh.Finish.METAL)
 	for i in 5:
-		bar.box(Vector3(0.36, 0.6, 0.02), Color(0.27, 0.02, 0.06), Vector3((i - 2) * 0.45, 0.55, 0.605))
-	# Regal mit Flaschen
-	bar.box(Vector3(2.3, 1.7, 0.08), black, Vector3(0, 1.75, -0.72))
-	var glass: Array[Color] = [Color(0.45, 0.2, 0.04), Color(0.05, 0.25, 0.16), Color(0.4, 0.03, 0.08), Color(0.6, 0.45, 0.2), Color(0.1, 0.12, 0.35)]
+		var plank := i % 2 == 0
+		bar.box(Vector3(2.3, 0.18, 0.06), Color(0.45, 0.28, 0.19) if plank else Color(0.2, 0.3, 0.25), Vector3(0, 0.12 + i * 0.19, 0.6), Vector3(0, 0, [0.8, -0.6, 0.3, -0.9, 0.4][i]))
+	for side: float in [-1.12, 1.12]:
+		bar.box(Vector3(0.1, 0.98, 0.52), iron, Vector3(side, 0.49, 0.36))
+	bar.box(Vector3(2.5, 0.08, 0.72), Color(0.42, 0.29, 0.2), Vector3(0, 1.0, 0.37), Vector3(0, 0, 0.6), TinMesh.Finish.WOOD)
+	bar.box(Vector3(2.52, 0.03, 0.05), Figures.BRASS, Vector3(0, 0.99, 0.74), Vector3(0, 0, 0.6), TinMesh.Finish.METAL)
+	# Regal aus Brettern
+	bar.box(Vector3(2.2, 1.75, 0.04), wood.darkened(0.45), Vector3(0, 1.75, -0.72), Vector3.ZERO, TinMesh.Finish.WOOD)
+	for side: float in [-1.1, 1.1]:
+		bar.box(Vector3(0.07, 1.9, 0.32), wood, Vector3(side, 1.7, -0.58), Vector3.ZERO, TinMesh.Finish.WOOD)
+	for row in 4:
+		bar.box(Vector3(2.24, 0.045, 0.32), wood, Vector3(0, 1.1 + row * 0.5, -0.58), Vector3(0, 0, [0.4, -0.9, 0.7, 0][row]), TinMesh.Finish.WOOD)
+	var glass: Array[Color] = [Color(0.3, 0.17, 0.07), Color(0.12, 0.2, 0.14), Color(0.35, 0.3, 0.22), Color(0.3, 0.08, 0.07), Color(0.2, 0.22, 0.24)]
 	for row in 3:
-		bar.box(Vector3(2.3, 0.035, 0.26), gold, Vector3(0, 1.12 + row * 0.52, -0.58), Vector3.ZERO, TinMesh.Finish.METAL)
-		for i in 9:
-			var x := (i - 4) * 0.24 + (row % 2) * 0.05
-			var tall := 0.22 + ((i * 7 + row * 5) % 4) * 0.035
+		for i in 8:
+			if (i * 5 + row * 3) % 7 < 2:
+				continue  # ausgetrunken
+			var x := (i - 3.5) * 0.26 + (row % 2) * 0.05
+			var tall := 0.2 + ((i * 7 + row * 5) % 4) * 0.03
 			var color := glass[(i * 3 + row * 2) % glass.size()]
-			bar.cylinder(0.06, 0.06, tall, color, Vector3(x, 1.14 + row * 0.52 + tall / 2.0, -0.58))
-			bar.cylinder(0.022, 0.022, 0.1, color.lightened(0.2), Vector3(x, 1.18 + row * 0.52 + tall, -0.58))
-	# Gläser auf der Theke
-	for x: float in [-0.85, -0.68, 0.8]:
-		bar.cylinder(0.012, 0.012, 0.12, Figures.STEEL, Vector3(x, 1.08, 0.45))
-		bar.cylinder(0.01, 0.075, 0.1, Color(0.75, 0.55, 0.3), Vector3(x, 1.18, 0.45))
+			bar.cylinder(0.05, 0.05, tall, color, Vector3(x, 1.125 + row * 0.5 + tall / 2.0, -0.55), Vector3.ZERO, TinMesh.Finish.PLAIN, 10)
+			bar.cylinder(0.045, 0.02, 0.06, color, Vector3(x, 1.155 + row * 0.5 + tall, -0.55), Vector3.ZERO, TinMesh.Finish.PLAIN, 10)
+			bar.cylinder(0.018, 0.018, 0.08, color.lightened(0.15), Vector3(x, 1.22 + row * 0.5 + tall, -0.55), Vector3.ZERO, TinMesh.Finish.PLAIN, 8)
+	bar.prop(preload("res://app/props/wine_bottles_01.res"), Vector3(-1.05, 1.045, 0.3), Vector3(0, 8, 0), 0.85)
+	bar.prop(preload("res://app/props/cashregister_01.res"), Vector3(0.8, 1.04, 0.35), Vector3(0, -12, 0), 0.72, Color(0.5, 0.42, 0.34))
+	for x: float in [-0.28, 0.42]:
+		bar.cylinder(0.04, 0.05, 0.11, Color(0.42, 0.4, 0.36), Vector3(x, 1.095, 0.5), Vector3.ZERO, TinMesh.Finish.METAL, 12)
 	bar.build(stage.interior, SPOT)
 	_keeper = Node3D.new()
-	_keeper.position = SPOT + Vector3(0.15, 0, -0.15)
+	_keeper.position = SPOT + Vector3(0.1, 0, -0.12)
 	stage.interior.add_child(_keeper)
-	Figures.dust_mouse().build(_keeper)
+	TinMesh.place_mesh(_keeper, Figures.rat())
 	var sign := Label3D.new()
 	sign.text = "BAR"
 	sign.font = Hud.FONT
 	sign.font_size = 96
-	sign.pixel_size = 0.0045
+	sign.pixel_size = 0.0036
 	sign.outline_size = 0
-	sign.modulate = Color(1.0, 0.25, 0.4)
-	sign.position = SPOT + Vector3(0, 2.86, -0.6)
+	sign.modulate = Color(1.0, 0.36, 0.16)
+	sign.position = SPOT + Vector3(0.75, 2.78, -0.4)
+	sign.rotation_degrees.z = -4.0
 	stage.interior.add_child(sign)
 
 
@@ -131,7 +139,7 @@ func refresh(delta: float) -> void:
 	for id in UpgradeSim.ALL:
 		if not _sim.is_full(id) and stage.hud.visible_buttons() >= _sim.price(id):
 			affordable = true
-	# Der volle Beutel ruft auch, sonst sucht die Maus umsonst.
+	# Der volle Beutel ruft auch, sonst sucht die Ratte umsonst.
 	var calling := affordable or pouch >= int(_mouse.per_minute(simulation) * 60.0 * MouseSim.POUCH_HOURS)
 	if calling != _calling:
 		_calling = calling
@@ -140,7 +148,7 @@ func refresh(delta: float) -> void:
 		_keeper.rotation = Vector3(0, sin(_clock * 0.7) * 0.35, sin(_clock * 1.4) * 0.03)
 	if not _station.panel.visible:
 		return
-	_set_text(_found, "Die Staubmaus hat %s Knöpfe gefunden, %d pro Minute." % [Hud.number(pouch), roundi(_mouse.per_minute(simulation))])
+	_set_text(_found, "Die Ratte hat %s Knöpfe gefunden, %d pro Minute." % [Hud.number(pouch), roundi(_mouse.per_minute(simulation))])
 	_collect_button.disabled = pouch <= 0
 	for id in _cards:
 		var level: int = _sim.levels.get(id, 0)

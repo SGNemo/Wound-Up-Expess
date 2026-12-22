@@ -206,7 +206,7 @@ func _test_first_departure() -> void:
 
 
 ## Auch wer immer den kleinsten oder immer den größten Einsatz spielt und Pech hat,
-## kommt los: Die Staubmaus sucht unabhängig vom Glück.
+## kommt los: Die Ratte sucht unabhängig vom Glück.
 func _test_departure_is_always_reachable() -> void:
 	print("Niemand bleibt vor der ersten Abfahrt stecken")
 	for game_seed in 60:
@@ -227,7 +227,7 @@ func _test_departure_is_always_reachable() -> void:
 	# Ganz ohne Automat.
 	var patient := ModuleRegistry.create_simulation(1)
 	patient.advance_to(HOUR_USEC / 2)
-	_check(patient.submit(&"mouse", &"collect") and patient.buttons >= TripSim.FIRST_DEPARTURE_PRICE, "Staubmaus allein reicht nicht")
+	_check(patient.submit(&"mouse", &"collect") and patient.buttons >= TripSim.FIRST_DEPARTURE_PRICE, "Ratte allein reicht nicht")
 
 
 func _test_slot_rules() -> void:
@@ -293,7 +293,7 @@ func _test_slot_odds() -> void:
 
 
 func _test_upgrades_and_mouse() -> void:
-	print("Verbesserungen und Staubmaus")
+	print("Verbesserungen und Ratte")
 	var simulation := _rich()
 	var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
 	var mouse: MouseSim = simulation.get_module(&"mouse")
@@ -319,6 +319,7 @@ func _test_upgrades_and_mouse() -> void:
 		simulation.buttons = 100_000_000
 		_check(not simulation.submit(&"upgrades", &"buy", {"id": String(id)}), "%s über das Ende hinaus" % id)
 	var slot: SlotSim = simulation.get_module(&"slot")
+	_check(upgrades.progress() == 1.0, "Vollausbau ist nicht der Luxuszug")
 	_check(slot.open_stakes(simulation) == SlotSim.STAKES.size() and slot.pressure_full(simulation) > 0, "Vollausbau unstimmig")
 
 
@@ -339,8 +340,20 @@ func _test_old_save() -> void:
 	loaded.load_state(data)
 	var trip: TripSim = loaded.get_module(&"trip")
 	_check(loaded.buttons == 570 and trip.unlocked and trip.guests[0].purse == 600, "falsch umgerechnet")
-	_check((loaded.get_module(&"mouse") as MouseSim).pouch(loaded) == 0, "Staubmaus hat rückwirkend gesucht")
+	_check((loaded.get_module(&"mouse") as MouseSim).pouch(loaded) == 0, "Ratte hat rückwirkend gesucht")
 	_check(loaded.submit(&"slot", &"spin", {"stake": 10}), "Automat klemmt nach dem Umrechnen")
+
+	print("Spielstand von Version 2 bekommt die neuen Gäste")
+	data = JSON.parse_string(_state(old))
+	data["version"] = 2
+	data["modules"]["trip"]["guests"] = [["tin_soldier", 600, 3], ["moth_lady", 800, 1]]
+	loaded = ModuleRegistry.create_simulation(9)
+	loaded.load_state(data)
+	trip = loaded.get_module(&"trip")
+	var kinds := trip.guests.map(func(guest: TripSim.Guest) -> StringName: return guest.type)
+	_check(kinds == [&"crow", &"owl"] and trip.guests[0].purse == 600, "Gäste falsch umgerechnet: %s" % [kinds])
+	loaded.advance_to(loaded.now_usec + 3_600_000_000)
+	_check(trip.trips_done == 1, "Fahrt geht nach dem Umrechnen nicht zu Ende")
 
 
 func _test_guests_and_seats() -> void:
@@ -365,9 +378,9 @@ func _income(tables: Array[StringName], trips: int) -> int:
 	var simulation := _rich()
 	var trip: TripSim = simulation.get_module(&"trip")
 	trip.tables = tables
-	# Alle Gäste sind Zinnsoldaten, Lieblingsspiel Automat.
+	# Alle Gäste sind Krähen, Lieblingsspiel Automat.
 	for stop in simulation.regions[&"attic"].stops:
-		stop.guest_weights = {&"tin_soldier": 1}
+		stop.guest_weights = {&"crow": 1}
 	simulation.games[&"other"] = simulation.games[&"slot"]
 	var before := simulation.buttons - TripSim.FIRST_DEPARTURE_PRICE
 	_drive(simulation, trips)
@@ -452,7 +465,7 @@ func _test_save_file() -> void:
 	_check((offline.get_module(&"trip") as TripSim).trips_done == 1, "Fahrt offline nicht beendet")
 
 	_check(SaveFile.write(path, original, 9000.0) == OK, "Überschreiben fehlgeschlagen")
-	_store(path, '{"version": 2, "now_us')
+	_store(path, '{"version": 3, "now_us')
 	var restored := ModuleRegistry.create_simulation()
 	_check(SaveFile.read(path, restored, 1000.0) == SaveFile.Result.OK and restored.now_usec == 100_000_000, "Sicherung nicht benutzt")
 	SaveFile.write(path, original, 9000.0)
@@ -463,7 +476,7 @@ func _test_save_file() -> void:
 	_store(path + ".bak", "[]")
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.BROKEN, "kaputte Dateien nicht erkannt")
 	SaveFile.write(path, original, 9000.0)
-	_store(path, FileAccess.get_file_as_string(path).replace('"version": 2', '"version": 3'))
+	_store(path, FileAccess.get_file_as_string(path).replace('"version": 3', '"version": 4'))
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.TOO_NEW, "neuere Version nicht erkannt")
 	_check(_state(fresh) == _state(ModuleRegistry.create_simulation()), "Fehlschlag verändert die Simulation")
 	for old: String in [path, path + ".bak", path + ".vorher"]:

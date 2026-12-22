@@ -22,6 +22,8 @@ uniform int line_length = 5;
 uniform float line_strength = 0.0;
 uniform float chase = 0.0;
 uniform float festive = 0.0;
+uniform float aged = 0.0;  // 1 = blinde, fleckige Walzen
+uniform sampler2DArray surfaces : source_color, repeat_enable, filter_linear_mipmap;
 uniform vec3 tint : source_color = vec3(0.16, 0.03, 0.06);
 
 int symbol_at(int reel, int cell) {
@@ -105,6 +107,14 @@ void fragment() {
 			}
 			color += vec3(1.0, 0.42, 0.1) * exp(-d * 16.0) * 0.5 * line_strength;
 			color = mix(color, vec3(1.0, 0.86, 0.5), smoothstep(0.034, 0.018, d) * line_strength * (1.0 - 0.75 * symbol.a * shine));
+		}
+		if (aged > 0.01) {
+			float dirt = smoothstep(0.08, 0.34, textureGrad(surfaces, vec3(p * 0.55, 1.0), dFdx(p) * 0.55, dFdy(p) * 0.55).r);
+			float flakes = textureGrad(surfaces, vec3(p * 0.7 + 0.37, 0.0), dFdx(p) * 0.7, dFdy(p) * 0.7).a;
+			float grey = dot(color, vec3(0.3, 0.5, 0.2));
+			vec3 old = mix(vec3(grey), color, 0.7) * vec3(1.0, 0.86, 0.72) * (0.45 + 0.75 * dirt);
+			old = mix(old, vec3(0.14, 0.07, 0.035) * (0.4 + dirt), smoothstep(0.2, 0.12, flakes) * 0.75);
+			color = mix(color, old, aged * (1.0 - 0.6 * shine));
 		}
 		ALBEDO = color;
 	}

@@ -2,10 +2,10 @@ extends ModuleView
 ## Kurzer Einstieg in die Geschichte. Läuft nur, solange noch nichts gespielt wurde.
 
 var _lines: Array[Dictionary] = [
-	{"text": "Tock. Irgendwo auf dem Dachboden springt eine Feder an. Du wachst auf: Blech, Frack, Mütze. Ein Schaffner."},
-	{"text": "Dein Casino-Zug steht noch da. Das Kind, dem er gehört hat, nicht. Also fährst du los und suchst es. Nur fehlt der Schlüssel zum Aufziehen."},
-	{"speaker": "Sparschwein", "station": "Sparschwein", "text": "„Suchst du den hier? %s Knöpfe, dann gehört er dir. Ich bin ein Sparschwein, kein Schenkschwein.“" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE)},
-	{"speaker": "Sparschwein", "station": "Automat", "text": "„Zweihundert leih ich dir. Der alte Automat klemmt und zahlt zu viel, nutz das aus. Und wenn das Glück streikt: Die Staubmaus an der Bar findet immer ein paar Knöpfe.“"},
+	{"text": "Letzte Nacht am Kartentisch hattest du endlich ein gutes Blatt. Der Einsatz des anderen: ein ganzer Casino-Zug. Du hast gewonnen."},
+	{"text": "Heute siehst du ihn zum ersten Mal bei Licht. Rost, vernagelte Fenster, ein Automat, der klemmt. Die Runde lacht noch immer: Daraus wird nie etwas."},
+	{"speaker": "Sparschwein", "station": "Sparschwein", "text": "„Glückwunsch zum Zug. Die Schulden gehören dazu, und die hast du bei mir. %s Knöpfe, vorher bleibt der Schlüssel zum Aufziehen hier.“" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE)},
+	{"speaker": "Sparschwein", "station": "Automat", "text": "„Zweihundert leih ich dir noch. Der alte Kessel klemmt und zahlt zu viel, nutz das aus. Und wenn das Glück streikt: Die Ratte an der Bar findet immer ein paar Knöpfe. Mach was draus, dann schauen die dumm.“"},
 ]
 
 var _line := -1

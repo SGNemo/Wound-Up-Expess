@@ -4,7 +4,7 @@ extends SimModule
 
 ## price: erste Stufe, growth: Faktor je Stufe. Die Wirkung steht im jeweiligen Modul.
 const ALL: Dictionary[StringName, Dictionary] = {
-	&"mouse": {"name": "Flinke Staubmaus", "levels": 8, "price": 150, "growth": 1.75},
+	&"mouse": {"name": "Flinke Ratte", "levels": 8, "price": 150, "growth": 1.75},
 	&"speed": {"name": "Geölte Walzen", "levels": 4, "price": 300, "growth": 2.4},
 	&"pressure": {"name": "Heißer Kessel", "levels": 5, "price": 400, "growth": 2.0},
 	&"stake": {"name": "Höhere Einsätze", "levels": 4, "price": 900, "growth": 2.3},
@@ -18,6 +18,16 @@ var levels: Dictionary[StringName, int] = {}
 static func level_of(simulation: Simulation, id: StringName) -> int:
 	var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
 	return upgrades.levels.get(id, 0) if upgrades else 0
+
+
+## Wie weit der Zug ausgebaut ist, 0 bis 1.
+func progress() -> float:
+	var bought := 0
+	var all := 0
+	for id in ALL:
+		bought += levels.get(id, 0)
+		all += int(ALL[id]["levels"])
+	return float(bought) / all
 
 
 func is_full(id: StringName) -> bool:

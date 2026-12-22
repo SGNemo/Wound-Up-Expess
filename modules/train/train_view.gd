@@ -15,41 +15,58 @@ const WAGON_WIDTH := 1.26
 const WALL_TOP := 1.66
 const WINDUP_TURNS := 4.0
 
+## Ab diesem Ausbau (0 bis 1) sieht der Zug hergerichtet aus, dann wie ein Luxuszug.
+const TIERS: Array[float] = [0.0, 0.35, 0.85]
+const TIER_NEWS: Array[Array] = [
+	["", ""],
+	["Es wird was!", "Die Bretter sind ab, die Fenster sind dicht. Aus der Bruchbude wird ein Zug."],
+	["Luxuszug!", "Kronleuchter, roter Läufer, Lichterkette. Das hat dir keiner zugetraut."],
+]
+const SIGN := "CASINO"
+const DEAD_LETTERS: Array[Array] = [[1, 4], [4], []]
+
+const IRON := Color(0.33, 0.3, 0.28)
+const WINE := Color(0.6, 0.2, 0.15)
+const RUSTY := Color(0.55, 0.38, 0.27)
+const GREEN := Color(0.27, 0.38, 0.31)
+const PLANK := Color(0.34, 0.24, 0.17)
+const LIT := Color(0.95, 0.5, 0.2)
+
+const Finish := TinMesh.Finish
+
 var _sim: TrainSim
+var _upgrades: UpgradeSim
 var _bodies: Array[Node3D] = []
 var _bogies: Array[Node3D] = []
 var _axles: Array[Node3D] = []
 var _key: Node3D
 var _trip: TripSim
-var _roof: Node3D
-var _front: Node3D
-var _panes: Array[GeometryInstance3D] = []
-var _fading: Array[StandardMaterial3D] = []
+var _shell := Node3D.new()  ## Vorderwand, Dach und Schild; verschwinden beim Hineinzoomen
+var _letters: Array[Label3D] = []
+var _tier_parts: Array[Dictionary] = []  ## {"node", "from", "to"}: sichtbar von Stufe bis Stufe
+var _tier := -1
+var _wear := -1.0
 var _openness := -1.0
-var _steam := CPUParticles3D.new()
+var _plume: CPUParticles3D
+var _haze: Haze
 var _drawbar: Node3D
-
-var _wine := Shapes.tin(Color(0.3, 0.012, 0.045), 0.5, 0.18)
-var _black := Shapes.tin(Color(0.028, 0.025, 0.034), 0.5, 0.2)
-var _brass := Shapes.tin(Color(0.9, 0.68, 0.36), 1.0, 0.22)
-var _steel := Shapes.tin(Color(0.62, 0.63, 0.65), 0.6, 0.28)
-var _window := Shapes.glowing(Color(1.0, 0.6, 0.28), 1.0)
-var _neon := Shapes.glowing(Color(1.0, 0.1, 0.26), 1.7)
+var _clock := 0.0
 
 
 func setup(sim: SimModule) -> void:
 	_sim = sim
 	_trip = simulation.get_module(&"trip")
+	_upgrades = simulation.get_module(&"upgrades")
 	_build_track()
 	_bodies = [_build_locomotive(TrainSim.WHEELBASES[0]), _build_wagon(TrainSim.WHEELBASES[1])]
 	stage.locomotive = _bodies[0]
-	_drawbar = Node3D.new()
-	add_child(_drawbar)
-	Shapes.box(_drawbar, Vector3(0.09, 0.05, 1.0), _steel, Vector3(0, 0, -0.5))
+	_drawbar = TinMesh.new().box(Vector3(0.09, 0.05, 1.0), IRON, Vector3(0, 0, -0.5)).build(self, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
 	refresh(0.0)
 
 
-func refresh(_delta: float) -> void:
+func refresh(delta: float) -> void:
+	_clock += delta
+	_age(delta)
 	for i in _bodies.size():
 		var pose := _sim.vehicles[i]
 		var front := _on_rail(pose.front)
@@ -66,12 +83,41 @@ func refresh(_delta: float) -> void:
 	var elapsed := (simulation.now_usec - _trip.phase_start_usec) / 1e6 if _trip.phase == TripSim.Phase.DRIVING and _trip.stop_index == 0 else INF
 	var windup := ease(clampf(elapsed / TrainSim.BOARDING_SECONDS, 0.0, 1.0), -1.8) * WINDUP_TURNS * TAU
 	_key.rotation.y = windup - _sim.key_angle
-	_steam.emitting = elapsed > TrainSim.BOARDING_SECONDS and elapsed < TrainSim.BOARDING_SECONDS + 7.0 and not stage.small
+	# Im Waggon sieht man die Lok nicht, also raucht sie dort auch nicht.
+	_plume.emitting = stage.openness < 1.0
+	_plume.visible = _plume.emitting
+	_plume.speed_scale = 1.0 if _trip.phase == TripSim.Phase.DRIVING else 0.45
 	_open(stage.openness)
+	if stage.openness > 0.0:
+		_haze.advance(delta)
 
 	var hook := _coupler(0, 1.0)
 	var eye := _coupler(1, -1.0)
 	_drawbar.transform = Transform3D(Basis.looking_at(eye - hook).scaled_local(Vector3(1, 1, hook.distance_to(eye))), hook)
+
+
+## Jede Verbesserung nimmt dem Zug ein Stück Rost und Qualm. Ganze Stufen tauschen Teile aus.
+func _age(delta: float) -> void:
+	var progress := _upgrades.progress()
+	var goal := lerpf(1.0, 0.04, progress)
+	if goal != _wear:
+		_wear = goal if _wear < 0.0 else move_toward(_wear, goal, delta * 0.05)
+		stage.wear = _wear
+		Patina.set_wear(_wear)
+		_haze.set_density(lerpf(0.12, 0.8, _wear))
+	var tier := 0
+	for i in TIERS.size():
+		if progress >= TIERS[i]:
+			tier = i
+	if tier == _tier:
+		return
+	if _tier >= 0:
+		stage.hud.announce(TIER_NEWS[tier][0], TIER_NEWS[tier][1])
+	_tier = tier
+	for part in _tier_parts:
+		(part["node"] as Node3D).visible = tier >= part["from"] and tier <= part["to"]
+	for i in _letters.size():
+		_letters[i].modulate = Color(0.2, 0.1, 0.08) if i % SIGN.length() in DEAD_LETTERS[tier] else Color(1.0, 0.3, 0.16)
 
 
 func _on_rail(point: Vector2) -> Vector3:
@@ -87,54 +133,29 @@ func _coupler(index: int, end: float) -> Vector3:
 	return _bodies[index].transform * Vector3(0, COUPLER_HEIGHT, end * (TrainSim.WHEELBASES[index] / 2.0 + COUPLER_OVERHANGS[index]))
 
 
+## Schienen und Schwellen in einem Stück. Sie gehören zum Haus und bleiben rostig.
 func _build_track() -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var random := RandomNumberGenerator.new()
+	random.seed = 3
+	var track := TinMesh.new()
 	var steps := 96
-	for rail_offset: float in [-GAUGE / 2.0, GAUGE / 2.0]:
-		for i in steps:
-			_add_rail_piece(tool, rail_offset, TrackPath.LENGTH * i / steps, TrackPath.LENGTH * (i + 1) / steps)
-	Shapes.add_mesh(self, tool.commit(), _steel, Vector3.ZERO)
-
-	var sleeper := BoxMesh.new()
-	sleeper.size = Vector3(1.35, 0.07, 0.2)
-	sleeper.material = _black
-	var sleepers := MultiMesh.new()
-	sleepers.transform_format = MultiMesh.TRANSFORM_3D
-	sleepers.mesh = sleeper
-	sleepers.instance_count = roundi(TrackPath.LENGTH / SLEEPER_SPACING)
-	for i in sleepers.instance_count:
-		var s := TrackPath.LENGTH * i / sleepers.instance_count
-		var placed := _bogie_transform(TrackPath.point_at(s), TrackPath.direction_at(s))
-		placed.origin.y = 0.035
-		sleepers.set_instance_transform(i, placed)
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = sleepers
-	add_child(instance)
-
-
-func _add_rail_piece(tool: SurfaceTool, offset: float, from: float, to: float) -> void:
-	var ends: Array[Vector3] = []
-	var sides: Array[Vector3] = []
-	for s: float in [from, to]:
+	var length := TrackPath.LENGTH / steps
+	for i in steps:
+		var s := (i + 0.5) * length
 		var direction := TrackPath.direction_at(s)
-		var side := Vector3(-direction.y, 0, direction.x)
-		sides.append(side)
-		ends.append(_on_rail(TrackPath.point_at(s)) + side * offset)
-	var half := 0.035
-	var down := Vector3.DOWN * (RAIL_TOP - 0.06)
-	var left := [ends[0] - sides[0] * half, ends[1] - sides[1] * half]
-	var right := [ends[0] + sides[0] * half, ends[1] + sides[1] * half]
-	_add_quad(tool, [left[0], left[1], right[1], right[0]], [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
-	_add_quad(tool, [right[0], right[1], right[1] + down, right[0] + down], [sides[0], sides[1], sides[1], sides[0]])
-	_add_quad(tool, [left[1], left[0], left[0] + down, left[1] + down], [-sides[1], -sides[0], -sides[0], -sides[1]])
-
-
-## Ecken im Uhrzeigersinn, von außen gesehen.
-func _add_quad(tool: SurfaceTool, corners: Array, normals: Array) -> void:
-	for i: int in [0, 1, 2, 0, 2, 3]:
-		tool.set_normal(normals[i])
-		tool.add_vertex(corners[i])
+		var turn := Vector3(0, rad_to_deg(atan2(direction.x, direction.y)), 0)
+		for side: float in [-GAUGE / 2.0, GAUGE / 2.0]:
+			var at := _on_rail(TrackPath.point_at(s)) + Vector3(-direction.y, 0, direction.x) * side
+			track.box(Vector3(0.07, 0.03, length + 0.05), Color(0.5, 0.42, 0.36), at + Vector3.DOWN * 0.015, turn, Finish.METAL)
+			track.box(Vector3(0.03, 0.11, length + 0.03), Color(0.36, 0.25, 0.19), at + Vector3.DOWN * 0.08, turn)
+	var sleepers := roundi(TrackPath.LENGTH / SLEEPER_SPACING)
+	for i in sleepers:
+		var s := TrackPath.LENGTH * i / sleepers
+		var direction := TrackPath.direction_at(s)
+		var at := TrackPath.point_at(s)
+		track.box(Vector3(1.35 + random.randf_range(-0.08, 0.08), 0.07, 0.2), PLANK.darkened(random.randf_range(0.1, 0.45)), Vector3(at.x, 0.035, at.y),
+			Vector3(0, rad_to_deg(atan2(direction.x, direction.y)) + random.randf_range(-3, 3), 0), Finish.WOOD)
+	track.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
 
 
 ## Gebaut in halber Handgröße, dann um LOCOMOTIVE_SCALE vergrößert.
@@ -144,153 +165,168 @@ func _build_locomotive(wheelbase: float) -> Node3D:
 	var body := Node3D.new()
 	body.scale = Vector3.ONE * LOCOMOTIVE_SCALE
 	frame.add_child(body)
-	var black := _black.albedo_color
-	var wine := _wine.albedo_color
-	var brass := _brass.albedo_color
-	var metal := TinMesh.Finish.METAL
+	var brass := Figures.BRASS
 	var tin := TinMesh.new()
-	tin.box(Vector3(0.95, 0.14, 2.45), black, Vector3(0, 0.32, 0))
-	tin.box(Vector3(0.99, 0.04, 2.49), brass, Vector3(0, 0.39, 0), Vector3.ZERO, metal)
-	tin.box(Vector3(1.0, 0.18, 0.08), wine, Vector3(0, 0.3, -1.25))
+	tin.box(Vector3(0.95, 0.14, 2.45), IRON, Vector3(0, 0.32, 0))
+	tin.box(Vector3(0.99, 0.03, 2.49), RUSTY, Vector3(0, 0.395, 0))
+	tin.box(Vector3(1.0, 0.18, 0.08), WINE, Vector3(0, 0.3, -1.25), Vector3(0, 0, 1.5))
 	for x: float in [-0.32, 0.32]:
-		tin.cylinder(0.09, 0.09, 0.1, _steel.albedo_color, Vector3(x, 0.3, -1.33), Vector3(90, 0, 0), metal)
+		tin.cylinder(0.09, 0.09, 0.1, IRON, Vector3(x, 0.3, -1.33), Vector3(90, 0, 0), Finish.METAL)
+	for i in 7:  # Schienenräumer
+		tin.box(Vector3(0.035, 0.3, 0.03), IRON, Vector3((i - 3) * 0.14, 0.13, -1.36 + absf(i - 3) * 0.035), Vector3(-32, 0, 0))
 
-	# Kessel mit Messingringen, davor ein Strahlenkranz
-	tin.cylinder(0.4, 0.4, 1.55, black, Vector3(0, 0.8, -0.35), Vector3(90, 0, 0))
+	# Kessel: geflickt, mit Reifen und Nieten
+	tin.tube([[Vector3(0, 0.8, -1.14), 0.395, 0.395], [Vector3(0, 0.8, -0.8), 0.4, 0.4], [Vector3(0, 0.8, -0.2), 0.405, 0.4], [Vector3(0, 0.8, 0.42), 0.4, 0.4]], IRON, Finish.LACQUER, 0.0, 0.03, Vector3.ZERO, Vector3.ZERO, 28)
 	for z: float in [-1.06, -0.6, -0.14, 0.32]:
-		tin.cylinder(0.412, 0.412, 0.035, brass, Vector3(0, 0.8, z), Vector3(90, 0, 0), metal)
-	tin.cylinder(0.35, 0.35, 0.06, wine, Vector3(0, 0.8, -1.14), Vector3(90, 0, 0))
-	for i in 12:
-		var angle := TAU * i / 12.0
-		tin.box(Vector3(0.018, 0.16, 0.02), brass, Vector3(sin(angle) * 0.24, 0.8 + cos(angle) * 0.24, -1.175), Vector3(0, 0, -rad_to_deg(angle)), metal)
-	tin.cylinder(0.14, 0.14, 0.06, brass, Vector3(0, 0.8, -1.18), Vector3(90, 0, 0), metal)
-	Shapes.cylinder(body, 0.11, 0.05, _window, Vector3(0, 0.8, -1.2), Vector3(90, 0, 0))
-	tin.cylinder(0.1, 0.13, 0.42, black, Vector3(0, 1.33, -0.85))
-	tin.cylinder(0.145, 0.145, 0.05, brass, Vector3(0, 1.55, -0.85), Vector3.ZERO, metal)
-	tin.sphere(0.14, brass, Vector3(0, 1.18, -0.38), Vector3(1, 0.9, 1), Vector3.ZERO, metal)
+		tin.cylinder(0.418, 0.418, 0.035, RUSTY, Vector3(0, 0.8, z), Vector3(90, 0, 0), Finish.LACQUER, 28)
+		for i in 14:
+			var angle := TAU * i / 14.0
+			tin.box(Vector3.ONE * 0.025, brass, Vector3(cos(angle) * 0.42, 0.8 + sin(angle) * 0.42, z), Vector3(0, 0, rad_to_deg(angle)), Finish.METAL)
+	tin.cylinder(0.36, 0.36, 0.06, IRON.darkened(0.3), Vector3(0, 0.8, -1.15), Vector3(90, 0, 0), Finish.LACQUER, 24)
+	tin.cylinder(0.3, 0.3, 0.05, RUSTY, Vector3(0, 0.8, -1.175), Vector3(90, 0, 0), Finish.LACQUER, 24)
+	tin.box(Vector3(0.5, 0.04, 0.03), IRON, Vector3(0, 0.72, -1.21), Vector3(0, 0, -8))
+	tin.cylinder(0.12, 0.14, 0.14, brass, Vector3(0, 1.02, -1.2), Vector3(90, 0, 0), Finish.METAL)
+	tin.cylinder(0.1, 0.1, 0.02, Color(1.0, 0.78, 0.45), Vector3(0, 1.02, -1.275), Vector3(90, 0, 0), Finish.GLOW)
+	for side: float in [-1.0, 1.0]:
+		tin.cylinder(0.022, 0.022, 1.7, brass, Vector3(side * 0.44, 0.98, -0.3), Vector3(90, 0, 0), Finish.METAL, 8)
+		tin.cylinder(0.03, 0.03, 0.9, RUSTY, Vector3(side * 0.42, 0.58, -0.1), Vector3(90, 0, 0), Finish.LACQUER, 8)
+		tin.box(Vector3(0.18, 0.2, 0.42), IRON, Vector3(side * 0.42, 0.42, -0.85))
+	tin.box(Vector3(0.02, 0.26, 0.3), GREEN, Vector3(0.405, 0.85, -0.36), Vector3(5, 0, 0))  # Flicken
+	tin.cylinder(0.1, 0.13, 0.42, IRON, Vector3(0, 1.33, -0.85), Vector3(0, 0, 2))
+	tin.cylinder(0.12, 0.16, 0.1, RUSTY, Vector3(-0.01, 1.56, -0.85), Vector3(0, 0, 2))
+	tin.cylinder(0.13, 0.13, 0.2, RUSTY, Vector3(0, 1.22, -0.38))
+	tin.sphere(0.13, brass, Vector3(0, 1.32, -0.38), Vector3(1, 0.7, 1), Vector3.ZERO, Finish.METAL)
 
-	# Führerhaus
-	tin.box(Vector3(0.92, 0.95, 0.75), wine, Vector3(0, 0.88, 0.75))
-	tin.box(Vector3(0.94, 0.03, 0.77), brass, Vector3(0, 0.88, 0.75), Vector3.ZERO, metal)
-	Shapes.box(body, Vector3(0.94, 0.3, 0.4), _window, Vector3(0, 1.1, 0.75))
-	tin.box(Vector3(1.04, 0.07, 0.94), black, Vector3(0, 1.39, 0.75))
-	tin.box(Vector3(1.06, 0.025, 0.96), brass, Vector3(0, 1.35, 0.75), Vector3.ZERO, metal)
-
-	tin.build(body)
-	_key = Figures.key().build(body)
-	_key.position = Vector3(0, 1.16, 0.08)
-	_build_steam(body)
+	# Führerhaus aus zusammengesuchten Blechen
+	tin.box(Vector3(0.92, 0.55, 0.75), GREEN, Vector3(0, 0.68, 0.75))
+	tin.box(Vector3(0.9, 0.4, 0.73), LIT, Vector3(0, 1.13, 0.75), Vector3.ZERO, Finish.GLOW)
+	for x: float in [-0.44, 0.44]:
+		for z: float in [0.4, 0.75, 1.1]:
+			tin.box(Vector3(0.07, 0.45, 0.09), GREEN, Vector3(x, 1.14, z))
+	for side: float in [-1.0, 1.0]:
+		tin.box(Vector3(0.02, 0.24, 0.3), WINE, Vector3(side * 0.465, 0.66, 0.86), Vector3(4, 0, 0))
+	tin.box(Vector3(0.94, 0.04, 0.77), RUSTY, Vector3(0, 0.945, 0.75))
+	tin.box(Vector3(1.06, 0.06, 0.96), IRON, Vector3(0, 1.38, 0.75), Vector3(0, 0, -1.5))
+	tin.build(body, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
+	_key = Figures.key().build(body, Vector3(0, 1.16, 0.08), 0.0, Patina.Use.TRAIN)
+	_plume = Haze.plume(30, 5.5, 2.1, Color(0.4, 0.35, 0.31, 1.0))
+	_plume.position = Vector3(0, 1.66, -0.85)
+	body.add_child(_plume)
 
 	for z: float in [-wheelbase / 2.0, wheelbase / 2.0]:
-		_add_axle(body, Vector3(0, WHEEL_RADIUS, z / LOCOMOTIVE_SCALE), _wine, GAUGE / LOCOMOTIVE_SCALE)
+		_add_axle(body, Vector3(0, WHEEL_RADIUS, z / LOCOMOTIVE_SCALE), WINE, GAUGE / LOCOMOTIVE_SCALE)
 	return frame
-
-
-func _build_steam(body: Node3D) -> void:
-	var puff := SphereMesh.new()
-	puff.radius = 0.13
-	puff.height = 0.26
-	puff.radial_segments = 14
-	puff.rings = 7
-	puff.material = Shapes.tin(Color(0.5, 0.46, 0.5), 0.1, 0.5)
-	_steam.mesh = puff
-	_steam.emitting = false
-	_steam.amount = 9
-	_steam.lifetime = 1.8
-	_steam.local_coords = false
-	_steam.direction = Vector3.UP
-	_steam.spread = 10.0
-	_steam.initial_velocity_min = 0.7
-	_steam.initial_velocity_max = 1.0
-	_steam.gravity = Vector3.ZERO
-	var growth := Curve.new()
-	growth.add_point(Vector2(0, 0.35))
-	growth.add_point(Vector2(0.6, 1.0))
-	growth.add_point(Vector2(1, 0.0))
-	_steam.scale_amount_curve = growth
-	_steam.position = Vector3(0, 1.6, -0.85)
-	body.add_child(_steam)
 
 
 ## Hohler Waggon. Dach und Vorderwand (rechts in Fahrtrichtung) verschwinden beim Hineinzoomen.
 func _build_wagon(wheelbase: float) -> Node3D:
 	var body := Node3D.new()
 	add_child(body)
-	var tin := TinMesh.new()  # alles, was stehen bleibt
-	_roof = Node3D.new()
-	body.add_child(_roof)
-	_front = Node3D.new()
-	body.add_child(_front)
-	var wine: StandardMaterial3D = _wine.duplicate()
-	var black: StandardMaterial3D = _black.duplicate()
-	var brass: StandardMaterial3D = _brass.duplicate()
-	var window: StandardMaterial3D = _window.duplicate()
-	var neon: StandardMaterial3D = _neon.duplicate()
-	_fading = [wine, black, brass, window, neon]
-	var metal := TinMesh.Finish.METAL
-	var wall_x := WAGON_WIDTH / 2.0 - 0.03
-	var windows := 8
-	var gap := WAGON_LENGTH / windows
-
-	tin.box(Vector3(WAGON_WIDTH, 0.1, WAGON_LENGTH + 0.1), _black.albedo_color, Vector3(0, WAGON_FLOOR - 0.05, 0))
+	body.add_child(_shell)
+	var fixed := TinMesh.new()
+	var front := TinMesh.new()
+	var boards := TinMesh.new()
+	fixed.box(Vector3(WAGON_WIDTH, 0.1, WAGON_LENGTH + 0.1), IRON, Vector3(0, WAGON_FLOOR - 0.05, 0))
 	for side: float in [-1.0, 1.0]:
-		var x := side * wall_x
-		var fixed := tin if side < 0.0 else null
-		tin.box(Vector3(0.03, 0.08, WAGON_LENGTH), _wine.albedo_color, Vector3(x, 0.5, 0))
-		tin.box(Vector3(0.05, 0.025, WAGON_LENGTH + 0.03), _brass.albedo_color, Vector3(x, 0.55, 0), Vector3.ZERO, metal)
-		_add_wall(fixed, Vector3(0.03, 0.42, WAGON_LENGTH), wine, Vector3(x, 0.77, 0))
-		_add_wall(fixed, Vector3(0.05, 0.03, WAGON_LENGTH + 0.03), brass, Vector3(x, 0.995, 0))
-		_add_wall(fixed, Vector3(0.03, 0.07, WAGON_LENGTH), black, Vector3(x, 1.045, 0))
-		_add_wall(fixed, Vector3(0.03, 0.2, WAGON_LENGTH), black, Vector3(x, WALL_TOP - 0.1, 0))
-		_add_wall(fixed, Vector3(0.05, 0.025, WAGON_LENGTH + 0.03), brass, Vector3(x, WALL_TOP - 0.2, 0))
-		for i in windows + 1:
-			var outer := i == 0 or i == windows
-			var z := clampf((i - windows / 2.0) * gap, -WAGON_LENGTH / 2.0 + 0.06, WAGON_LENGTH / 2.0 - 0.06)
-			_add_wall(fixed, Vector3(0.034, 0.4, 0.12 if outer else 0.14), black, Vector3(x, 1.26, z))
-		_panes.append(Shapes.box(body, Vector3(0.012, 0.4, WAGON_LENGTH - 0.1), window, Vector3(x, 1.26, 0)))
-		_panes.append(Shapes.box(body, Vector3(0.03, 0.035, WAGON_LENGTH - 0.04), neon, Vector3(side * (wall_x + 0.03), 0.505, 0)))
-		_panes.append(_build_neon_sign(body, side * (wall_x + 0.032)))
+		_build_side(front if side > 0.0 else fixed, boards, side)
 	for end: float in [-1.0, 1.0]:
-		tin.box(Vector3(WAGON_WIDTH - 0.06, WALL_TOP - WAGON_FLOOR, 0.03), _black.albedo_color, Vector3(0, (WALL_TOP + WAGON_FLOOR) / 2.0, end * (WAGON_LENGTH / 2.0 - 0.015)))
-		tin.box(Vector3(WAGON_WIDTH - 0.04, 0.03, 0.02), _brass.albedo_color, Vector3(0, 0.995, end * (WAGON_LENGTH / 2.0 + 0.005)), Vector3.ZERO, metal)
-	var barrel := Shapes.cylinder(_roof, WAGON_WIDTH / 2.0 + 0.03, WAGON_LENGTH + 0.16, black, Vector3(0, WALL_TOP, 0), Vector3(90, 0, 0))
-	barrel.scale = Vector3(1.0, 1.0, 0.34)  # flache Tonne
-	for i in 3:
-		Shapes.box(_roof, Vector3(0.5, 0.05, 0.6), brass, Vector3(0, WALL_TOP + 0.21, (i - 1) * 1.3))
-	tin.build(body)
+		fixed.box(Vector3(WAGON_WIDTH - 0.06, WALL_TOP - WAGON_FLOOR, 0.03), WINE.darkened(0.3), Vector3(0, (WALL_TOP + WAGON_FLOOR) / 2.0, end * (WAGON_LENGTH / 2.0 - 0.015)))
+		fixed.box(Vector3(WAGON_WIDTH - 0.04, 0.03, 0.02), RUSTY, Vector3(0, 0.995, end * (WAGON_LENGTH / 2.0 + 0.005)))
+	fixed.build(body, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
+
+	# Dach: flache Tonne aus Blechen, Ofenrohr, Flicken
+	var end := WAGON_LENGTH / 2.0 + 0.08
+	var span := WAGON_WIDTH / 2.0 + 0.04
+	front.tube([[Vector3(0, WALL_TOP, -end), 0.01, 0.01], [Vector3(0, WALL_TOP, -end), span, 0.22], [Vector3(0, WALL_TOP, end), span, 0.22], [Vector3(0, WALL_TOP, end), 0.01, 0.01]],
+		IRON, Finish.LACQUER, 0.0, 0.0, Vector3.ZERO, Vector3.ZERO, 28)
+	for i in 6:
+		front.box(Vector3(0.62, 0.012, 0.03), RUSTY, Vector3(0, WALL_TOP + 0.215, (i - 2.5) * 0.72))
+	front.box(Vector3(0.42, 0.015, 0.5), GREEN, Vector3(0.16, WALL_TOP + 0.212, -1.2), Vector3(0, 12, -6))
+	front.box(Vector3(0.36, 0.015, 0.4), WINE, Vector3(0.22, WALL_TOP + 0.2, 0.9), Vector3(0, -20, -10))
+	front.cylinder(0.055, 0.055, 0.4, IRON, Vector3(-0.2, WALL_TOP + 0.36, -1.45), Vector3(4, 0, 3))
+	front.cylinder(0.1, 0.03, 0.06, RUSTY, Vector3(-0.2, WALL_TOP + 0.58, -1.46))
+	# Gerüst für das Schild
+	for z: float in [-1.0, 0.0, 1.0]:
+		front.box(Vector3(0.02, 0.62, 0.02), IRON, Vector3(0.12, WALL_TOP + 0.42, z * 1.06))
+	for y: float in [0.2, 0.7]:
+		front.box(Vector3(0.02, 0.02, 2.4), RUSTY, Vector3(0.12, WALL_TOP + y, 0), Vector3(0.6, 0, 0))
+	front.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL)
+	_add_part(boards.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL), 0, 0)
+	_build_sign()
+	var chain := TinMesh.new()
+	for side: float in [-1.0, 1.0]:
+		for i in 34:
+			chain.sphere(0.02, Color(1.0, 0.7, 0.35), Vector3(side * (WAGON_WIDTH / 2.0 + 0.045), WALL_TOP - 0.02 - 0.05 * absf(sin(i * PI / 6.0)), (i - 16.5) * WAGON_LENGTH / 34.0), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
+	_add_part(chain.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL), 2, 2)
 
 	stage.interior = _build_interior(body)
 	for i in 2:
 		var bogie := Node3D.new()
 		add_child(bogie)
 		_bogies.append(bogie)
-		Shapes.box(bogie, Vector3(0.6, 0.12, 0.8), _black, Vector3(0, 0.27, 0))
+		TinMesh.new() \
+			.box(Vector3(0.6, 0.12, 0.8), IRON, Vector3(0, 0.27, 0)) \
+			.box(Vector3(0.06, 0.1, 0.9), RUSTY, Vector3(-0.52, 0.22, 0)) \
+			.box(Vector3(0.06, 0.1, 0.9), RUSTY, Vector3(0.52, 0.22, 0)) \
+			.build(bogie, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
 		for z: float in [-0.28, 0.28]:
-			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), _steel, GAUGE)
+			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), IRON, GAUGE)
 	assert(wheelbase < WAGON_LENGTH)
 	return body
 
 
-func _build_neon_sign(body: Node3D, x: float) -> Label3D:
-	var sign := Label3D.new()
-	sign.text = "CASINO  EXPRESS"
-	sign.font = Hud.FONT
-	sign.font_size = 96
-	sign.pixel_size = 0.0028
-	sign.outline_size = 0
-	sign.modulate = Color(1.0, 0.72, 0.4)
-	sign.position = Vector3(x, 0.77, 0)
-	sign.rotation_degrees.y = 90.0 * signf(x)
-	body.add_child(sign)
-	return sign
+## Seitenwand aus einzelnen Blechen, nicht zwei gleich. Zwei Fenster sind anfangs vernagelt.
+func _build_side(tin: TinMesh, boards: TinMesh, side: float) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 11
+	var x := side * (WAGON_WIDTH / 2.0 - 0.03)
+	var plates := 12
+	var wide := WAGON_LENGTH / plates
+	for i in plates:
+		var z := (i - (plates - 1) / 2.0) * wide
+		var color: Color = [WINE, WINE, WINE.darkened(0.15), RUSTY, WINE, GREEN, WINE.darkened(0.08)][(i * 5) % 7]
+		tin.box(Vector3(0.03, 0.46, wide - 0.008), color, Vector3(x, 0.74, z), Vector3(random.randf_range(-0.8, 0.8), 0, random.randf_range(-1.0, 1.0)))
+		tin.box(Vector3(0.03, 0.2, wide - 0.008), color.darkened(0.12), Vector3(x, WALL_TOP - 0.1, z))
+		for k in 4:
+			tin.box(Vector3.ONE * 0.018, Figures.BRASS, Vector3(x + side * 0.016, 0.57 + k * 0.115, z - wide / 2.0), Vector3.ZERO, Finish.METAL)
+	for y: float in [0.51, 0.985, WALL_TOP - 0.2]:
+		tin.box(Vector3(0.05, 0.028, WAGON_LENGTH + 0.03), RUSTY, Vector3(x, y, 0))
+	var windows := 7
+	var gap := WAGON_LENGTH / windows
+	for i in windows + 1:
+		tin.box(Vector3(0.034, 0.47, 0.15), WINE.darkened(0.2), Vector3(x, 1.22, (i - windows / 2.0) * gap))
+	for i in windows:
+		var z := (i - (windows - 1) / 2.0) * gap
+		var nailed := i in [1, 5]
+		tin.box(Vector3(0.012, 0.44, gap - 0.1), LIT.darkened([0.1, 0.55, 0.3, 0.0, 0.45, 0.5, 0.15][i]), Vector3(x, 1.22, z), Vector3.ZERO, Finish.GLOW)
+		tin.box(Vector3(0.026, 0.018, gap - 0.1), IRON, Vector3(x, 1.29, z))
+		for k: float in [-0.12, 0.12]:
+			tin.box(Vector3(0.026, 0.44, 0.016), IRON, Vector3(x, 1.22, z + k))
+		if nailed:
+			for k in 4:
+				boards.box(Vector3(0.022, 0.095, gap + 0.02), PLANK.lightened(0.05 * k), Vector3(x + side * 0.03, 1.05 + k * 0.115, z), Vector3([6, -4, 2, -7][k], 0, 0), Finish.WOOD)
+	boards.box(Vector3(0.02, 0.3, 0.42), GREEN.lightened(0.1), Vector3(x + side * 0.03, 0.74, side * 0.5), Vector3(8, 0, 0))
 
 
-## Teil der Rückwand (fest) oder, ohne tin, der Vorderwand, die ausblendet.
-func _add_wall(tin: TinMesh, size: Vector3, material: StandardMaterial3D, position: Vector3) -> void:
-	if tin:
-		tin.box(size, material.albedo_color, position)
-	else:
-		Shapes.box(_front, size, material, position)
+## Leuchtbuchstaben auf dem Dach. Anfangs sind zwei davon tot.
+func _build_sign() -> void:
+	for side: float in [1.0, -1.0]:
+		for i in SIGN.length():
+			var letter := Label3D.new()
+			letter.text = SIGN[i]
+			letter.font = Hud.FONT
+			letter.font_size = 128
+			letter.pixel_size = 0.0034
+			letter.outline_size = 0
+			letter.double_sided = false
+			letter.position = Vector3(0.12 + side * 0.02, WALL_TOP + 0.46, side * (SIGN.length() / 2.0 - 0.5 - i) * 0.37)
+			letter.rotation_degrees = Vector3(0, 90.0 * side, -9.0 if i == 4 else 0.0)
+			_shell.add_child(letter)
+			_letters.append(letter)
+
+
+func _add_part(node: Node3D, from: int, to: int) -> void:
+	_tier_parts.append({"node": node, "from": from, "to": to})
 
 
 ## Im Innenraum zeigt +X zur Lok und +Z zur offenen Seite, Maße in Figurengröße.
@@ -302,49 +338,163 @@ func _build_interior(body: Node3D) -> Node3D:
 	body.add_child(interior)
 	var half := WAGON_LENGTH / 2.0 / INTERIOR_SCALE - 0.12
 	var back := -WAGON_WIDTH / 2.0 / INTERIOR_SCALE + 0.2
-	var velvet := Color(0.17, 0.012, 0.035)
-	var black := Color(0.03, 0.026, 0.035)
-	var gold := Figures.GOLD
-	var metal := TinMesh.Finish.METAL
+	var random := RandomNumberGenerator.new()
+	random.seed = 5
 	var room := TinMesh.new()
-	# Schwarzer Boden, darauf ein Läufer mit Rautenmuster
-	room.box(Vector3(half * 2.0, 0.04, -back * 2.0), Color(0.06, 0.04, 0.05), Vector3(0, 0.02, 0))
-	room.box(Vector3(half * 2.0, 0.02, 1.7), Color(0.22, 0.012, 0.045), Vector3(0, 0.05, 0.95))
-	for z: float in [0.14, 1.76]:
-		room.box(Vector3(half * 2.0, 0.022, 0.035), gold, Vector3(0, 0.052, z))
-	for i in 13:
-		var x := (i - 6) * 1.12
-		room.box(Vector3(0.52, 0.021, 0.52), Color(0.32, 0.03, 0.07), Vector3(x, 0.051, 0.95), Vector3(0, 45, 0))
-		room.box(Vector3(0.14, 0.023, 0.14), gold, Vector3(x, 0.052, 0.95), Vector3(0, 45, 0))
-	# Samtpaneele zwischen Messingleisten
-	var top := 1.86
-	room.box(Vector3(half * 2.0, top, 0.04), black, Vector3(0, top / 2.0, back))
-	var panels := 14
-	var wide := half * 2.0 / panels
-	for i in panels:
-		var x := (i - (panels - 1) / 2.0) * wide
-		room.box(Vector3(wide - 0.12, top - 0.5, 0.05), velvet, Vector3(x, 0.98, back + 0.02))
-		room.box(Vector3(0.03, top - 0.3, 0.06), gold, Vector3(x + wide / 2.0, 0.98, back + 0.03), Vector3.ZERO, metal)
-	for y: float in [0.26, top - 0.14, top]:
-		room.box(Vector3(half * 2.0, 0.045, 0.09), gold, Vector3(0, y, back + 0.02), Vector3.ZERO, metal)
+	var nailed := TinMesh.new()
+	# Dielen
+	for row in 14:
+		var z := back + (row + 0.5) * -back * 2.0 / 14.0
+		var from := -half
+		while from < half:
+			var to := minf(half, from + random.randf_range(2.2, 4.6))
+			room.box(Vector3(to - from - 0.02, 0.05, -back * 2.0 / 14.0 - 0.015), Color(0.35, 0.22, 0.15).darkened(random.randf_range(0.0, 0.4)), Vector3((from + to) / 2.0, 0.0, z), Vector3.ZERO, Finish.WOOD)
+			from = to
+	# Rückwand: unten Blech in altem Grün, oben Rost, dazwischen Fenster in die Nacht
+	var wall := Color(0.4, 0.29, 0.22)
+	var top := 3.62
+	room.box(Vector3(half * 2.0, 1.05, 0.08), GREEN, Vector3(0, 0.525, back))
+	room.box(Vector3(half * 2.0, top - 2.2, 0.08), wall, Vector3(0, (top + 2.2) / 2.0, back))
+	room.box(Vector3(half * 2.0, 0.07, 0.14), Figures.BRASS, Vector3(0, 1.07, back + 0.03), Vector3.ZERO, Finish.METAL)
+	room.box(Vector3(half * 2.0, 0.09, 0.2), RUSTY, Vector3(0, top, back + 0.02))
+	var windows := 9
+	var gap := half * 2.0 / windows
+	for i in windows + 1:
+		room.box(Vector3(0.45, 1.2, 0.08), wall, Vector3((i - windows / 2.0) * gap, 1.65, back))
+		room.box(Vector3(0.09, top, 0.12), IRON, Vector3(clampf((i - windows / 2.0) * gap, -half + 0.05, half - 0.05), top / 2.0, back + 0.03))
+		for k in 5:
+			room.sphere(0.028, Figures.BRASS, Vector3(clampf((i - windows / 2.0) * gap, -half + 0.05, half - 0.05), 0.2 + k * 0.62, back + 0.1), Vector3.ONE, Vector3.ZERO, Finish.METAL, 6)
+	for i in windows:
+		var x := (i - (windows - 1) / 2.0) * gap
+		room.box(Vector3(gap - 0.4, 1.2, 0.02), Color(0.035, 0.055, 0.085), Vector3(x, 1.65, back - 0.01), Vector3.ZERO, Finish.GLOW)
+		room.box(Vector3(0.05, 1.2, 0.06), IRON, Vector3(x, 1.65, back + 0.02))
+		room.box(Vector3(gap - 0.4, 0.05, 0.06), IRON, Vector3(x, 1.85, back + 0.02))
+		if i % 3 != 0:
+			for k in 4:
+				nailed.box(Vector3(gap - 0.1, 0.24, 0.05), PLANK.lightened(random.randf_range(0.0, 0.2)), Vector3(x, 1.26 + k * 0.27, back + 0.09), Vector3(0, 0, [5, -4, 2, -6][(k + i) % 4]), Finish.WOOD)
+	# Rohre unter der Decke
+	room.cylinder(0.06, 0.06, half * 2.0, Color(0.55, 0.33, 0.2), Vector3(0, 2.84, back + 0.2), Vector3(0, 0, 90), Finish.LACQUER, 12)
+	room.cylinder(0.035, 0.035, half * 2.0, IRON, Vector3(0, 2.66, back + 0.16), Vector3(0, 0, 90), Finish.LACQUER, 10)
+	for i in 7:
+		room.cylinder(0.085, 0.085, 0.1, IRON, Vector3((i - 3) * 2.1 + 0.4, 2.84, back + 0.2), Vector3(0, 0, 90), Finish.LACQUER, 12)
 	for side: float in [-1.0, 1.0]:
-		room.box(Vector3(0.05, 1.7, -back - 0.3), velvet, Vector3(side * half, 0.95, back / 2.0 - 0.05))
+		room.box(Vector3(0.08, 2.9, -back - 0.1), wall, Vector3(side * half, 1.45, back / 2.0))
+		room.box(Vector3(0.16, 2.95, 0.14), IRON, Vector3(side * half, 1.47, -0.02))
 	# Tür zur Lok
-	room.box(Vector3(0.06, 2.3, 1.1), Color(0.13, 0.045, 0.04), Vector3(half - 0.01, 1.17, 0.95))
+	room.box(Vector3(0.06, 2.2, 1.1), WINE, Vector3(half - 0.01, 1.12, 0.95))
 	for z: float in [0.38, 1.52]:
-		room.box(Vector3(0.08, 2.36, 0.05), gold, Vector3(half - 0.02, 1.18, z), Vector3.ZERO, metal)
-	room.sphere(0.05, gold, Vector3(half - 0.09, 1.05, 0.56), Vector3.ONE, Vector3.ZERO, metal)
-	room.build(interior)
-	for x: float in [-4.6, 0.0, 4.6]:
-		var lamp := OmniLight3D.new()
-		lamp.position = Vector3(x, 3.8, 1.9)
-		lamp.light_color = Color(1.0, 0.82, 0.64)
-		lamp.light_energy = 0.85
-		lamp.light_specular = 0.12
-		lamp.omni_range = 2.0
-		lamp.omni_attenuation = 0.9
-		interior.add_child(lamp)
+		room.box(Vector3(0.12, 2.3, 0.08), IRON, Vector3(half - 0.02, 1.15, z))
+	room.sphere(0.05, Figures.BRASS, Vector3(half - 0.09, 1.05, 0.56), Vector3.ONE, Vector3.ZERO, Finish.METAL, 10)
+	TinMesh.place_mesh(interior, room.mesh())
+	_add_part(nailed.build(interior), 0, 0)
+	_furnish(interior, back)
+	_light_interior(interior)
 	return interior
+
+
+func _furnish(interior: Node3D, back: float) -> void:
+	var junk := TinMesh.new()
+	junk.prop(preload("res://app/props/wooden_crate_02.res"), Vector3(-6.7, 0.02, 0.35), Vector3(0, 75, 0), 0.9)
+	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(6.75, 0.02, 0.05), Vector3(0, 20, 0), 0.7)
+	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(-7.05, 0.12, 1.25), Vector3(84, 0, 0), 0.9)
+	junk.prop(preload("res://app/props/small_oil_can_01.res"), Vector3(-6.7, 0.5, 0.35), Vector3(0, 30, 0), 1.1)
+	_add_part(junk.build(interior), 0, 0)
+	var stove := TinMesh.new()
+	stove.prop(preload("res://app/props/barrel_stove.res"), Vector3(5.1, 0.02, back + 0.62), Vector3(0, -20, 0))
+	stove.cylinder(0.085, 0.085, 2.4, IRON, Vector3(5.1, 2.0, back + 0.5), Vector3(0, 0, 1.5), Finish.LACQUER, 12)
+	stove.build(interior)
+	var worn := TinMesh.new()
+	worn.box(Vector3(7.4, 0.015, 1.15), Color(0.25, 0.2, 0.17), Vector3(0.6, 0.035, 0.95), Vector3(0, 1.3, 0), Finish.CLOTH)
+	worn.box(Vector3(7.4, 0.016, 0.07), Color(0.3, 0.12, 0.1), Vector3(0.6, 0.036, 0.52), Vector3(0, 1.3, 0), Finish.CLOTH)
+	worn.box(Vector3(7.4, 0.016, 0.07), Color(0.3, 0.12, 0.1), Vector3(0.6, 0.036, 1.38), Vector3(0, 1.3, 0), Finish.CLOTH)
+	_add_part(worn.build(interior), 0, 1)
+	var runner := TinMesh.new()
+	runner.box(Vector3(14.4, 0.02, 1.5), Color(0.3, 0.035, 0.055), Vector3(0, 0.035, 0.95), Vector3.ZERO, Finish.VELVET)
+	for z: float in [0.26, 1.64]:
+		runner.box(Vector3(14.4, 0.024, 0.05), Figures.BRASS, Vector3(0, 0.035, z), Vector3.ZERO, Finish.METAL)
+	for i in 70:
+		runner.sphere(0.035, Color(1.0, 0.7, 0.36), Vector3((i - 34.5) * 0.208, 3.05 - 0.08 * absf(sin(i * PI / 7.0)), back + 0.16), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
+	_add_part(runner.build(interior), 2, 2)
+
+
+const LAMPS: Array[float] = [-2.75, 1.6, 5.35]
+const LAMP_Z := -0.15
+
+
+func _light_interior(interior: Node3D) -> void:
+	var warm := Color(1.0, 0.8, 0.58)
+	var lamps := TinMesh.new()
+	var lustre := TinMesh.new()
+	var beams := CylinderMesh.new()
+	beams.top_radius = 0.12
+	beams.bottom_radius = 1.35
+	beams.height = 2.2
+	beams.radial_segments = 32
+	beams.rings = 1
+	beams.cap_top = false
+	beams.cap_bottom = false
+	beams.material = ShaderMaterial.new()
+	(beams.material as ShaderMaterial).shader = preload("res://app/beam.gdshader")
+	for i in LAMPS.size():
+		var at := Vector3(LAMPS[i], 3.85, LAMP_Z)
+		lamps.prop(preload("res://app/props/hanging_industrial_lamp.res"), at, Vector3(0, i * 40.0, 0), 0.9)
+		_add_chandelier(lustre, at + Vector3(0, -1.25, 0))
+		var spot := SpotLight3D.new()
+		spot.position = at + Vector3(0, -1.0, 0.35)
+		spot.rotation_degrees.x = -90
+		spot.light_color = warm
+		spot.light_energy = [6.0, 7.5, 6.0][i]
+		spot.light_specular = 0.4
+		spot.spot_range = 1.75
+		spot.spot_angle = 62.0
+		spot.light_cull_mask = Patina.INSIDE_LAYER
+		interior.add_child(spot)
+		var beam := MeshInstance3D.new()
+		beam.mesh = beams
+		beam.position = at + Vector3(0, -2.25, 0)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		interior.add_child(beam)
+	_add_part(lamps.build(interior), 0, 1)
+	_add_part(lustre.build(interior), 2, 2)
+	# Schräges Licht von der offenen Seite, das einzige mit Schatten
+	var key := SpotLight3D.new()
+	key.position = Vector3(2.5, 7.5, 9.0)
+	key.rotation_degrees = Vector3(-42, 10, 0)
+	key.light_color = Color(1.0, 0.86, 0.72)
+	key.light_energy = 5.0
+	key.light_specular = 0.3
+	key.spot_range = 5.0
+	key.spot_angle = 42.0
+	key.spot_attenuation = 0.6
+	key.shadow_enabled = true
+	key.shadow_blur = 1.4
+	key.shadow_bias = 0.03
+	key.light_cull_mask = Patina.INSIDE_LAYER
+	interior.add_child(key)
+	var stove := OmniLight3D.new()
+	stove.position = Vector3(5.1, 0.55, -0.75)
+	stove.light_color = Color(1.0, 0.42, 0.13)
+	stove.light_energy = 1.6
+	stove.omni_range = 0.62
+	stove.light_cull_mask = Patina.INSIDE_LAYER
+	interior.add_child(stove)
+	var puffs := []
+	for i in 9:
+		puffs.append([Vector3(-6.0 + i * 1.5, 2.55 + 0.25 * sin(i * 2.4), -0.9 + 0.3 * sin(i * 1.7)), 2.9 + 0.5 * sin(i * 3.1), 0.75])
+	for i in 6:
+		puffs.append([Vector3(-0.4 + i * 1.3, 1.5 + 0.2 * sin(i * 2.1), -1.6), 2.0, 0.55])
+	_haze = Haze.new(puffs)
+	interior.add_child(_haze)
+
+
+func _add_chandelier(tin: TinMesh, at: Vector3) -> void:
+	tin.cylinder(0.014, 0.014, 1.3, Figures.BRASS, at + Vector3(0, 0.75, 0), Vector3.ZERO, Finish.METAL, 8)
+	for ring: Array in [[0.42, 0.0], [0.24, 0.24]]:
+		tin.ring(ring[0] - 0.02, ring[0] + 0.02, Figures.BRASS, at + Vector3(0, ring[1], 0), Vector3.ZERO, Finish.METAL, 24)
+		for i in 8:
+			var spot := at + Vector3(cos(TAU * i / 8.0) * ring[0], ring[1] + 0.06, sin(TAU * i / 8.0) * ring[0])
+			tin.cylinder(0.014, 0.014, 0.1, Figures.PALE, spot, Vector3.ZERO, Finish.PLAIN, 6)
+			tin.sphere(0.024, Color(1.0, 0.76, 0.42), spot + Vector3(0, 0.08, 0), Vector3(1, 1.6, 1), Vector3.ZERO, Finish.GLOW, 8)
 
 
 func _open(value: float) -> void:
@@ -352,26 +502,22 @@ func _open(value: float) -> void:
 		return
 	_openness = value
 	stage.interior.visible = value > 0.0
-	_roof.visible = value < 1.0
-	_front.visible = value < 1.0
-	for pane in _panes:
-		pane.visible = value < 1.0
-	for material in _fading:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED if value <= 0.0 else BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color.a = 1.0 - value
-	for part: Node3D in [_roof, _front]:
-		for mesh: MeshInstance3D in part.get_children():
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if value <= 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shell.visible = value < 1.0
+	Patina.set_fade(value)
+	for letter in _letters:
+		letter.modulate.a = 1.0 - value
+	for part in _shell.get_children():
+		if part is MeshInstance3D:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if value <= 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func _add_axle(parent: Node3D, position: Vector3, wheel_material: Material, gauge: float) -> void:
-	var axle := Node3D.new()
-	axle.position = position
-	parent.add_child(axle)
-	_axles.append(axle)
-	Shapes.cylinder(axle, 0.04, gauge + 0.2, _steel, Vector3.ZERO, Vector3(0, 0, 90))
+func _add_axle(parent: Node3D, position: Vector3, color: Color, gauge: float) -> void:
+	var axle := TinMesh.new()
+	axle.cylinder(0.04, 0.04, gauge + 0.2, IRON, Vector3.ZERO, Vector3(0, 0, 90), Finish.METAL, 10)
 	for side: float in [-1.0, 1.0]:
 		var x := side * gauge / 2.0
-		Shapes.cylinder(axle, WHEEL_RADIUS, 0.08, wheel_material, Vector3(x, 0, 0), Vector3(0, 0, 90))
-		# Außermittiger Zapfen, damit man das Rollen sieht.
-		Shapes.cylinder(axle, 0.035, 0.05, _brass, Vector3(x + side * 0.05, 0.11, 0), Vector3(0, 0, 90))
+		axle.ring(WHEEL_RADIUS * 0.78, WHEEL_RADIUS, color, Vector3(x, 0, 0), Vector3(0, 0, 90), Finish.LACQUER, 22)
+		axle.cylinder(0.05, 0.05, 0.09, color, Vector3(x, 0, 0), Vector3(0, 0, 90), Finish.LACQUER, 10)
+		for i in 3:
+			axle.box(Vector3(0.03, WHEEL_RADIUS * 1.8, 0.03), color, Vector3(x, 0, 0), Vector3(i * 60.0, 0, 0))
+	_axles.append(axle.build(parent, position, 0.0, Patina.Use.TRAIN))
