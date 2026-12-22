@@ -233,7 +233,8 @@ func _live(delta: float, away: bool, hired: bool, waited: float) -> void:
 			_inside.position = _inside.position.move_toward(SEAT, delta * 0.7)
 		var asleep := hired and _trip.phase != TripSim.Phase.WAITING and stage.active != _station
 		if asleep and not _inside.is_acting() and _inside.is_settled():
-			_inside.perform(&"doze")
+			# Ab und zu rührt er sich im Schlaf.
+			_inside.perform(&"doze" if randf() < 0.8 else [&"scratch", &"sigh", &"wipe_mask"].pick_random())
 		elif not asleep and _inside.is_dozing():
 			_inside.perform(&"look_round" if waited < 3.0 else &"yawn")
 	if _inside.visible:

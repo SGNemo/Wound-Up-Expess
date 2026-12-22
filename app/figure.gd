@@ -10,7 +10,7 @@ extends Node3D
 const Bone := Figures.Bone
 
 ## So viele Figuren machen höchstens zugleich eine große Geste, die anderen atmen nur.
-const MAX_ACTING := 4
+const MAX_ACTING := 5
 const UPPER_ARM := 0.288
 const FORE_ARM := 0.256
 const THIGH := 0.402
@@ -33,7 +33,7 @@ const TWIST := 0.42  ## so weit helfen die Schultern mit
 ## swing = Armschwung, lift = Fußhöhe, wide = Spurbreite, peck = Kopfrucken.
 const TRAITS: Dictionary[StringName, Dictionary] = {
 	&"stoker": {"pace": 12.0, "calm": 9.0, "glance": 3.2, "chatty": 0.0, "down": 1.4,
-		"acts": {&"smoke": 3, &"drink": 2, &"adjust_hat": 2, &"wipe_mask": 2, &"check_watch": 2, &"stretch": 1, &"rub_hands": 1, &"look_round": 1},
+		"acts": {&"smoke": 3, &"drink": 2, &"adjust_hat": 2, &"wipe_mask": 2, &"check_watch": 2, &"stretch": 1, &"rub_hands": 1, &"look_round": 1, &"read": 3, &"hum": 3, &"neck_roll": 2, &"tap_foot": 2, &"tie_shoe": 1, &"sigh": 1, &"scratch": 1},
 		"sit": [&"lap"], "stand": [&"hang", &"hang", &"behind", &"hip"], "arms": [&"swing"],
 		"gait": {"speed": 3.2, "step": 1.0, "sway": 1.0, "bob": 1.0, "lean": 0.09, "swing": 1.0, "lift": 1.0, "wide": 1.0, "peck": 0.0}},
 	&"barkeeper": {"pace": 14.0, "calm": 6.0, "glance": 2.4, "chatty": 0.0, "down": 1.4,
@@ -41,27 +41,27 @@ const TRAITS: Dictionary[StringName, Dictionary] = {
 		"sit": [&"lap"], "stand": [&"hang"], "arms": [&"swing"],
 		"gait": {"speed": 1.6, "step": 0.8, "sway": 1.0, "bob": 1.0, "lean": 0.1, "swing": 0.7, "lift": 1.0, "wide": 1.0, "peck": 0.0}},
 	&"badger": {"pace": 9.0, "calm": 9.0, "glance": 3.8, "chatty": 0.0, "down": 1.1,
-		"acts": {&"yawn": 4, &"scratch": 3, &"stretch": 2, &"sniff": 2, &"drink": 1, &"pat_belly": 1, &"smoke": 1},
+		"acts": {&"yawn": 4, &"scratch": 3, &"stretch": 2, &"sniff": 2, &"drink": 1, &"pat_belly": 1, &"smoke": 1, &"tinker": 6, &"hum": 3, &"neck_roll": 2, &"tap_foot": 2, &"sigh": 1},
 		"sit": [&"belly", &"knees", &"lap"], "stand": [&"hip", &"belly"], "arms": [&"swing"],
 		"gait": {"speed": 1.5, "step": 0.82, "sway": 2.0, "bob": 1.2, "lean": 0.14, "swing": 0.9, "lift": 0.8, "wide": 1.45, "peck": 0.0}},
 	&"crow": {"pace": 14.0, "calm": 7.0, "glance": 1.9, "chatty": 0.8, "down": 1.7,
-		"acts": {&"smoke": 4, &"drink": 1, &"flip_coin": 2, &"adjust_hat": 2, &"sniff": 2, &"count": 3, &"drum": 3, &"lean_in": 2, &"look_round": 2},
+		"acts": {&"smoke": 4, &"drink": 1, &"flip_coin": 2, &"adjust_hat": 2, &"sniff": 2, &"count": 3, &"drum": 3, &"lean_in": 2, &"look_round": 2, &"shuffle": 4, &"tap_foot": 2, &"neck_roll": 1},
 		"sit": [&"ledge", &"one", &"knees", &"lap"], "stand": [&"behind", &"pockets", &"ledge"], "arms": [&"pockets", &"swing", &"behind"],
 		"gait": {"speed": 1.75, "step": 0.84, "sway": 0.6, "bob": 1.1, "lean": 0.17, "swing": 0.7, "lift": 1.25, "wide": 0.8, "peck": 1.0}},
 	&"pig": {"pace": 8.5, "calm": 7.0, "glance": 4.0, "chatty": 1.0, "down": 1.05,
-		"acts": {&"drink": 4, &"pat_belly": 3, &"smoke": 1, &"check_watch": 1, &"yawn": 2, &"knock": 3, &"scratch": 2, &"rub_hands": 2},
+		"acts": {&"drink": 4, &"pat_belly": 3, &"smoke": 1, &"check_watch": 1, &"yawn": 2, &"knock": 3, &"scratch": 2, &"rub_hands": 2, &"eat": 5, &"doze": 1, &"hum": 2, &"sigh": 1},
 		"sit": [&"knees", &"belly", &"ledge", &"one"], "stand": [&"belly", &"hip", &"ledge"], "arms": [&"swing", &"belly", &"swing"],
 		"gait": {"speed": 1.25, "step": 0.86, "sway": 2.4, "bob": 1.35, "lean": -0.05, "swing": 0.85, "lift": 0.8, "wide": 1.55, "peck": 0.0}},
 	&"goat": {"pace": 10.0, "calm": 8.0, "glance": 3.4, "chatty": 0.7, "down": 0.9,
-		"acts": {&"smoke": 4, &"stroke_beard": 4, &"drink": 1, &"stretch": 1, &"yawn": 2, &"lean_in": 3, &"scratch": 1, &"count": 1},
+		"acts": {&"smoke": 4, &"stroke_beard": 4, &"drink": 1, &"stretch": 1, &"yawn": 2, &"lean_in": 3, &"scratch": 1, &"count": 1, &"read": 3, &"doze": 2, &"sigh": 2, &"neck_roll": 1},
 		"sit": [&"chin", &"one", &"lap", &"ledge"], "stand": [&"behind", &"ledge"], "arms": [&"behind", &"swing"],
 		"gait": {"speed": 1.35, "step": 0.92, "sway": 0.8, "bob": 0.6, "lean": 0.24, "swing": 0.55, "lift": 0.65, "wide": 1.05, "peck": 0.0}},
 	&"fox": {"pace": 11.5, "calm": 7.0, "glance": 2.8, "chatty": 0.9, "down": 1.35,
-		"acts": {&"smoke": 4, &"flip_coin": 3, &"adjust_hat": 2, &"drink": 1, &"check_watch": 1, &"lean_in": 1, &"drum": 2, &"rub_hands": 2, &"look_round": 2},
+		"acts": {&"smoke": 4, &"flip_coin": 3, &"adjust_hat": 2, &"drink": 1, &"check_watch": 1, &"lean_in": 1, &"drum": 2, &"rub_hands": 2, &"look_round": 2, &"shuffle": 5, &"hum": 2, &"tap_foot": 2, &"tie_shoe": 1},
 		"sit": [&"crossed", &"chin", &"one", &"lap"], "stand": [&"hip", &"crossed", &"pockets", &"ledge"], "arms": [&"pocket", &"swing", &"pockets"],
 		"gait": {"speed": 1.65, "step": 1.08, "sway": 1.2, "bob": 0.75, "lean": 0.03, "swing": 0.9, "lift": 0.8, "wide": 0.75, "peck": 0.0}},
 	&"owl": {"pace": 7.5, "calm": 8.0, "glance": 3.6, "chatty": 0.5, "down": 1.1,
-		"acts": {&"turn_head": 3, &"drink": 3, &"smoke": 2, &"check_watch": 3, &"count": 2, &"yawn": 1, &"drum": 1},
+		"acts": {&"turn_head": 3, &"drink": 3, &"smoke": 2, &"check_watch": 3, &"count": 2, &"yawn": 1, &"drum": 1, &"read": 4, &"doze": 2, &"neck_roll": 1, &"sigh": 1},
 		"sit": [&"lap", &"belly", &"ledge", &"crossed"], "stand": [&"behind", &"belly", &"ledge"], "arms": [&"behind", &"belly"],
 		"gait": {"speed": 1.2, "step": 0.74, "sway": 1.4, "bob": 0.5, "lean": -0.02, "swing": 0.5, "lift": 0.85, "wide": 1.15, "peck": 0.0}},
 }
@@ -72,12 +72,17 @@ const LENGTHS: Dictionary[StringName, float] = {
 	&"laugh": 2.6, &"shrug": 2.0, &"scratch": 2.8, &"yawn": 3.6, &"drum": 3.4, &"rub_hands": 2.8, &"warm": 4.6,
 	&"lean_in": 3.8, &"look_round": 4.6, &"greet": 1.9, &"knock": 2.4, &"count": 4.4,
 	&"doze": 9.0,
+	&"read": 15.0, &"shuffle": 7.5, &"eat": 8.0, &"hum": 7.0, &"neck_roll": 4.0, &"tap_foot": 4.0, &"tie_shoe": 5.0, &"sigh": 3.2,
+	&"tinker": 9.0, &"pour": 5.2, &"reach_shelf": 3.0, &"toast": 4.6,
 }
-const BOTH_HANDS: Array[StringName] = [&"stretch", &"polish", &"shrug", &"rub_hands", &"warm", &"count"]
+const BOTH_HANDS: Array[StringName] = [&"stretch", &"polish", &"shrug", &"rub_hands", &"warm", &"count", &"read", &"shuffle", &"tie_shoe", &"tinker", &"pour"]
+const ON_FEET: Array[StringName] = [&"tie_shoe"]  ## nur im Stehen
 const AT_TABLE: Array[StringName] = [&"drum", &"lean_in", &"knock"]  ## nur wo man etwas vor sich hat
 const ON_THE_WAY: Array[StringName] = [&"greet", &"adjust_hat", &"look_round", &"sniff"]  ## geht auch im Gehen
 
 static var _acting: Array[Figure] = []
+## Was die Fahrt mit allen im Zug macht, im Raum des Waggons: x längs, y quer. Etwa -1 bis 1.
+static var ride := Vector2.ZERO
 
 var type: StringName
 var heading := 0.0  ## Grad, 0 = zur Kamera
@@ -86,6 +91,7 @@ var bored := false  ## vermisst sein Spiel: sieht sich um, statt zuzuschauen
 var still := false  ## keine eigenen Gesten
 var strides := 1.0  ## Schrittlänge, für kleinere Maßstäbe
 var focus := Vector3.INF  ## worum es am Tisch geht, Ort im Raum
+var loiters := false  ## dreht sich im Stehen auch mal weg, wenn lange nichts passiert
 var ledge := Vector2.ZERO  ## Tischkante vor ihr: Abstand und Höhe, für aufgestützte Hände
 
 var _body: Figures.Body
@@ -117,6 +123,9 @@ var _partner := Vector3.ZERO  ## Gesicht dessen, mit dem sie redet
 var _chatting := 0.0
 var _speaking := false
 var _frame_seen := 0
+var _quiet := 0.0  ## Sekunden, seit denen niemand etwas von ihr will
+var _idle_turn := 0.0
+var _tap := 0.0  ## Fußspitze oben, Bogenmaß
 var _soft := PackedVector3Array()  ## geglättete Ziele, damit nichts ruckartig anfängt
 var _sit := 0.0
 var _shift := 0.0  ## Standbein
@@ -140,8 +149,9 @@ var _hold: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  ## im Raum
 var _hold_goal := PackedFloat32Array([0.0, 0.0])
 var _hold_weight := PackedFloat32Array([0.0, 0.0])
 var _at_mouth := PackedFloat32Array([0.0, 0.0])  ## Anteil, je Hand
-var _prop := PackedFloat32Array([0.0, 0.0, 0.0])  ## Größe: Rauchzeug, Getränk, Knopf
-var _prop_goal := PackedFloat32Array([0.0, 0.0, 0.0])
+var _prop := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])  ## Größe: Rauchzeug, Getränk, Knopf, Eigenes
+var _prop_goal := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var _in_house := false
 var _tip := 0.0  ## Neigung des Glases
 var _coin := Vector3.ZERO
 var _head := Transform3D.IDENTITY
@@ -150,6 +160,7 @@ var _head := Transform3D.IDENTITY
 ## in_house: steht draußen im Haus statt im Waggon und bekommt dessen Licht.
 func _init(new_type: StringName, in_house := false) -> void:
 	type = new_type
+	_in_house = in_house
 	_body = Figures.body(type)
 	_rests = _body.rests
 	_traits = TRAITS.get(type, TRAITS[&"crow"])
@@ -317,6 +328,7 @@ func _choose_posture() -> void:
 	_posture = _pick(_traits["sit" if seated else "stand"])
 	_posture_side = _random.randi() % 2
 	_next_posture = _random.randf_range(7.0, 22.0)
+	_idle_turn = 0.0 if _random.randf() < 0.35 else _random.randf_range(-1.7, 1.7)
 
 
 func _stop() -> void:
@@ -372,6 +384,8 @@ func _think(delta: float) -> void:
 	_watching = maxf(0.0, _watching - delta)
 	_chatting = maxf(0.0, _chatting - delta)
 	_next_posture -= delta
+	var wanted := _walk > 0.05 or _watching > 0.0 or _chatting > 0.0 or _hold_goal[0] + _hold_goal[1] > 0.0 or _clock < _stare_to
+	_quiet = 0.0 if wanted else _quiet + delta
 	if _next_posture <= 0.0 or not _posture in _traits["sit" if seated else "stand"]:
 		_choose_posture()
 	_next_glance -= delta
@@ -400,6 +414,10 @@ func _think(delta: float) -> void:
 	for act: StringName in acts:
 		pick -= acts[act]
 		if pick <= 0:
+			# Im Stehen nickt nur ein, wer schon lange herumsteht.
+			if act == &"doze" and not seated and _quiet < 40.0 or act in ON_FEET and seated:
+				_wait = 1.0
+				return
 			if act in BOTH_HANDS and _hold_goal[0] + _hold_goal[1] > 0.0 or act in AT_TABLE and (ledge == Vector2.ZERO or not focus.is_finite()):
 				_wait = 1.0
 				return
@@ -442,6 +460,8 @@ func _rest() -> void:
 		# Beim Reden schaut man immer wieder kurz weg.
 		if _speaking and _drift(0.4) > 0.75:
 			aim = Vector3(0.1, aim.y * 0.35, 0.0)
+	elif loiters and not seated and _quiet > 7.0:
+		_swivel = _idle_turn
 	elif sit > 0.9 and absf(aim.y) > NECK.y + TWIST:
 		_swivel = clampf(aim.y, -0.6, 0.6)
 	aim += Vector3(0.012 * breath + 0.25 * rise + 0.02 * drift.y, 0.035 * drift.z, 0.03 * drift.x)
@@ -479,6 +499,13 @@ func _rest() -> void:
 	_at_mouth.fill(0.0)
 	_prop_goal.fill(0.0)
 	_tip = 0.0
+	_tap = 0.0
+	if not _in_house and ride != Vector2.ZERO:
+		# Wer sitzt oder steht, schwankt mit, jeder ein wenig anders.
+		var push := ride.rotated(rotation.y) * _own
+		_goal[TORSO] += Vector3(0.12 * push.y, 0.0, -0.12 * push.x)
+		_goal[LOOK] += Vector3(0.04 * push.y, 0.0, -0.05 * push.x)
+		_goal[HIPS].x += 0.02 * push.x * (1.0 - sit)
 	if _chatting > 0.0 and _walk < 0.5:
 		_talk()
 
@@ -747,6 +774,139 @@ func _do_doze(t: float) -> void:
 	_puff(1, Vector3(0.0, 0.5, 0.25), 0.12, 0.22)
 
 
+## Zeitung: lesen, umblättern, über den Rand schauen, weiterlesen.
+func _do_read(t: float) -> void:
+	var up := _span(t, 0.0, 14.8, 0.7)
+	_prop_goal[3] = float(t > 0.55 and t < 14.2)
+	var low := 1.13 - SEAT_DROP * _sit
+	var peek := _span(t, 9.6, 11.8, 0.4)
+	var leaf := _span(t, 5.6, 7.0, 0.4)
+	var out := _out()
+	_bring(_act_side, Vector3(out * 0.175, low - 0.07 * peek, 0.33), up)
+	var over := Vector3(-out * 0.175, low - 0.07 * peek, 0.33).lerp(Vector3(out * 0.08, low + 0.2, 0.36), leaf)
+	_bring(1 - _act_side, over, up)
+	var line := fposmod(t * 0.75, 1.0)
+	var eyes := Vector3(0.42 - 0.015 * t * 0.5, lerpf(-0.13, 0.13, smoothstep(0.0, 0.8, line)) * (1.0 - smoothstep(0.88, 1.0, line)), 0.03 * out)
+	_goal[LOOK] = _goal[LOOK].lerp(eyes.lerp(Vector3(0.02, _glance.x, 0.0), peek), up)
+	_goal[TORSO].x += 0.04 * up
+
+
+## Karten mischen, auffächern, eine Weile ansehen, zusammenschieben.
+func _do_shuffle(t: float) -> void:
+	var up := _span(t, 0.0, 7.2, 0.5)
+	_prop_goal[3] = float(t > 0.45 and t < 6.8)
+	var low := 1.16 - SEAT_DROP * _sit
+	var fan := _span(t, 3.4, 6.4, 0.5)
+	var riffle := sin(t * 11.0) * _span(t, 0.8, 3.3, 0.3)
+	var out := _out()
+	_bring(_act_side, Vector3(out * 0.06, low + 0.03 * fan, 0.33), up)
+	_bring(1 - _act_side, Vector3(-out * (0.045 + 0.02 * riffle), low + 0.03 + 0.045 * absf(riffle), 0.34).lerp(Vector3(-out * 0.03, low + 0.1 + 0.02 * sin(t * 3.0), 0.37), fan), up)
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(0.34, 0.05 * out + 0.06 * sin(t * 2.2) * fan, 0.07 * out), up)
+
+
+## Zweimal abbeißen, dazwischen gründlich kauen.
+func _do_eat(t: float) -> void:
+	var up := _span(t, 0.0, 7.7, 0.5)
+	_prop_goal[3] = float(t > 0.5 and t < 7.2)
+	_bring(_act_side, Vector3(_out() * 0.14, 1.16 - SEAT_DROP * _sit, 0.32), up)
+	var bite := maxf(_span(t, 0.9, 1.9, 0.35), _span(t, 4.2, 5.2, 0.35))
+	_at_mouth[_act_side] = bite
+	_goal[LOOK].x += 0.12 * bite
+	var chew := maxf(_span(t, 2.0, 4.1, 0.25), _span(t, 5.3, 7.4, 0.25))
+	_goal[LOOK].x += 0.035 * sin(t * 13.0) * chew
+	_goal[LOOK].z += 0.03 * sin(t * 6.5) * chew
+
+
+## Summt vor sich hin: wiegen, nicken, mit dem Fuß den Takt.
+func _do_hum(t: float) -> void:
+	var up := _span(t, 0.0, 6.8, 0.9)
+	var beat := t * TAU * 0.9
+	_goal[TORSO].z += 0.05 * sin(beat * 0.5) * up
+	_goal[LOOK] += Vector3(0.05 * sin(beat), 0.0, 0.1 * sin(beat * 0.5)) * up
+	_goal[HIPS].x += 0.015 * sin(beat * 0.5) * up * (1.0 - _sit)
+	_tap = 0.4 * maxf(0.0, sin(beat)) * up
+
+
+func _do_tap_foot(t: float) -> void:
+	var up := _span(t, 0.0, 3.8, 0.3)
+	_tap = 0.45 * maxf(0.0, sin(t * 11.0)) * up
+	_goal[TORSO].x -= 0.04 * up
+	_goal[LOOK] += Vector3(-0.08, 0.3 * _out(), 0.0) * _span(t, 1.2, 3.0, 0.4)
+
+
+## Den Kopf einmal langsam im Kreis, der Nacken ist steif.
+func _do_neck_roll(t: float) -> void:
+	var up := _span(t, 0.0, 3.8, 0.6)
+	var round := t / 3.8 * TAU * 1.2
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(0.12 + 0.24 * cos(round), 0.12 * sin(round), 0.28 * sin(round) * _out()), up)
+	_bring(_act_side, _by_head(Vector3(_out() * 0.07, -0.13, -0.1)), up)
+
+
+func _do_sigh(t: float) -> void:
+	var breathe := _span(t, 0.0, 1.5, 0.7)
+	var out := _span(t, 1.3, 3.1, 0.6)
+	_goal[FACE].x += 0.04 * breathe - 0.03 * out
+	_goal[TORSO].x += -0.06 * breathe + 0.1 * out
+	_goal[LOOK] += Vector3(-0.12 * breathe + 0.2 * out, 0.0, 0.06 * _out() * out)
+
+
+## In die Hocke, beide Hände an den Schuh, wieder hoch.
+func _do_tie_shoe(t: float) -> void:
+	var down := _span(t, 0.0, 4.8, 1.0)
+	_goal[HIPS] += Vector3(0.0, -0.36, -0.12) * down
+	_goal[TORSO].x += 0.78 * down
+	for side in 2:
+		var out := side * 2.0 - 1.0
+		var busy := 0.02 * sin(t * 9.0 + side * PI) * _span(t, 1.1, 3.7, 0.3)
+		_bring(side, Vector3(_out() * 0.12 + out * (0.045 + busy), 0.3 + absf(busy), 0.3), down)
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(0.95, _out() * 0.1, 0.0), down)
+
+
+## Am Schraubenschlüssel herumreiben, gegen das Licht halten, weiterreiben.
+func _do_tinker(t: float) -> void:
+	var up := _span(t, 0.0, 8.7, 0.5)
+	_prop_goal[3] = float(t > 0.45 and t < 8.3)
+	var light := _span(t, 5.0, 6.8, 0.5)
+	var place := Vector3(_out() * 0.1, 1.12 - SEAT_DROP * _sit, 0.33).lerp(Vector3(_out() * 0.2, 1.42 - SEAT_DROP * _sit, 0.4), light)
+	_bring(_act_side, place, up)
+	var rub := 0.06 * sin(t * 8.0)
+	_bring(1 - _act_side, (place + Vector3(-_out() * (0.09 + rub), 0.05 + rub * 0.6, 0.03)).lerp(Vector3(-_out() * 0.15, 0.98 - SEAT_DROP * _sit, 0.3), light), up)
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(0.42, 0.04 * _out(), 0.04).lerp(Vector3(-0.02, 0.22 * _out(), 0.14 * _out()), light), up)
+
+
+## Glas in die eine Hand, Flasche in die andere, einschenken.
+func _do_pour(t: float) -> void:
+	var up := _span(t, 0.0, 5.0, 0.5)
+	_prop_goal[1] = float(t > 0.35 and t < 4.7)
+	_prop_goal[3] = float(t > 0.35 and t < 4.5)
+	_tip = _span(t, 1.2, 3.8, 0.6)
+	var out := _out()
+	_bring(1 - _act_side, Vector3(-out * 0.08, 1.19, 0.36), up)
+	_bring(_act_side, Vector3(out * 0.2, 1.24, 0.34).lerp(Vector3(out * 0.13, 1.42, 0.36), _tip), up)
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(0.32, -out * 0.1, 0.08 * out), up)
+	_goal[TORSO].x += 0.06 * up
+
+
+## Nach oben ins Regal greifen, etwas zurechtrücken.
+func _do_reach_shelf(t: float) -> void:
+	var up := _span(t, 0.0, 2.8, 0.6)
+	_bring(_act_side, Vector3(_out() * 0.18 + 0.03 * sin(t * 5.0), 1.68, 0.36), up)
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(-0.3, _out() * 0.12, 0.0), up)
+	_goal[TORSO] += Vector3(-0.03, 0.0, 0.07 * _out()) * up
+
+
+## Zuprosten, dann einen Schluck.
+func _do_toast(t: float) -> void:
+	_prop_goal[1] = float(t > 0.35 and t < 4.3)
+	_bring(_act_side, _pocket() + Vector3(_out() * 0.08, -0.12, 0), maxf(_span(t, 0.0, 0.8, 0.3), _span(t, 3.8, 4.5, 0.3)))
+	_bring(_act_side, Vector3(_out() * 0.16, 1.36 - SEAT_DROP * _sit, 0.44), _span(t, 0.6, 2.2, 0.35))
+	_bring(_act_side, Vector3(_out() * 0.2, 1.2 - SEAT_DROP * _sit, 0.33), _span(t, 1.9, 4.1, 0.35))
+	var sip := _span(t, 2.1, 3.6, 0.4)
+	_at_mouth[_act_side] = sip
+	_tip = _span(t, 2.4, 3.4, 0.35)
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(-0.4 * _tip, 0, 0), sip)
+
+
 ## Mit den Fingern auf die Tischkante trommeln.
 func _do_drum(t: float) -> void:
 	var up := _span(t, 0.0, 3.2, 0.4)
@@ -927,7 +1087,7 @@ func _spring(delta: float) -> void:
 	for side in 2:
 		_hold_weight[side] = move_toward(_hold_weight[side], _hold_goal[side] if _walk < 0.5 else 0.0, delta * (1.2 + pace * 0.08))
 	var ease_prop := 1.0 - exp(-14.0 * delta)
-	for i in 3:
+	for i in _prop.size():
 		_prop[i] = lerpf(_prop[i], _prop_goal[i], ease_prop)
 
 
@@ -996,6 +1156,8 @@ func _pose_legs(hips: Vector3, turn: Basis) -> void:
 		var swing := maxf(0.0, sin(_clock * 0.31 + side * 2.4)) * sin(_clock * 5.2) * (0.05 if bored else 0.025)
 		var foot := stand.lerp(Vector3(out * 0.135, 0.31, 0.4 + swing), sit)
 		pitch = lerpf(pitch, 0.15 - swing * 4.0, sit)
+		if side == _act_side:
+			pitch -= _tap
 		var fore := Vector3(out * 0.12, 0.25, 1.0)
 		foot = _limb(Bone.LEG_L + side, Bone.SHIN_L + side, joint, foot, THIGH, SHIN, fore, _rests[Bone.FOOT_L + side])
 		# Der Mantel folgt dem Schenkel nach vorn fast ganz, nach hinten nur halb. Im Sitzen liegt er darauf.
@@ -1017,7 +1179,7 @@ func _pose_arms(chest: Vector3, turn: Basis, shrug: float) -> void:
 			# Eine Hand greift im Bogen, nicht auf der Geraden.
 			hand = hand.lerp(back * _hold[side], share) + Vector3(out * 0.03, 0.06, 0.0) * sin(share * PI)
 		var sip := _at_mouth[side]
-		var smoking := _prop_goal[0] > 0.0 and _prop_goal[1] <= 0.0
+		var smoking := _prop_goal[1] <= 0.0 and _prop_goal[0] + _prop_goal[3] > 0.0
 		if sip > 0.0:
 			var grip := Vector3(out * 0.028, -0.035, 0.05) if smoking else _drink_basis() * Vector3(0, -_drink_length(), 0) + Vector3(out * 0.045, -0.02, 0.0)
 			hand = hand.lerp(_head * (_body.mouth + grip), smoothstep(0.0, 1.0, sip))
@@ -1027,7 +1189,7 @@ func _pose_arms(chest: Vector3, turn: Basis, shrug: float) -> void:
 		_place(Bone.HAND_L + side, Basis(fore), hand)
 		if side == _act_side:
 			_pose_props(hand, Basis(fore), sip, smoking, out)
-		elif type == &"barkeeper" and _act == &"polish":
+		elif type == &"barkeeper" and _act in [&"polish", &"pour"]:
 			_set_prop(Bone.DRINK, Basis.from_euler(Vector3(0.1, 0, out * 0.2)), hand + Vector3(out * -0.05, 0.03, 0.05), _prop[1])
 
 
@@ -1046,7 +1208,7 @@ func _pose_props(hand: Vector3, fore: Basis, sip: float, smoking: bool, out: flo
 	var grip := hand + fore * Vector3(-out * 0.02, -0.06, 0.03)
 	if type == &"barkeeper":
 		_set_prop(Bone.SMOKE, Basis.from_euler(Vector3(-0.4, 0, 0)), grip, _prop[0])
-		if _act != &"polish":
+		if not _act in [&"polish", &"pour"]:
 			_set_prop(Bone.DRINK, Basis.IDENTITY, hand + Vector3(-out * 0.04, 0.02, 0.05), _prop[1])
 	else:
 		var near := smoothstep(0.0, 1.0, sip)
@@ -1061,7 +1223,35 @@ func _pose_props(hand: Vector3, fore: Basis, sip: float, smoking: bool, out: flo
 		held = low.interpolate_with(high, 0.0 if smoking else near)
 		_set_prop(Bone.DRINK, held.basis, held.origin, _prop[1])
 	var spin := Vector3(_clock * 17.0, 0, 0) if _coin.y > 0.08 else Vector3(-0.6, 0, 0)
+	_set_extra(hand, fore, sip, out)
 	_set_prop(Bone.COIN, Basis.from_euler(spin), hand + _coin, _prop[2])
+
+
+## Zeitung, Karten, Brot, Flasche oder Schraubenschlüssel, je nachdem, was sie bei sich trägt.
+func _set_extra(hand: Vector3, fore: Basis, sip: float, out: float) -> void:
+	if _prop[3] <= 0.02:
+		_set_prop(Bone.EXTRA, Basis.IDENTITY, hand, 0.0)
+		return
+	var turn := Basis.IDENTITY
+	var place := hand + fore * Vector3(-out * 0.02, -0.06, 0.03)
+	match _act:
+		&"read":
+			# Zwischen beiden Händen; die andere blättert, darum zählt nur die haltende.
+			turn = Basis.from_euler(Vector3(-0.42, 0, out * 0.04))
+			place = hand + Vector3(-out * 0.17, -0.03, 0.03)
+		&"shuffle":
+			turn = Basis.from_euler(Vector3(0.35, PI, 0.0))
+			place = hand + Vector3(-out * 0.01, 0.03, 0.03)
+		&"eat":
+			var high := _head * Transform3D(Basis.IDENTITY, _body.mouth + Vector3(0, 0.0, 0.05))
+			place = (hand + Vector3(-out * 0.01, 0.05, 0.03)).lerp(high.origin, smoothstep(0.0, 1.0, sip))
+		&"pour":
+			turn = Basis.from_euler(Vector3(0.0, 0.0, out * 2.0 * _tip))
+			place = hand + Vector3(-out * 0.03, 0.02, 0.04)
+		&"tinker":
+			turn = Basis.from_euler(Vector3(-0.3, 0.0, out * 0.9))
+			place = hand + Vector3(-out * 0.02, 0.0, 0.04)
+	_set_prop(Bone.EXTRA, turn, place, _prop[3])
 
 
 func _set_prop(bone: Bone, turn: Basis, at: Vector3, size: float) -> void:
