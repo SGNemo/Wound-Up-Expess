@@ -73,9 +73,15 @@ const LENGTHS: Dictionary[StringName, float] = {
 	&"lean_in": 3.8, &"look_round": 4.6, &"greet": 1.9, &"knock": 2.4, &"count": 4.4,
 	&"doze": 9.0,
 	&"read": 15.0, &"shuffle": 7.5, &"eat": 8.0, &"hum": 7.0, &"neck_roll": 4.0, &"tap_foot": 4.0, &"tie_shoe": 5.0, &"sigh": 3.2,
-	&"tinker": 9.0, &"pour": 5.2, &"reach_shelf": 3.0, &"toast": 4.6,
+	&"tinker": 9.0, &"pour": 5.2, &"reach_shelf": 3.0, &"toast": 4.6, &"play_card": 4.6,
 }
-const BOTH_HANDS: Array[StringName] = [&"stretch", &"polish", &"shrug", &"rub_hands", &"warm", &"count", &"read", &"shuffle", &"tie_shoe", &"tinker", &"pour"]
+const BOTH_HANDS: Array[StringName] = [&"stretch", &"polish", &"shrug", &"rub_hands", &"warm", &"count", &"read", &"shuffle", &"tie_shoe", &"tinker", &"pour", &"play_card"]
+## Wer etwas trägt, macht nur, was dazu passt oder die Hände frei lässt.
+const CARRY_ACTS: Dictionary[StringName, Dictionary] = {
+	&"food": {&"eat": 6, &"look_round": 1, &"sigh": 1},
+	&"drink": {&"drink": 6, &"toast": 1, &"look_round": 1, &"hum": 1},
+	&"cards": {&"play_card": 6, &"shuffle": 3, &"sigh": 1},
+}
 const ON_FEET: Array[StringName] = [&"tie_shoe"]  ## nur im Stehen
 const AT_TABLE: Array[StringName] = [&"drum", &"lean_in", &"knock"]  ## nur wo man etwas vor sich hat
 const ON_THE_WAY: Array[StringName] = [&"greet", &"adjust_hat", &"look_round", &"sniff"]  ## geht auch im Gehen
@@ -91,6 +97,7 @@ var bored := false  ## vermisst sein Spiel: sieht sich um, statt zuzuschauen
 var still := false  ## keine eigenen Gesten
 var strides := 1.0  ## Schrittlänge, für kleinere Maßstäbe
 var focus := Vector3.INF  ## worum es am Tisch geht, Ort im Raum
+var carry := &""  ## Schlüssel aus CARRY_ACTS: Das hält sie auch beim Gehen in der Hand.
 var loiters := false  ## dreht sich im Stehen auch mal weg, wenn lange nichts passiert
 var ledge := Vector2.ZERO  ## Tischkante vor ihr: Abstand und Höhe, für aufgestützte Hände
 
@@ -125,6 +132,7 @@ var _speaking := false
 var _frame_seen := 0
 var _quiet := 0.0  ## Sekunden, seit denen niemand etwas von ihr will
 var _idle_turn := 0.0
+var _extra_bone := Bone.EXTRA
 var _tap := 0.0  ## Fußspitze oben, Bogenmaß
 var _soft := PackedVector3Array()  ## geglättete Ziele, damit nichts ruckartig anfängt
 var _sit := 0.0
@@ -303,7 +311,8 @@ func perform(act: StringName) -> void:
 	_act_time = 0.0
 	_puffed = 0
 	# Die Hand, die gerade nichts hält.
-	_act_side = 1 if _hold_goal[0] > 0.0 else 0 if _hold_goal[1] > 0.0 else _random.randi() % 2
+	if carry == &"":
+		_act_side = 1 if _hold_goal[0] > 0.0 else 0 if _hold_goal[1] > 0.0 else _random.randi() % 2
 	_frame_seen = Engine.get_process_frames()
 	_acting.append(self)
 
@@ -352,6 +361,8 @@ func advance(delta: float) -> void:
 			_stop()
 		else:
 			call("_do_%s" % _act, _act_time)
+	if carry != &"":
+		_hold_carried()
 	_spring(delta)
 	_pose()
 
@@ -406,7 +417,7 @@ func _think(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0 or _busy() >= MAX_ACTING:
 		return
-	var acts: Dictionary = _traits["acts"]
+	var acts: Dictionary = CARRY_ACTS[carry] if carry != &"" else _traits["acts"]
 	var sum := 0
 	for weight: int in acts.values():
 		sum += weight
@@ -772,6 +783,35 @@ func _do_doze(t: float) -> void:
 	_goal[TORSO].x += 0.13 + 0.03 * breath - 0.08 * jolt
 	_goal[FACE] = Vector3(0.012 * breath, 0.08 + 0.5 * jolt, 0.0)
 	_puff(1, Vector3(0.0, 0.5, 0.25), 0.12, 0.22)
+
+
+## Was sie gekauft hat, bleibt in der Hand, solange keine Geste es braucht.
+func _hold_carried() -> void:
+	var own := 1 if carry == &"drink" else 3
+	if _act == &"" or not _act in CARRY_ACTS[carry]:
+		_prop_goal[own] = 1.0
+		_bring(_act_side, Vector3(_out() * 0.19, 1.17 - SEAT_DROP * _sit + 0.012 * sin(_phase * TAU * 2.0) * _walk, 0.33), 1.0)
+	elif _act in [&"look_round", &"sigh", &"hum"]:
+		_prop_goal[own] = 1.0
+		_bring(_act_side, Vector3(_out() * 0.19, 1.17 - SEAT_DROP * _sit, 0.33), 1.0)
+	else:
+		_prop_goal[own] = 1.0
+
+
+## Karte aussuchen, auf den Tisch legen, dem Mitspieler ins Gesicht sehen.
+func _do_play_card(t: float) -> void:
+	var up := _span(t, 0.0, 4.5, 0.45)
+	_prop_goal[3] = float(t > 0.4 and t < 4.1)
+	var low := 1.16 - SEAT_DROP * _sit
+	var out := _out()
+	_bring(_act_side, Vector3(out * 0.08, low + 0.05, 0.32), up)
+	var pick := _span(t, 0.7, 2.1, 0.4)
+	var down := _span(t, 1.8, 3.1, 0.35)
+	_bring(1 - _act_side, Vector3(0.0, low + 0.15 + 0.012 * sin(t * 9.0), 0.36), pick)
+	_bring(1 - _act_side, Vector3(-out * 0.12, low - 0.07, 0.52), down)
+	_goal[TORSO].x += 0.1 * down
+	_goal[LOOK] = _goal[LOOK].lerp(Vector3(0.36, 0.05 * out, 0.08 * out), pick)
+	_goal[LOOK].x -= 0.12 * _span(t, 2.9, 4.4, 0.3)
 
 
 ## Zeitung: lesen, umblättern, über den Rand schauen, weiterlesen.
@@ -1229,8 +1269,18 @@ func _pose_props(hand: Vector3, fore: Basis, sip: float, smoking: bool, out: flo
 
 ## Zeitung, Karten, Brot, Flasche oder Schraubenschlüssel, je nachdem, was sie bei sich trägt.
 func _set_extra(hand: Vector3, fore: Basis, sip: float, out: float) -> void:
+	var bone := _extra_bone
+	if carry == &"food" or _act == &"eat":
+		bone = Bone.SNACK
+	elif carry == &"cards" or _act in [&"shuffle", &"play_card"]:
+		bone = Bone.CARDS
+	elif _act != &"":
+		bone = Bone.EXTRA
+	if bone != _extra_bone:
+		_set_prop(_extra_bone, Basis.IDENTITY, hand, 0.0)
+		_extra_bone = bone
 	if _prop[3] <= 0.02:
-		_set_prop(Bone.EXTRA, Basis.IDENTITY, hand, 0.0)
+		_set_prop(bone, Basis.IDENTITY, hand, 0.0)
 		return
 	var turn := Basis.IDENTITY
 	var place := hand + fore * Vector3(-out * 0.02, -0.06, 0.03)
@@ -1239,7 +1289,7 @@ func _set_extra(hand: Vector3, fore: Basis, sip: float, out: float) -> void:
 			# Zwischen beiden Händen; die andere blättert, darum zählt nur die haltende.
 			turn = Basis.from_euler(Vector3(-0.42, 0, out * 0.04))
 			place = hand + Vector3(-out * 0.17, -0.03, 0.03)
-		&"shuffle":
+		&"shuffle", &"play_card":
 			turn = Basis.from_euler(Vector3(0.35, PI, 0.0))
 			place = hand + Vector3(-out * 0.01, 0.03, 0.03)
 		&"eat":
@@ -1251,7 +1301,13 @@ func _set_extra(hand: Vector3, fore: Basis, sip: float, out: float) -> void:
 		&"tinker":
 			turn = Basis.from_euler(Vector3(-0.3, 0.0, out * 0.9))
 			place = hand + Vector3(-out * 0.02, 0.0, 0.04)
-	_set_prop(Bone.EXTRA, turn, place, _prop[3])
+		_:
+			if bone == Bone.CARDS:
+				turn = Basis.from_euler(Vector3(0.35, PI, 0.0))
+				place = hand + Vector3(-out * 0.01, 0.03, 0.03)
+			elif bone == Bone.SNACK:
+				place = hand + Vector3(-out * 0.01, 0.05, 0.03)
+	_set_prop(bone, turn, place, _prop[3])
 
 
 func _set_prop(bone: Bone, turn: Basis, at: Vector3, size: float) -> void:

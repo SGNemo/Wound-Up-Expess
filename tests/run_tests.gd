@@ -1044,6 +1044,17 @@ func _test_figures() -> void:
 				_check(place.is_finite() and place.length() < 3.0, "%s: Gelenk %d fliegt weg bei %s" % [type, bone, act])
 		_check(Figure._acting.is_empty(), "%s blockiert die Gesten der anderen" % type)
 
+		# Was sie gekauft haben, bleibt bei jeder Geste dazu und beim Gehen in der Hand.
+		for item: StringName in Figure.CARRY_ACTS:
+			figure.carry = item
+			for act: StringName in Figure.CARRY_ACTS[item]:
+				_check(figure.has_method("_do_%s" % act), "Geste %s fehlt" % act)
+				figure.perform(act)
+				for i in ceili(Figure.LENGTHS[act] * 30.0) + 1:
+					figure.advance(1.0 / 30.0)
+				_check(not figure.is_acting(), "%s: %s mit %s endet nicht" % [type, act, item])
+		figure.carry = &""
+
 		# Beim Anfahren kippt der Kopf nach hinten, beim Bremsen nach vorn.
 		figure.seated = false
 		figure.heading = 90.0

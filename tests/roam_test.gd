@@ -1,0 +1,87 @@
+extends SceneTree
+## Lässt die Gäste in beiden Waggons mehrere Minuten wandern und einkaufen, ohne Fenster:
+## godot --headless --script res://tests/roam_test.gd
+
+const SECONDS := 240
+const STEP := 1.0 / 30.0
+
+var _failures := 0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		if _failures <= 20:
+			printerr("  Fehler: ", message)
+
+
+func _run() -> void:
+	for back: bool in [false, true]:
+		_roam(back)
+	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "GÄSTE WANDERN OK")
+	quit(1 if _failures else 0)
+
+
+func _roam(back: bool) -> void:
+	seed(3)
+	var sim := ModuleRegistry.create_simulation(4)
+	sim.buttons = 900000
+	var trip: TripSim = sim.get_module(&"trip")
+	for id: StringName in UpgradeSim.ALL:
+		for k in 8:
+			sim.submit(&"upgrades", &"buy", {"id": String(id)})
+	sim.submit(&"trip", &"depart")
+	for k in 9:
+		sim.advance_to(trip.phase_end_usec + 1)
+		trip.catch_up(sim)
+	var main: Node = load("res://app/main.tscn").instantiate()
+	main.save_path = ""
+	main.simulation = sim
+	root.add_child(main)
+	main.set_process(false)
+	var stage: Stage = main.stage
+	stage.scripted = false
+	if stage.guest_spots.is_empty():
+		for wagon: bool in [false, true]:
+			for i in 4:
+				stage.guest_spots.append(GuestSpot.stand(wagon, Vector3(i * 1.5 - 2.0, 0, 1.6), 90.0, Vector3(0, 1, 1.6), i))
+	for station in stage.stations:
+		if station.title == ("Tische hinten" if back else "Bar"):
+			stage.walk_to(station)
+	var guests: WagonGuests = main._views.filter(func(view: Node) -> bool: return "_people_aboard" in view)[0]._people_aboard
+
+	var start := sim.now_usec
+	var set_off := {}
+	var arrived := 0
+	var elsewhere := 0
+	var before := {}
+	for i in roundi(SECONDS / STEP):
+		sim.advance_to(start + int(i * STEP * 1e6))
+		if i % 600 == 300 and not guests._aboard.is_empty():
+			guests.wants(guests._aboard.pick_random(), Figure.CARRY_ACTS.keys()[(i / 600) % 3], i % 1200 != 300)
+		for view: ModuleView in main._views:
+			view.refresh(STEP)
+		stage.refresh(STEP)
+		var used := {}
+		for one in guests._aboard:
+			_check(one.spot != null, "%s hat keinen Platz" % one.guest.type)
+			_check(one.spot == null or not used.has(one.spot), "Platz doppelt belegt")
+			used[one.spot] = true
+			var place := one.figure.position
+			if before.has(one) and before[one][1] == one.back and guests._is_open(one.back):
+				_check(place.distance_to(before[one][0]) < 0.2, "%s springt bei %.1f s" % [one.guest.type, i * STEP])
+			before[one] = [place, one.back]
+			if one.walk != null and not set_off.has(one):
+				set_off[one] = i
+			elif one.walk == null and set_off.has(one):
+				set_off.erase(one)
+				arrived += 1
+				elsewhere += int(one.spot.kind != GuestSpot.Kind.GAME)
+			_check(not set_off.has(one) or (i - set_off[one]) * STEP < 70.0, "%s kommt nie an" % one.guest.type)
+	print("%s: %d Wege, davon %d an Sitz- und Stehplätze" % ["hinten" if back else "vorn", arrived, elsewhere])
+	_check(arrived >= 8 and elsewhere >= 3, "kaum jemand bewegt sich")
+	main.free()

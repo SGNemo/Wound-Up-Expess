@@ -17,13 +17,13 @@ const Finish := TinMesh.Finish
 
 enum Hat { NONE, FELT, CAP, STOKER }
 enum Drink { FLASK, CUP, OIL_CAN, GLASS }
-enum Extra { NONE, PAPER, CARDS, SNACK, BOTTLE, WRENCH }
+enum Extra { NONE, PAPER, CARDS, SNACK, BOTTLE, WRENCH }  ## was jemand immer bei sich hat; Essen und Karten kann jeder Gast kaufen
 enum Smoke { CIGARETTE, HOLDER, PIPE, CLOTH }
 
 ## Gelenke. Links und rechts aus Sicht der Kamera, wenn die Figur sie ansieht.
 enum Bone {
 	HIPS, CHEST, HEAD, EYES, EAR_L, EAR_R, HAT, ARM_L, ARM_R, FORE_L, FORE_R, HAND_L, HAND_R,
-	LEG_L, LEG_R, SHIN_L, SHIN_R, FOOT_L, FOOT_R, SKIRT_L, SKIRT_R, SMOKE, DRINK, COIN, EXTRA,
+	LEG_L, LEG_R, SHIN_L, SHIN_R, FOOT_L, FOOT_R, SKIRT_L, SKIRT_R, SMOKE, DRINK, COIN, EXTRA, SNACK, CARDS,
 }
 
 const HEAD := Vector3(0, 1.66, 0.07)
@@ -123,21 +123,21 @@ static func _build(type: StringName) -> Body:
 		&"pig":
 			_person(rig, Color(0.31, 0.12, 0.13), Finish.VELVET, Color(0.66, 0.55, 0.36), 1.12)
 			_put_hat(rig, Hat.FELT, FELT, 8.0)
-			_put_props(rig, Smoke.CIGARETTE, Drink.CUP, Extra.SNACK)
+			_put_props(rig, Smoke.CIGARETTE, Drink.CUP)
 		&"goat":
 			_person(rig, Color(0.46, 0.37, 0.27), Finish.CLOTH, Color(0.2, 0.15, 0.13))
 			_put_props(rig, Smoke.PIPE, Drink.FLASK, Extra.PAPER)
 		&"fox":
 			_person(rig, Color(0.36, 0.21, 0.12), Finish.LEATHER, Color(0.12, 0.25, 0.18), 0.95)
 			_put_hat(rig, Hat.FELT, Color(0.13, 0.17, 0.13), -9.0)
-			_put_props(rig, Smoke.HOLDER, Drink.FLASK, Extra.CARDS)
+			_put_props(rig, Smoke.HOLDER, Drink.FLASK)
 		&"owl":
 			_person(rig, Color(0.18, 0.2, 0.29), Finish.CLOTH, Color(0.38, 0.1, 0.09), 1.06)
 			_put_props(rig, Smoke.PIPE, Drink.CUP, Extra.PAPER)
 		_:
 			_person(rig, Color(0.13, 0.13, 0.15), Finish.CLOTH, Color(0.42, 0.38, 0.33))
 			_put_hat(rig, Hat.FELT, Color(0.09, 0.09, 0.1), -4.0)
-			_put_props(rig, Smoke.CIGARETTE, Drink.FLASK, Extra.CARDS)
+			_put_props(rig, Smoke.CIGARETTE, Drink.FLASK)
 	_put_mask(rig, {&"stoker": &"gas", &"barkeeper": &"rat"}.get(type, type))
 	return rig.finish()
 
@@ -260,6 +260,10 @@ static func _put_props(rig: Rig, smoke: Smoke, drink: Drink, extra := Extra.NONE
 	rig.fix(Bone.COIN)
 	_put_extra(tin, extra)
 	rig.fix(Bone.EXTRA)
+	_put_extra(tin, Extra.SNACK)
+	rig.fix(Bone.SNACK)
+	_put_extra(tin, Extra.CARDS)
+	rig.fix(Bone.CARDS)
 
 
 static func _put_extra(tin: TinMesh, extra: Extra) -> void:
