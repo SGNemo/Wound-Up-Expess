@@ -17,8 +17,8 @@ const CHEERED := 0.5  ## und so viel weniger verderben sie den anderen die Laune
 ## game: lohnt sich nur, wenn dieses Spiel an Bord ist.
 const ALL: Dictionary[StringName, Dictionary] = {
 	&"schnapps": {"name": "Schnaps aufs Haus", "effect": "Alle spielen 20 % schneller"},
-	&"grease": {"name": "Automatenfett", "effect": "An Automaten 30 % höhere Einsätze", "game": &"slot"},
-	&"ball": {"name": "Schwere Kugel", "effect": "Am Roulette 30 % höhere Einsätze", "game": &"curve_roulette"},
+	&"grease": {"name": "Automatenfett", "effect": "Automaten: 30 % mehr Einsatz", "game": &"slot"},
+	&"ball": {"name": "Schwere Kugel", "effect": "Roulette: 30 % mehr Einsatz", "game": &"curve_roulette"},
 	&"tips": {"name": "Trinkgelddose", "effect": "Jeder Gast gibt 15 Knöpfe extra"},
 	&"whistle": {"name": "Trillerpfeife", "effect": "Am Halt warten doppelt so viele"},
 	&"gramophone": {"name": "Grammofon", "effect": "Gelangweilte stören weniger"},

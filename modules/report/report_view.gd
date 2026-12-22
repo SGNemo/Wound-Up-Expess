@@ -127,7 +127,7 @@ func _write() -> void:
 	_date.text = "Ausgabe Nr. %d, gedruckt auf Packpapier, 0 Knöpfe" % _trip.trips_done
 	_headline.text = _find_headline(report, guests, missed)
 	_sum.text = "+%s" % Hud.number(report.income)
-	_length.text = "in %s" % _fleet(report)
+	_length.text = "in %s%s" % [_span(report), ", hier die letzten %d Fahrten" % report.last.size() if report.trips > report.last.size() else ""]
 	_chart.values = report.last
 	_chart.queue_redraw()
 	_chart.visible = report.last.size() > 1
@@ -158,7 +158,7 @@ func _fact(what: String, value: String) -> void:
 	_facts.add_child(row)
 
 
-static func _fleet(report: TripReport) -> String:
+static func _span(report: TripReport) -> String:
 	var minutes := roundi((report.until_usec - report.since_usec) / 60e6)
 	var time := "%d Minuten" % minutes if minutes < 60 else "%d Std. %02d Min." % [minutes / 60, minutes % 60]
 	return "%s und %s" % ["einer Fahrt" if report.trips == 1 else "%d Fahrten" % report.trips, time]
