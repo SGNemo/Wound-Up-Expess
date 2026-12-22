@@ -44,21 +44,27 @@ func _init() -> void:
 	guest_table = PayTable.new(GUESTS)
 
 
+## Gewichte der Symbole Mutter bis Schlüssel für diesen Dreh.
+static func weights(lucky: bool, glow := PackedInt32Array()) -> Array[int]:
+	var result: Array[int] = (WEIGHTS_LUCKY if lucky else WEIGHTS).duplicate()
+	for symbol in glow:
+		result[symbol] = maxi(result[symbol], GLOW_WEIGHT)
+	return result
+
+
 ## Bild als 15 Symbole, Walze für Walze, je von oben nach unten.
 func draw_grid(rng: RandomNumberGenerator, lucky: bool, glow := PackedInt32Array()) -> PackedInt32Array:
-	var weights: Array[int] = (WEIGHTS_LUCKY if lucky else WEIGHTS).duplicate()
-	for symbol in glow:
-		weights[symbol] = maxi(weights[symbol], GLOW_WEIGHT)
+	var chances := weights(lucky, glow)
 	var total := 0
-	for weight in weights:
+	for weight in chances:
 		total += weight
 	var grid := PackedInt32Array()
 	for reel in REELS:
 		for row in ROWS:
 			var roll := rng.randi_range(0, total - 1)
 			var symbol := 0
-			while roll >= weights[symbol]:
-				roll -= weights[symbol]
+			while roll >= chances[symbol]:
+				roll -= chances[symbol]
 				symbol += 1
 			grid.append(symbol)
 		if rng.randf() < TICKET_CHANCE:
