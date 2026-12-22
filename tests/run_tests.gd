@@ -32,6 +32,9 @@ func _init() -> void:
 	_test_old_save()
 	_test_offline_month_is_fast()
 	_test_figures()
+	_test_necks()
+	_test_walks()
+	_test_tables_face_the_game()
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK")
 	quit(1 if _failures else 0)
 
@@ -770,6 +773,83 @@ func _test_figures() -> void:
 ## spätere Dauerbetrieb: 30 Tage Fahrt an Fahrt mit 18 Halten je Fahrt, also rund 39000 Halte.
 ## Ziel aus dem Konzept: unter 0,2 s auf dem PC des Spielers, dort noch nicht gemessen. Die
 ## Grenzen hier sollen nur Ausreißer melden und lassen langsamen Prüfrechnern Luft.
+## Niemand verdreht den Hals, und Kopf und Hände springen nie von Bild zu Bild.
+func _test_necks() -> void:
+	print("Hälse und Hände")
+	for type in Figure.TRAITS:
+		var figure := Figure.new(type)
+		figure.seated = true
+		figure.focus = Vector3(0, 1.2, 0.8)
+		figure.ledge = Vector2(0.44, 0.8)
+		figure.settle()
+		var limit := rad_to_deg(Figure.OWL_NECK if type == &"owl" else Figure.NECK.y) + 2.0
+		var widest := 0.0
+		var fastest := 0.0
+		var before := figure.joint(Figures.Bone.HAND_L)
+		for i in 60 * 40:
+			# Von allen Seiten passiert etwas, auch genau im Rücken.
+			if i % 240 == 60:
+				figure.stare(Vector3(3, 1.5, 0).rotated(Vector3.UP, i * 0.7), 0.0, 2.0)
+			if i % 500 > 380:
+				figure.chat(Vector3(0.8 if i % 1000 > 500 else -0.8, 1.4, 0), i % 200 > 100)
+			figure.advance(1.0 / 60.0)
+			var skeleton := figure._skeleton
+			var head := skeleton.get_bone_pose(Figures.Bone.HEAD).basis.z
+			var chest := skeleton.get_bone_pose(Figures.Bone.CHEST).basis.z
+			widest = maxf(widest, absf(rad_to_deg(angle_difference(atan2(chest.x, chest.z), atan2(head.x, head.z)))))
+			var hand := figure.joint(Figures.Bone.HAND_L)
+			fastest = maxf(fastest, hand.distance_to(before) * 60.0)
+			before = hand
+		_check(widest < limit, "%s dreht den Kopf um %.0f Grad" % [type, widest])
+		_check(fastest < 4.5, "%s reißt die Hand mit %.1f m/s herum" % [type, fastest])
+		figure.free()
+
+
+## Jeder kommt an, weicht dem Heizer aus und geht sein eigenes Tempo.
+func _test_walks() -> void:
+	print("Wege durch den Gang")
+	var room := Node3D.new()
+	var stoker := Figure.new(&"stoker")
+	stoker.position = Vector3(3, 0, 0.95)
+	room.add_child(stoker)
+	var paces: Array[float] = []
+	for type: StringName in [&"crow", &"pig", &"goat", &"fox", &"owl"]:
+		for lane: float in [0.6, 0.95, 1.4]:
+			var figure := Figure.new(type)
+			figure.position = Vector3(7, 0, lane)
+			figure.heading = -90.0
+			figure.settle()
+			room.add_child(figure)
+			var walk := Walk.new(figure, [Vector3(0.5, 0, lane), Vector3(0.2, 0, -0.6)])
+			var others: Array[Figure] = [stoker]
+			var nearest := INF
+			var seconds := 0.0
+			while walk.advance(1.0 / 30.0, others, Vector2(0.45, 1.5)) and seconds < 30.0:
+				figure.advance(1.0 / 30.0)
+				seconds += 1.0 / 30.0
+				nearest = minf(nearest, figure.position.distance_to(stoker.position))
+			_check(seconds < 15.0, "%s kommt auf Spur %.2f nicht an" % [type, lane])
+			_check(nearest > 0.4, "%s läuft auf Spur %.2f durch den Heizer: %.2f" % [type, lane, nearest])
+			if lane == 0.6:
+				paces.append(figure.cruise())
+			figure.free()
+	_check(paces.max() - paces.min() > 0.15, "Alle gehen gleich schnell")
+	room.free()
+
+
+## Man sitzt zum Spiel hin, nicht zum Nachbarn.
+func _test_tables_face_the_game() -> void:
+	print("Plätze zeigen zum Spiel")
+	for game: StringName in [&"slot", &"curve_roulette"]:
+		var table := ModuleRegistry.create_table(game)
+		table.build(0)
+		for i in TripSim.SEATS:
+			var way := table.focuses[i] - table.seats[i]
+			var off := absf(rad_to_deg(angle_difference(deg_to_rad(table.turns[i]), atan2(way.x, way.z))))
+			_check(off < 25.0, "%s Platz %d sitzt %.0f Grad daneben" % [game, i, off])
+		table.free()
+
+
 func _test_offline_month_is_fast() -> void:
 	for entry: Array in [["kleiner Zug", _rich(), 600.0], ["voller Zug", _full_train(1), 1600.0]]:
 		var simulation: Simulation = entry[1]

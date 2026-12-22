@@ -15,12 +15,18 @@ var _speed := 0.0
 var _last := 0.0
 var _bets: Array[bool] = [false, false, false]  ## setzt diese Runde mit
 var _round := 0
+var _delays: Array[float] = [0.02, 0.06, 0.1]  ## wann er setzt, Anteil der Runde
 var _told := true
 
 
 func build(variant: int) -> void:
-	seats = [Vector3(-0.93, 0, -0.72), Vector3(0.0, 0, -1.72), Vector3(0.93, 0, -0.72)]
-	turns = [100.0, 0.0, -100.0]
+	# Zwei sitzen vorn schräg am Tisch, einer steht dahinter. Alle schauen aufs Rad.
+	seats = [Vector3(-0.84, 0, -0.37), Vector3(0.0, 0, -1.72), Vector3(0.84, 0, -0.37)]
+	turns = [118.0, 0.0, -118.0]
+	for seat in seats:
+		focuses.append(MIDDLE + Vector3(0, TOP, 0))
+		ledges.append(Vector2(Vector2(seat.x, seat.z - MIDDLE.z).length() - 0.7, TOP + 0.01))
+	neighbours = [Vector2i(0, 1), Vector2i(1, 2)]
 	var brass := Figures.BRASS
 	var metal := TinMesh.Finish.METAL
 	var table := TinMesh.new()
@@ -64,6 +70,7 @@ func build(variant: int) -> void:
 func refresh(clock: float, players: Array[Figure]) -> void:
 	var delta := clampf(clock - _last, 0.0, 0.1)
 	_last = clock
+	mingle(clock, players)
 	_speed = move_toward(_speed, 1.5 if players.any(GuestTable.plays) else 0.0, delta)
 	_rotor.rotation.z -= _speed * delta
 	_material.set_shader_parameter("aged", 0.3)
@@ -77,7 +84,8 @@ func refresh(clock: float, players: Array[Figure]) -> void:
 		_round = int(floorf(rounds))
 		_told = false
 		for i in players.size():
-			_bets[i] = GuestTable.plays(players[i]) and not players[i].is_acting() and randf() < 0.75
+			_bets[i] = GuestTable.plays(players[i]) and not is_chatting(i) and not players[i].is_acting() and randf() < 0.75
+			_delays[i] = randf_range(0.01, 0.2)
 	for i in players.size():
 		if GuestTable.plays(players[i]):
 			_guide(players[i], i, beat)
@@ -87,14 +95,17 @@ func refresh(clock: float, players: Array[Figure]) -> void:
 
 func _guide(player: Figure, i: int, beat: float) -> void:
 	var hand := i % 2
-	var late := 0.05 * i  # nicht alle zugleich
-	if _bets[i] and beat > 0.02 + late and beat < 0.16 + late:
+	var late := _delays[i]  # nicht alle zugleich
+	if _bets[i] and beat > late and beat < late + 0.17:
 		var turn := deg_to_rad(turns[i])
 		player.hold(hand, in_room(MIDDLE + Vector3(-sin(turn) * 0.46, TOP + 0.11, -cos(turn) * 0.46)))
 	else:
 		player.release(hand)
 	if _bets[i]:
-		player.watch(in_room(_ball.position))
+		# Der Kopf folgt der Kugel nur ein Stück, sonst nickte er bei jeder Runde mit.
+		var chase := smoothstep(0.25, 0.7, beat) * 0.6
+		if beat > late + 0.17 and not is_chatting(i):
+			player.watch(in_room((MIDDLE + Vector3(0, TOP, 0)).lerp(_ball.position, chase)))
 		if beat >= FALLEN and not _told:
 			if randf() < 0.3:
 				player.react(randf_range(0.3, 0.9))
