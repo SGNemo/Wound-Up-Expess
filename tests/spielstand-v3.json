@@ -1,0 +1,61 @@
+{
+	"buttons": 3185,
+	"modules": {
+		"mouse": {
+			"rng": "-1130354441099671854",
+			"since_usec": 0,
+			"stored": 0.0
+		},
+		"slot": {
+			"free_factor": 1,
+			"free_left": 0,
+			"free_stake": 0,
+			"free_total": 0,
+			"hoard": 20000,
+			"pressure": 30,
+			"ready_usec": 2800000,
+			"rng": "-1545877241394113950"
+		},
+		"train": {
+			"rng": "7958839787381600963"
+		},
+		"trip": {
+			"guests": [
+				[
+					"pig",
+					639,
+					2
+				],
+				[
+					"crow",
+					595,
+					2
+				],
+				[
+					"crow",
+					600,
+					3
+				]
+			],
+			"guests_carried": 4,
+			"last_income": 0,
+			"phase": 1,
+			"phase_end_usec": 810000000,
+			"phase_start_usec": 410000000,
+			"rng": "-7298225068896225902",
+			"stop_index": 1,
+			"till": -140,
+			"trips_done": 0,
+			"unlocked": true
+		},
+		"upgrades": {
+			"levels": {
+				"seats": 1
+			},
+			"rng": "4070940676938620092"
+		}
+	},
+	"now_usec": 500000000,
+	"saved_unix": 1000.0,
+	"version": 3
+}

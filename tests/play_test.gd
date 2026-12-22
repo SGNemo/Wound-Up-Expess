@@ -1,7 +1,8 @@
 extends SceneTree
 ## Spielt den Anfang mit echten Klicks und Tasten durch, von der Geschichte bis zum
 ## Ende der ersten Fahrt. Braucht einen Bildschirm:
-##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER]
+##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon]
+## --nur-waggon springt gleich zum zweiten Waggon.
 
 var _failures := 0
 var _pictures := ""
@@ -17,18 +18,30 @@ func _init() -> void:
 
 func _run() -> void:
 	var arguments := OS.get_cmdline_user_args()
-	_pictures = arguments[0].trim_prefix("--bilder=") if arguments else ""
+	for argument in arguments:
+		if argument.begins_with("--bilder="):
+			_pictures = argument.trim_prefix("--bilder=")
 	if _pictures == "":
 		root.size = Vector2i(640, 360)  # weniger zu zeichnen, die Klicks rechnen mit
 	_main = load("res://app/main.tscn").instantiate()
 	_main.save_path = ""
 	_main.simulation = ModuleRegistry.create_simulation(4)
-	root.add_child(_main)
 	_sim = _main.simulation
 	_trip = _sim.get_module(&"trip")
+	var short := "--nur-waggon" in arguments
+	if short:
+		_sim.buttons += TripSim.FIRST_DEPARTURE_PRICE
+		_sim.submit(&"trip", &"depart")
+		while _trip.phase != TripSim.Phase.WAITING:
+			_sim.advance_to(_trip.next_event_usec)
+	root.add_child(_main)
 	_slot = _sim.get_module(&"slot")
 	var stage: Stage = _main.stage
 
+	if short:
+		await _play_second_wagon(stage)
+		_finish()
+		return
 	await _wait(1.0)
 	await _picture("01-aufwachen")
 	_check(stage.scripted, "Geschichte läuft nicht")
@@ -147,8 +160,104 @@ func _run() -> void:
 	_press(KEY_SPACE)
 	await _wait(0.3)
 	_check(_trip.phase == TripSim.Phase.DRIVING, "zweite Abfahrt per Leertaste geht nicht")
+	await _skip_to(TripSim.Phase.AT_STOP)
+	while _trip.phase != TripSim.Phase.WAITING:
+		_main.skip((_trip.next_event_usec - _sim.now_usec) / 1e6)
+		await process_frame
+		await process_frame
+	await _play_second_wagon(stage)
+	_finish()
+
+
+func _finish() -> void:
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "SPIELTEST OK")
 	quit(1 if _failures else 0)
+
+
+## Zweiter Waggon: kaufen, umbauen, Strecke wählen, hinüberlaufen, in der Kurve werfen.
+func _play_second_wagon(stage: Stage) -> void:
+	var wheel: RouletteSim = _sim.get_module(&"curve_roulette")
+	var train: TrainSim = _sim.get_module(&"train")
+	_sim.buttons += 40_000
+	await _wait(4.0)
+	# Nach dem Vorspulen kann die Kamera noch der letzten Abfahrt nachschauen.
+	var patience := 0.0
+	while not stage.is_inside() and patience < 20.0:
+		await _wait(0.5)
+		patience += 0.5
+	await _click_button("Bar")
+	await _wait(2.5)
+	await _click(_card_center("wagon"))
+	_check(UpgradeSim.level_of(_sim, &"wagon") == 1, "zweiter Waggon nicht gekauft")
+	await _wait(2.0)
+	await _picture("20-zweiter-waggon")
+	await _wait(5.0)
+	for i in 2:
+		await _click(_card_center("spots"))
+	_check(_trip.spots(_sim) == TripSim.MAX_SPOTS, "Stellplätze nicht gekauft")
+	await _picture("21-bar")
+	await _click_button("Tische hinten")
+	await _wait(6.0)
+	_check(stage.back_openness > 0.9 and stage.openness < 0.1, "zweiter Waggon nicht offen")
+	await _picture("22-tische")
+	var places := _buttons("Roulette").filter(func(button: Button) -> bool: return button.toggle_mode)
+	await _click(_middle(places[1]))
+	_check(_trip.tables[3] == &"curve_roulette", "Tisch nicht umgestellt")
+	await _wait(0.5)
+	await _picture("23-umgebaut")
+	await _click_button("Sparschwein")
+	await _wait(6.0)
+	_check(stage.active != null and stage.active.title == "Sparschwein", "Heizer kommt nicht zurück")
+	await _click(_middle(_main.find_children("moon", "Button", true, false)[0]))
+	_check(_trip.route == &"moon", "Strecke nicht gewählt")
+	await _wait(0.3)
+	await _picture("24-strecke")
+	await _click_button("Aufziehen und losfahren")
+	_check(_trip.phase == TripSim.Phase.DRIVING, "Zug fährt mit zwei Waggons nicht los")
+	await _wait(7.5)
+	for button in _buttons("Roulette"):
+		if not button.toggle_mode:
+			await _click(_middle(button))
+	await _wait(7.0)
+	_check(stage.active != null and stage.active.title == "Roulette", "Heizer nicht am Roulette")
+	await _picture("25-roulette")
+	while train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC) < 0.9:
+		await process_frame
+	await _click_button("Auf Glut")
+	await _click_button("Werfen")
+	_check(wheel.last_bets.size() == RouletteGame.SECTOR and wheel.last_lean > 0.8, "Wurf in der Kurve geht nicht")
+	_check(_main.hud.hidden_buttons == wheel.last_payout, "Gewinn wird zu früh verraten")
+	for moment: Array in [[1.8, "26-kugel-rollt"], [3.6, "27-kugel-faellt"], [5.6, "28-liegt"]]:
+		while _sim.now_usec < wheel.throw_usec + moment[0] * 1e6:
+			await process_frame
+		await _picture(moment[1])
+	_check(_main.hud.hidden_buttons == 0, "Gewinn beim Roulette bleibt versteckt")
+	_key(KEY_SPACE, true)
+	var guard := 0
+	while wheel.jerk_gain(_sim) <= 0 and guard < 400:
+		guard += 1
+		_main.skip(1.4)
+		await process_frame
+		await process_frame
+	_key(KEY_SPACE, false)
+	await _wait(0.2)
+	await _picture("29-ruck")
+	if wheel.jerk_gain(_sim) > 0:
+		await _click(_middle(_buttons("Ruck!  +%s" % Hud.number(wheel.jerk_gain(_sim)))[0]))
+		_check(wheel.last_jerked, "Ruck geht nicht")
+		await _wait(0.4)
+		await _picture("30-geruckt")
+	else:
+		_check(false, "kein Ruck angeboten")
+	await _skip_to(TripSim.Phase.AT_STOP)
+	await _wait(6.0)
+	await _click_button("Tische hinten")
+	await _wait(3.0)
+	await _picture("31-gaeste")
+	_scroll(MOUSE_BUTTON_WHEEL_DOWN, 4)
+	await _wait(2.0)
+	await _picture("32-dachboden")
+	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
 
 
 func _skip_to(phase: TripSim.Phase) -> void:
@@ -170,12 +279,24 @@ func _card_center(id: String) -> Vector2:
 
 ## Mitte der sichtbaren Taste in Fensterpunkten.
 func _center(text: String) -> Vector2:
+	var found := _buttons(text)
+	_check(found.size() > 0, "Taste fehlt: %s" % text)
+	if found.is_empty():
+		return Vector2.ZERO
+	_check(not found[0].disabled, "Taste gesperrt: %s" % text)
+	return _middle(found[0])
+
+
+func _middle(button: Control) -> Vector2:
+	return root.get_final_transform() * button.get_global_rect().get_center()
+
+
+func _buttons(text: String) -> Array[Button]:
+	var found: Array[Button] = []
 	for button: Button in _main.find_children("*", "Button", true, false):
 		if button.text == text and button.is_visible_in_tree():
-			_check(not button.disabled, "Taste gesperrt: %s" % text)
-			return root.get_final_transform() * button.get_global_rect().get_center()
-	_check(false, "Taste fehlt: %s" % text)
-	return Vector2.ZERO
+			found.append(button)
+	return found
 
 
 func _click(at: Vector2) -> void:

@@ -9,6 +9,7 @@ func _init() -> void:
 	var first: Array[float] = []
 	var lazy: Array[float] = []
 	var empty: Array[float] = []
+	var second: Array[float] = []
 	var built: Array[float] = []
 	for game_seed in RUNS:
 		first.append(_play_until_departure(game_seed, true))
@@ -16,22 +17,80 @@ func _init() -> void:
 	_report("Minuten bis zur ersten Abfahrt", first)
 	_report("... ohne Bar", lazy)
 	for game_seed in RUNS / 10:
-		_play_on(game_seed, empty, built)
+		_play_on(game_seed, empty, second, built)
 	_report("Minuten, bis der Automat nicht mehr klemmt", empty)
+	_report("Minuten bis zum zweiten Waggon", second)
 	_report("Minuten bis zum Vollausbau", built)
 
-	for level: int in [0, UpgradeSim.ALL[&"seats"]["levels"]]:
-		var simulation := ModuleRegistry.create_simulation(1)
-		var trip: TripSim = simulation.get_module(&"trip")
-		(simulation.get_module(&"upgrades") as UpgradeSim).levels[&"seats"] = level
-		trip.unlocked = true
-		var income: Array[float] = []
-		for i in 1000:
-			simulation.submit(&"trip", &"depart")
-			simulation.advance_to(simulation.now_usec + 1_200_000_000)
-			income.append(trip.last_income)
-		_report("Knöpfe pro Fahrt (20 Min), Sessel Stufe %d" % level, income)
+	print("\nKnöpfe pro Fahrt (20 Min), im Schnitt. Je Zeile die Spiele auf den Stellplätzen.")
+	for wagon in 2:
+		for spots: int in ([0, 2] if wagon else [0]):
+			for only_fitting: bool in [false, true]:
+				_compare_routes(wagon, spots, only_fitting)
+	_compare_players()
 	quit()
+
+
+## Welche Strecke passt zu welchem Zug?
+func _compare_routes(wagon: int, spots: int, only_fitting: bool) -> void:
+	print("Waggons %d, Stellplätze %d, Einstieg: %s" % [1 + wagon, 2 + wagon + spots, "nur Passende" if only_fitting else "alle"])
+	for roulettes in (3 + spots + 1 if wagon else 1):
+		var line := "  %d x Roulette " % roulettes
+		for route: StringName in [&"stove", &"grand", &"moon"]:
+			for rush: bool in [false, true]:
+				var simulation := ModuleRegistry.create_simulation(1)
+				var trip: TripSim = simulation.get_module(&"trip")
+				var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
+				upgrades.levels[&"wagon"] = wagon
+				upgrades.levels[&"spots"] = spots
+				trip.unlocked = true
+				trip.route = route
+				trip.only_fitting = only_fitting
+				for i in trip.tables.size():
+					trip.tables[i] = &"curve_roulette" if i < roulettes else &"slot"
+				var sum := 0
+				for i in 200:
+					trip.rush = route if rush else &""
+					simulation.submit(&"trip", &"depart")
+					simulation.advance_to(simulation.now_usec + 1_200_000_000)
+					sum += trip.last_income
+				line += "  %s%s %5d" % [route, "+" if rush else " ", sum / 200]
+		print(line)
+
+
+## Was bringt das Selbstspielen am Roulette? Einsatz zurück in Prozent.
+func _compare_players() -> void:
+	print("\nRoulette, Rückzahlung für dich:")
+	for player: String in ["Rot, wann es kommt", "Glühende Fächer in der Kurve", "... mit Ruck"]:
+		var simulation := ModuleRegistry.create_simulation(5)
+		var trip: TripSim = simulation.get_module(&"trip")
+		var roulette: RouletteSim = simulation.get_module(&"curve_roulette")
+		(simulation.get_module(&"upgrades") as UpgradeSim).levels[&"wagon"] = 1
+		trip.unlocked = true
+		var paid := 0
+		var won := 0
+		var started := simulation.now_usec
+		var throws := 20_000
+		for i in throws:
+			simulation.advance_to(roulette.ready_usec)
+			simulation.submit(&"trip", &"depart")
+			var bets := [[RouletteGame.RED, 5]]
+			if player != "Rot, wann es kommt":
+				bets = range(RouletteGame.SECTOR).map(func(k: int) -> Array: return [RouletteGame.WHEEL[(roulette.sector + k) % RouletteGame.POCKETS], 1])
+				var tries := 0
+				while roulette.lean_if_thrown(simulation) < 0.9 and tries < 100:
+					tries += 1
+					simulation.advance_to(simulation.now_usec + 500_000)
+					simulation.submit(&"trip", &"depart")
+			simulation.buttons = 1000
+			simulation.submit(&"curve_roulette", &"throw", {"chip": 10, "bets": bets})
+			paid += 50
+			won += roulette.last_payout
+			if player == "... mit Ruck":
+				simulation.advance_to(roulette.fall_usec)
+				won += roulette.jerk_gain(simulation)
+				simulation.submit(&"curve_roulette", &"jerk")
+		print("  %-32s %5.1f %%, %4.1f s je Wurf" % [player, 100.0 * won / paid, (simulation.now_usec - started) / 1e6 / throws])
 
 
 func _spin(simulation: Simulation, limit: int) -> void:
@@ -55,7 +114,7 @@ func _play_until_departure(game_seed: int, with_bar: bool) -> float:
 
 
 ## Spielt durchgehend selbst, fährt immer wieder ab und kauft das Billigste zuerst.
-func _play_on(game_seed: int, empty: Array[float], built: Array[float]) -> void:
+func _play_on(game_seed: int, empty: Array[float], wagon: Array[float], built: Array[float]) -> void:
 	var simulation := ModuleRegistry.create_simulation(game_seed)
 	var trip: TripSim = simulation.get_module(&"trip")
 	var slot: SlotSim = simulation.get_module(&"slot")
@@ -66,13 +125,14 @@ func _play_on(game_seed: int, empty: Array[float], built: Array[float]) -> void:
 		simulation.submit(&"trip", &"depart")
 		var cheapest := &""
 		for id in UpgradeSim.ALL:
-			if not upgrades.is_full(id) and (cheapest == &"" or upgrades.price(id) < upgrades.price(cheapest)):
+			if upgrades.is_open(id) and not upgrades.is_full(id) and (cheapest == &"" or upgrades.price(id) < upgrades.price(cheapest)):
 				cheapest = id
 		if trip.unlocked:
 			if cheapest == &"":
 				built.append(simulation.now_usec / 60e6)
 				break
-			simulation.submit(&"upgrades", &"buy", {"id": String(cheapest)})
+			if simulation.submit(&"upgrades", &"buy", {"id": String(cheapest)}) and cheapest == &"wagon":
+				wagon.append(simulation.now_usec / 60e6)
 		_spin(simulation, simulation.buttons / 8 if slot.is_lucky() else 0)
 		if not emptied and not slot.is_lucky():
 			emptied = true

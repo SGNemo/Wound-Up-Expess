@@ -1,11 +1,7 @@
 extends ModuleView
 ## Fahrgäste im Waggon, das Sparschwein mit dem Schlüssel, Fahrplan und Meldungen.
 
-const SEAT_X := 0.35  ## erster Platz an der Automatenbank
-const SEAT_GAP := 0.82
-const BANK_Z := -1.55
-const SEAT_Z := -0.8
-const STOOL := preload("res://app/props/metal_stool_01.res")
+const SPOTS: Array[float] = [1.17, 3.63, -0.75, 1.95, 4.65]  ## Mitte je Stellplatz im eigenen Waggon
 const AISLE_Z := 0.95
 const DOOR := Vector3(7.0, 0, AISLE_Z)
 const GUEST_SPEED := 2.6
@@ -14,9 +10,9 @@ var _trip: TripSim
 var _region: Region
 var _seats: Array[Passenger] = []  ## je Platz, null = frei
 var _leaving: Array[Passenger] = []
-var _screens: Array[MeshInstance3D] = []
-var _screen_on := Shapes.glowing(Color(1.0, 0.46, 0.18), 1.3)
-var _screen_off := Shapes.matte(Color(0.05, 0.04, 0.035))
+var _tables: Array[GuestTable] = []  ## je Stellplatz, null = noch leer
+var _shown_games: Array[StringName] = []
+var _tarps: Array[Node3D] = []  ## je Stellplatz, was dort liegt, bevor er gekauft ist
 var _key: Node3D
 var _station: Station
 var _calling := false
@@ -30,6 +26,12 @@ var _aboard := 0
 
 var _speech: Label
 var _depart_button: Button
+var _rule_button: Button
+var _route_row := HBoxContainer.new()
+var _cards: Dictionary[StringName, RouteCard] = {}
+var _table_stations: Array[Station] = []
+var _table_hints: Array[Label] = []
+var _place_buttons: Array[Dictionary] = []  ## {"button", "spot", "game"}
 var _goal_box := VBoxContainer.new()
 var _goal_label := Hud.label("", 20, Hud.CREAM)
 var _goal_bar := ProgressBar.new()
@@ -40,7 +42,12 @@ var _route_label := Hud.label("", 20, Hud.CREAM)
 func setup(sim: SimModule) -> void:
 	_trip = sim
 	_region = simulation.regions[TripSim.REGION]
-	_build_bank()
+	_tables.resize(TripSim.MAX_SPOTS)
+	_tarps.resize(TripSim.MAX_SPOTS)
+	_shown_games.resize(TripSim.MAX_SPOTS)
+	_shown_games.fill(&"?")
+	_seats.resize(TripSim.MAX_SPOTS * TripSim.SEATS)
+	_furnish()
 	_build_piggy()
 	_build_top()
 	_station = Station.new({
@@ -49,31 +56,47 @@ func setup(sim: SimModule) -> void:
 		"panel": _build_panel(), "primary": _press_depart,
 	})
 	stage.stations.append(_station)
+	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
+	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
 	_remember()
 	_seat_guests(true)
 
 
-func _build_bank() -> void:
-	var bank := TinMesh.new()
-	for i in _trip.seats:
-		var x := SEAT_X + i * SEAT_GAP
-		var color: Color = [Color(0.55, 0.16, 0.12), Color(0.3, 0.36, 0.3), Color(0.5, 0.33, 0.16)][i % 3]
-		var crooked := Vector3(0, 0, [1.5, -1.0, 0.6][i % 3])
-		bank.box(Vector3(0.68, 0.76, 0.56), [Color(0.2, 0.3, 0.25), Color(0.3, 0.2, 0.16)][i % 2], Vector3(x, 0.38, BANK_Z - 0.1))
-		bank.box(Vector3(0.6, 0.72, 0.42), color, Vector3(x, 1.12, BANK_Z - 0.1), crooked)
-		bank.cylinder(0.3, 0.3, 0.42, color, Vector3(x, 1.48, BANK_Z - 0.1), Vector3(90, 0, 0), TinMesh.Finish.LACQUER, 24)
-		bank.ring(0.27, 0.32, Figures.BRASS, Vector3(x, 1.48, BANK_Z + 0.12), Vector3(90, 0, 0))
-		bank.box(Vector3(0.66, 0.05, 0.52), Figures.BRASS, Vector3(x, 0.78, BANK_Z - 0.08), Vector3.ZERO, TinMesh.Finish.METAL)
-		bank.box(Vector3(0.46, 0.32, 0.03), Figures.IRON, Vector3(x, 1.22, BANK_Z + 0.115), crooked)
-		bank.cylinder(0.018, 0.018, 0.4, Figures.IRON, Vector3(x + 0.35, 1.22, BANK_Z), Vector3(0, 0, -8), TinMesh.Finish.METAL, 8)
-		bank.sphere(0.045, Color(0.8, 0.2, 0.14), Vector3(x + 0.38, 1.43, BANK_Z), Vector3.ONE, Vector3.ZERO, TinMesh.Finish.LACQUER, 10)
-		bank.prop(STOOL, Vector3(x, 0.02, SEAT_Z), Vector3(0, i * 37, 0), 0.82)
-		var screen := Shapes.box(stage.interior, Vector3(0.4, 0.26, 0.02), _screen_off, Vector3(x, 1.22, BANK_Z + 0.13), crooked)
-		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		screen.layers = Patina.INSIDE_LAYER
-		_screens.append(screen)
-	bank.build(stage.interior)
-	_seats.resize(_trip.seats)
+func _home(spot: int) -> Node3D:
+	return stage.interior if spot < TripSim.FRONT_SPOTS else stage.back_interior
+
+
+## Stellt auf jeden Stellplatz, was die Simulation dort vorsieht.
+func _furnish() -> void:
+	for spot in TripSim.MAX_SPOTS:
+		var game := _trip.tables[spot] if spot < _trip.spots(simulation) else &""
+		if game == _shown_games[spot]:
+			continue
+		_shown_games[spot] = game
+		if _tables[spot] != null:
+			_tables[spot].queue_free()
+			_tables[spot] = null
+		if _tarps[spot] != null:
+			_tarps[spot].queue_free()
+			_tarps[spot] = null
+		if game == &"":
+			_tarps[spot] = _build_tarp(spot)
+			continue
+		var table := ModuleRegistry.create_table(game)
+		table.position.x = SPOTS[spot]
+		_home(spot).add_child(table)
+		table.build(spot)
+		_tables[spot] = table
+
+
+## Gerümpel unter einer Plane: Hier passt noch ein Tisch hin.
+func _build_tarp(spot: int) -> Node3D:
+	var junk := TinMesh.new()
+	var cloth := Color(0.27, 0.25, 0.2)
+	junk.prop(preload("res://app/props/wooden_crate_02.res"), Vector3(-0.35, 0.02, -1.35), Vector3(0, 80, 0), 1.0)
+	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(0.5, 0.02, -1.3), Vector3(0, -14, 0), 1.0)
+	junk.tube([[Vector3(0, 0.02, -1.35), 1.02, 0.55], [Vector3(0, 0.38, -1.38), 0.9, 0.46], [Vector3(-0.05, 0.72, -1.42), 0.66, 0.34], [Vector3(-0.1, 0.84, -1.44), 0.3, 0.16], [Vector3(-0.1, 0.86, -1.44), 0.01, 0.01]], cloth, TinMesh.Finish.CLOTH, 0.1, 0.13, Vector3.ZERO, Vector3.ZERO, 30)
+	return junk.build(_home(spot), Vector3(SPOTS[spot], 0, 0), spot * 9.0 - 20.0)
 
 
 func _build_piggy() -> void:
@@ -94,15 +117,72 @@ func _build_panel() -> Control:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	panel.add_child(rows)
-	_speech = Hud.label("", 22, Hud.CREAM)
+	_speech = Hud.label("", 21, Hud.CREAM)
 	_speech.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_speech.custom_minimum_size.x = 560
 	rows.add_child(_speech)
+	_route_row.add_theme_constant_override("separation", 8)
+	rows.add_child(_route_row)
+	var group := ButtonGroup.new()
+	for route in _region.routes:
+		var card := RouteCard.new(route.name)
+		card.button_group = group
+		card.pressed.connect(func() -> void: submitted.emit(&"trip", &"route", {"id": String(route.id)}))
+		_route_row.add_child(card)
+		card.name = String(route.id)
+		_cards[route.id] = card
+	var below := HBoxContainer.new()
+	below.alignment = BoxContainer.ALIGNMENT_CENTER
+	below.add_theme_constant_override("separation", 12)
+	_rule_button = Hud.button("", false)
+	_rule_button.custom_minimum_size.x = 340
+	_rule_button.pressed.connect(func() -> void: submitted.emit(&"trip", &"rule", {"only_fitting": not _trip.only_fitting}))
+	below.add_child(_rule_button)
 	_depart_button = Hud.button("", true)
-	_depart_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_depart_button.pressed.connect(_depart)
-	rows.add_child(_depart_button)
+	below.add_child(_depart_button)
+	rows.add_child(below)
 	return panel
+
+
+## Hier wird umgebaut: je Stellplatz im Waggon ein Spiel.
+func _add_table_station(title: String, range_x: Vector2, middle: float, spots: Array) -> void:
+	var panel := Hud.panel()
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	panel.add_child(rows)
+	var hint := Hud.label("", 20, Hud.CREAM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(hint)
+	_table_hints.append(hint)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 22)
+	rows.add_child(row)
+	for spot: int in spots:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		var name := Hud.label("Stellplatz %d" % (spot + 1), 17, Hud.DIM)
+		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(name)
+		var choices := HBoxContainer.new()
+		choices.add_theme_constant_override("separation", 6)
+		var group := ButtonGroup.new()
+		for game: StringName in simulation.games:
+			var choice := Hud.toggle(simulation.games[game].title)
+			choice.button_group = group
+			choice.pressed.connect(func() -> void: submitted.emit(&"trip", &"place", {"spot": spot, "game": String(game)}))
+			choices.add_child(choice)
+			_place_buttons.append({"button": choice, "spot": spot, "game": game})
+		box.add_child(choices)
+		row.add_child(box)
+	var station := Station.new({
+		"title": title, "back": spots[0] >= TripSim.FRONT_SPOTS, "range_x": range_x, "stand": Vector2(middle if spots[0] < TripSim.FRONT_SPOTS else 0.6, 1.25), "facing": 180.0,
+		"camera_from": Vector3(middle, 3.5, 8.6), "camera_at": Vector3(middle, 0.75, -0.5),
+		"panel": panel, "primary": func() -> void: pass,
+	})
+	_table_stations.append(station)
+	stage.stations.append(station)
 
 
 func _build_top() -> void:
@@ -119,7 +199,7 @@ func _build_top() -> void:
 	_goal_box.add_child(_goal_label)
 	_goal_box.add_child(_goal_bar)
 	rows.add_child(_goal_box)
-	_route = RouteStrip.new(_region)
+	_route = RouteStrip.new()
 	rows.add_child(_route)
 	_route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_route_label)
@@ -149,8 +229,11 @@ func refresh(delta: float) -> void:
 		_calling = ready
 		stage.hud.set_calling(_station, ready)
 	_depart_button.disabled = not ready
-	if stage.openness > 0.0:
+	if maxf(stage.openness, stage.back_openness) > 0.0:
 		_move_guests(delta)
+	for spot in _tables.size():
+		if _tables[spot] != null and (stage.openness if spot < TripSim.FRONT_SPOTS else stage.back_openness) > 0.0:
+			_tables[spot].refresh(_clock, _taken(spot))
 
 
 ## Vergleicht mit dem zuletzt gezeigten Stand. Nach langer Pause zählt nur das Neueste.
@@ -165,13 +248,14 @@ func _react() -> void:
 				_moves(before - stayed, "steigt aus", "steigen aus"),
 				_moves(_trip.guests.size() - stayed, "steigt ein", "steigen ein"),
 			]
-			stage.hud.announce(_region.stops[_trip.stop_index].name, moves[0].to_upper() + moves.substr(1))
+			stage.hud.announce(_trip.stops(simulation)[_trip.stop_index].name, moves[0].to_upper() + moves.substr(1))
 		elif _trip.phase == TripSim.Phase.DRIVING and _trip.stop_index == 0:
 			var first := _trip.trips_done == 0
 			stage.hud.announce("Die erste Abfahrt!" if first else "Abfahrt!", "%s an Bord" % _guests(_trip.guests.size()))
 			# Nah an der Lok: Der Schlüssel dreht sich, der Zug fährt an.
 			stage.play_shot(Vector3(7.6, 2.9, 10.6), 11.0 if first else 6.0)
-	_seat_guests(stage.openness <= 0.0)
+	_furnish()
+	_seat_guests(maxf(stage.openness, stage.back_openness) <= 0.0)
 	_key.visible = not _trip.unlocked
 	_remember()
 
@@ -192,18 +276,99 @@ static func _moves(count: int, one: String, many: String) -> String:
 
 
 func _write_panel() -> void:
-	_depart_button.visible = _trip.phase == TripSim.Phase.WAITING
+	var waiting := _trip.phase == TripSim.Phase.WAITING
+	_depart_button.visible = waiting
+	_route_row.visible = _trip.unlocked and waiting
+	_rule_button.visible = _trip.unlocked
+	_rule_button.text = "Einstieg: nur wer sein Spiel findet" if _trip.only_fitting else "Einstieg: alle dürfen mit"
 	if not _trip.unlocked:
 		_speech.text = "„Den Schlüssel? Gern. Für %s Knöpfe.“" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE)
 		_depart_button.text = "Schlüssel auslösen und losfahren"
-	elif _trip.phase == TripSim.Phase.WAITING:
-		_speech.text = "„%s, %s Knöpfe. Aufziehen, weiterfahren!“" % [_guests(_trip.guests_carried), Hud.number(_trip.last_income)]
+	elif waiting:
+		_speech.text = "„%s, %s Knöpfe.%s“" % [_guests(_trip.guests_carried), Hud.number(_trip.last_income), _complaint()]
 		_depart_button.text = "Aufziehen und losfahren"
 	else:
 		_speech.text = "„Augen auf die Gäste. Die Knöpfe zähle ich am Ende der Fahrt.“"
+	for route in _region.routes:
+		_cards[route.id].show_route(_demand(route), _places(), _fit(route), route.id == _trip.rush, _trip.records.get(route.id, -1), route.id == _trip.route)
+
+	var games := _trip.games(simulation)
+	var plural := games.size() > 1
+	for station in _table_stations:
+		station.open = plural
+	for entry in _place_buttons:
+		var button: Button = entry["button"]
+		var spot: int = entry["spot"]
+		(button.get_parent().get_parent() as Control).visible = spot < _trip.spots(simulation)
+		button.set_pressed_no_signal(_trip.tables[spot] == entry["game"])
+		# Nicht sperren: Eine gesperrte Taste zeigt nicht mehr, was dort steht.
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if waiting else Control.MOUSE_FILTER_IGNORE
+		button.modulate.a = 1.0 if waiting else 0.6
+	var route := _region.route(_trip.route)
+	for hint in _table_hints:
+		hint.text = "%s: %s" % [route.name, _wishes(route)] if waiting else "Umbauen geht nur, wenn der Zug steht."
+
+
+## Was das Sparschwein nach der Fahrt zu meckern hat: der knappste Platz.
+func _complaint() -> String:
+	var worst := &""
+	for game in _trip.missed:
+		if _trip.missed[game] > _trip.missed.get(worst, 0):
+			worst = game
+	if worst == &"":
+		return " Aufziehen, weiterfahren!"
+	var count := _trip.missed[worst]
+	return " %s keinen Platz am %s." % ["Einer fand" if count == 1 else "%d fanden" % count, "Automaten" if worst == &"slot" else simulation.games[worst].title]
+
+
+## Erwartete Wartende je Spiel auf der ganzen Strecke.
+func _demand(route: Region.Route) -> Dictionary[StringName, float]:
+	var result: Dictionary[StringName, float] = {}
+	var crowd := _trip.waiting_factor(simulation, route.id)
+	for stop in route.stops:
+		for guest in stop.pool:
+			var game := _region.guest_types[guest].favorite
+			result[game] = result.get(game, 0.0) + (stop.guests_min + stop.guests_max) / 2.0 * crowd / stop.pool.size()
+	return result
+
+
+## Anteil derer, die ihr Spiel finden könnten, an dem, was der Zug bestenfalls schafft.
+func _fit(route: Region.Route) -> float:
+	var demand := _demand(route)
+	var places := _places()
+	var found := 0.0
+	var people := 0.0
+	for game in demand:
+		found += minf(demand[game], places.get(game, 0.0))
+		people += demand[game]
+	return found / minf(people, _trip.seats(simulation))
+
+
+func _places() -> Dictionary[StringName, float]:
+	var places: Dictionary[StringName, float] = {}
+	for spot in _trip.spots(simulation):
+		places[_trip.tables[spot]] = places.get(_trip.tables[spot], 0.0) + TripSim.SEATS
+	return places
+
+
+func _wishes(route: Region.Route) -> String:
+	var demand := _demand(route)
+	var parts: Array[String] = []
+	for game: StringName in simulation.games:
+		parts.append("etwa %d wollen %s" % [roundi(demand.get(game, 0.0)), simulation.games[game].title])
+	return ", ".join(parts)
+
+
+func _taken(spot: int) -> Array[bool]:
+	var result: Array[bool] = []
+	for i in TripSim.SEATS:
+		var seat := _seats[spot * TripSim.SEATS + i]
+		result.append(seat != null and seat.path.is_empty())
+	return result
 
 
 func _update_top() -> void:
+	_route.show_stops(_trip.stops(simulation))
 	var driving := _trip.phase != TripSim.Phase.WAITING
 	_goal_box.visible = not _trip.unlocked
 	_route.visible = _trip.unlocked
@@ -219,7 +384,7 @@ func _update_top() -> void:
 		_set_text(_route_label, "Der Zug steht. Zieh ihn wieder auf!")
 		stage.hud.set_small_status("Zug steht")
 		return
-	var stops := _region.stops
+	var stops := _trip.stops(simulation)
 	var next := (_trip.stop_index + 1) % stops.size()
 	var left := ceili((_trip.next_event_usec - simulation.now_usec) / 1e6)
 	var time := "%d:%02d" % [left / 60, left % 60]
@@ -245,7 +410,10 @@ func _seat_guests(at_once: bool) -> void:
 		var seat := _seats[i]
 		if seat != null and not _trip.guests.has(seat.guest):
 			_seats[i] = null
-			seat.path = [Vector3(seat.figure.position.x, 0, AISLE_Z), DOOR]
+			seat.path = _way(seat.figure.position)
+			seat.path.reverse()
+			seat.path.pop_front()
+			seat.path.append(DOOR)
 			seat.body.mesh = Figures.guest(seat.guest.type)
 			if at_once:
 				seat.figure.queue_free()
@@ -253,33 +421,39 @@ func _seat_guests(at_once: bool) -> void:
 				_leaving.append(seat)
 	var delay := 0.0
 	for guest in _trip.guests:
-		if _seats.any(func(seat: Passenger) -> bool: return seat != null and seat.guest == guest):
+		if _seats[guest.seat] != null:
 			continue
-		var i := _seats.find(null)
-		var place := Vector3(SEAT_X + i * SEAT_GAP, 0, SEAT_Z)
+		var spot := guest.seat / TripSim.SEATS
+		var place := _tables[spot].seats[guest.seat % TripSim.SEATS] + Vector3(SPOTS[spot], 0, 0)
 		var seat := Passenger.new()
 		seat.guest = guest
-		seat.happy = _trip.tables.has(_region.guest_types[guest.type].favorite)
+		seat.turn = _tables[spot].turns[guest.seat % TripSim.SEATS]
 		seat.figure = Node3D.new()
-		stage.interior.add_child(seat.figure)
+		_home(spot).add_child(seat.figure)
 		seat.body = TinMesh.place_mesh(seat.figure, Figures.guest(guest.type))
 		if at_once:
 			seat.figure.position = place
 		else:
 			seat.figure.position = DOOR
-			seat.path = [Vector3(place.x, 0, AISLE_Z), place]
+			seat.path = _way(place)
 			seat.delay = delay
 			delay += 0.6
-		_seats[i] = seat
-	for i in _screens.size():
-		_screens[i].material_override = _screen_on if _seats[i] != null else _screen_off
+		_seats[guest.seat] = seat
+
+
+## Vom Gang zum Platz. Wer hinten am Tisch steht, geht außen herum.
+static func _way(place: Vector3) -> Array[Vector3]:
+	if place.z > -1.2:
+		return [Vector3(place.x, 0, AISLE_Z), place]
+	var side := place.x + 1.32
+	return [Vector3(side, 0, AISLE_Z), Vector3(side, 0, place.z), place]
 
 
 func _move_guests(delta: float) -> void:
 	for i in _seats.size():
 		if _seats[i] != null and not _step(_seats[i], delta):
 			_play(_seats[i], i)
-			_seats[i].body.mesh = Figures.guest(_seats[i].guest.type, true)
+			_seats[i].body.mesh = Figures.guest(_seats[i].guest.type, _seats[i].figure.position.z > -1.2)
 	for seat: Passenger in _leaving.duplicate():
 		if not _step(seat, delta):
 			seat.figure.queue_free()
@@ -305,10 +479,10 @@ func _step(seat: Passenger, delta: float) -> bool:
 ## Spielen: ruhiges Wippen am Automaten. Wer sein Lieblingsspiel vermisst, dreht
 ## sich um und schaut sich im Waggon um.
 func _play(seat: Passenger, index: int) -> void:
-	var rhythm := _clock * (1.1 if seat.happy else 0.35) + index * 1.7
-	if seat.happy:
+	var rhythm := _clock * (1.1 if seat.guest.happy else 0.35) + index * 1.7
+	if seat.guest.happy:
 		var pull := pow(maxf(0.0, sin(rhythm)), 8.0)
-		seat.figure.rotation = Vector3(-pull * 0.12, deg_to_rad(130.0 + (index % 2) * 100.0), 0)
+		seat.figure.rotation = Vector3(-pull * 0.12, deg_to_rad(seat.turn), 0)
 	else:
 		seat.figure.rotation = Vector3(0, deg_to_rad(20.0) + sin(rhythm) * 0.7, 0)
 
@@ -318,7 +492,7 @@ class Passenger:
 	var guest: TripSim.Guest
 	var figure: Node3D
 	var body: MeshInstance3D
-	var happy := false
+	var turn := 0.0
 	var path: Array[Vector3] = []
 	var delay := 0.0
 
@@ -327,13 +501,21 @@ class Passenger:
 class RouteStrip:
 	extends Control
 	var _names: Array[String] = []
+	var _stops: Array[Region.Stop] = []
 	var _progress := -1.0  ## 0 = Start, 1 = erster Halt und so weiter
 
-	func _init(region: Region) -> void:
-		for stop in region.stops:
+	func _init() -> void:
+		custom_minimum_size = Vector2(372, 48)
+
+	func show_stops(stops: Array[Region.Stop]) -> void:
+		if stops == _stops:
+			return
+		_stops = stops
+		_names.clear()
+		for stop in stops:
 			_names.append(stop.name)
 		_names.append("Ziel")
-		custom_minimum_size = Vector2(330, 48)
+		queue_redraw()
 
 	func show_progress(value: float) -> void:
 		if absf(value - _progress) * size.x / _names.size() < 0.5:
@@ -354,3 +536,56 @@ class RouteStrip:
 			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Hud.EDGE)
 			draw_string(font, at + Vector2(-gap / 2.0, 30), _names[i], HORIZONTAL_ALIGNMENT_CENTER, gap, 15, Hud.DIM)
 		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Hud.symbol_region(Hud.LOCOMOTIVE))
+
+
+## Eine Strecke zur Wahl: wer dort wartet und ob es zum Zug passt.
+class RouteCard:
+	extends Button
+	const WIDE := 280.0
+	const VERDICTS: Array[Array] = [[0.85, "passt gut zum Zug", Hud.GOLD], [0.6, "passt halb", Hud.CREAM], [0.0, "passt schlecht", Color(0.86, 0.36, 0.24)]]
+	var _title := Hud.label("", 21, Hud.CREAM)
+	var _rush := Hud.label("Andrang!", 17, Hud.GOLD)
+	var _verdict := Hud.label("", 17, Hud.CREAM)
+	var _record := Hud.label("", 15, Hud.DIM)
+	var _wanted := {}
+	var _places := {}
+
+	func _init(route_name: String) -> void:
+		Hud.style_toggle(self)
+		focus_mode = Control.FOCUS_NONE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		custom_minimum_size = Vector2(WIDE, 128)
+		_title.text = route_name
+		for entry: Array in [[_title, 14, 8], [_verdict, 14, 78], [_record, 14, 101], [_rush, 0, 11]]:
+			var label: Label = entry[0]
+			label.position = Vector2(entry[1], entry[2])
+			add_child(label)
+		_rush.custom_minimum_size.x = WIDE - 14
+		_rush.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	func show_route(demand: Dictionary[StringName, float], places: Dictionary[StringName, float], fit: float, rush: bool, record: int, chosen: bool) -> void:
+		set_pressed_no_signal(chosen)
+		_wanted = demand
+		_places = places
+		_rush.visible = rush
+		for verdict in VERDICTS:
+			if fit >= verdict[0]:
+				_verdict.text = verdict[1]
+				_verdict.add_theme_color_override("font_color", verdict[2])
+				break
+		_record.text = "noch nicht gefahren" if record < 0 else "letztes Mal %s Knöpfe" % Hud.number(record)
+		queue_redraw()
+
+	## Je Spiel: wie viele es wollen und wie viele Plätze der Zug dafür hat.
+	func _draw() -> void:
+		var x := 12.0
+		for game: StringName in [&"slot", &"curve_roulette"]:
+			if game == &"slot":
+				draw_texture_rect_region(Hud.SYMBOLS, Rect2(x, 42, 27, 27), Hud.symbol_region(SlotGame.SEVEN))
+			else:
+				draw_texture_rect(RouletteWheel.FACE, Rect2(x + 1, 43, 25, 25), false, Color(1.3, 1.2, 1.1))
+			var wanted := str(roundi(_wanted.get(game, 0.0)))
+			draw_string(Hud.TEXT_FONT, Vector2(x + 32, 63), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Hud.CREAM)
+			var after := x + 37 + Hud.TEXT_FONT.get_string_size(wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+			draw_string(Hud.TEXT_FONT, Vector2(after, 62), "für %d Plätze" % _places.get(game, 0.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Hud.DIM)
+			x += 134.0

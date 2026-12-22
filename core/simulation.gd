@@ -2,7 +2,7 @@ class_name Simulation
 extends RefCounted
 ## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit, Ereignisse und Befehle.
 
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 
 var now_usec: int = 0
 var buttons: int = 0  ## Knöpfe, die Spielwährung
@@ -88,6 +88,8 @@ func load_state(data: Dictionary) -> void:
 		data = _from_version_2(data)
 	if int(data["version"]) < 4:
 		data = _from_version_3(data)
+	if int(data["version"]) < 5:
+		data = _from_version_4(data)
 	now_usec = int(data["now_usec"])
 	buttons = int(data["buttons"])
 	for id in _modules:
@@ -131,4 +133,15 @@ static func _from_version_3(old: Dictionary) -> Dictionary:
 		var slot: Dictionary = data["modules"]["slot"]
 		slot.erase("free_factor")
 		slot["glow"] = [4] if slot.get("free_left", 0) > 0 else []
+	return data
+
+
+## Version 5 kennt mehrere Strecken und Stellplätze. Die Gäste behalten ihre Plätze.
+static func _from_version_4(old: Dictionary) -> Dictionary:
+	var data := old.duplicate(true)
+	if data["modules"].has("trip"):
+		var trip: Dictionary = data["modules"]["trip"]
+		trip.merge(TripSim.new().setup_state())
+		for seat in trip["guests"].size():
+			trip["guests"][seat].append(seat)
 	return data
