@@ -32,6 +32,7 @@ func _ready() -> void:
 	for i in 2:
 		await get_tree().process_frame
 	var main: Node = (load(MAIN) as PackedScene).instantiate()
+	main.loading = true
 	add_child(main)
 	_hold_back(main)
 	while not _groups.is_empty():
@@ -43,6 +44,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	await get_tree().process_frame
 	_cover.queue_free()
+	main.loading = false
 
 
 ## Hinter dem Ladebild soll niemand blind etwas auslösen.
