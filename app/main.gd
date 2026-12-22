@@ -22,6 +22,8 @@ func _ready() -> void:
 	_options = LaunchOptions.parse(OS.get_cmdline_user_args())
 	if _options.duration > 0.0 or _options.screenshot != "":
 		save_path = ""  # Messläufe starten immer gleich und lassen den Spielstand in Ruhe
+	if _options.fresh and save_path != "":
+		SaveFile.set_aside(save_path)
 	_load_game()
 	_views = ModuleRegistry.create_views(simulation)
 	for view in _views:

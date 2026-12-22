@@ -1,0 +1,35 @@
+name: Windows
+
+# Prüft jeden Pull Request so, wie der Spieler das Spiel startet: frisch geholt, Doppelklick-Datei.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  spielen:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Frisch geholt starten
+        shell: cmd
+        run: SPIELEN.cmd -Warten -Argumente "--dauer=8" < nul
+      - name: Zweiter Start, von vorn
+        shell: cmd
+        run: NEU-ANFANGEN.cmd -Warten -Argumente "--screenshot=build/start.png,--dauer=8" < nul
+      - name: Regeltests
+        shell: pwsh
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --headless --script res://tests/run_tests.gd
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startbild
+          path: build/start.png
+          if-no-files-found: error

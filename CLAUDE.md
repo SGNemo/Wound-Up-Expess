@@ -3,6 +3,7 @@
 Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus. Läuft nebenbei, darum geht Sparsamkeit vor Effekten.
 
 ## Befehle
+- Start unter Windows: Doppelklick auf `SPIELEN.cmd`, von vorn mit `NEU-ANFANGEN.cmd` (holt Godot selbst, Logik in `tools/starten.ps1`)
 - Start: `godot --path .`
 - Start mit Vorgaben: `godot --path . --rendering-method gl_compatibility -- --zustand=klein` (alle Parameter: `app/launch_options.gd`)
 - Test: `godot --headless --script res://tests/run_tests.gd`
@@ -15,6 +16,7 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 Tasten: Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
 
 ## Regeln
+- Nach jedem `git pull` muss `SPIELEN.cmd` das Spiel ohne weiteren Handgriff starten. Das gilt für jedes Paket und wird im Workflow `windows.yml` geprüft. Vor dem Mergen muss er grün sein. Neue Hauptordner mit Spieldateien in `tools/starten.ps1` (`Lies-Stand`) eintragen, neue Godot-Version samt Prüfsumme ebenda.
 - Die Simulation (`core/`, `*_sim.gd`) kennt keine Nodes. Zustand folgt aus der vergangenen Zeit, nie aus Frames.
 - Jede Spieleraktion läuft als Befehl durch die Simulation: `Simulation.submit()`. Fenstersteuerung ist keine Spieleraktion.
 - Simulationsmodule melden ihr nächstes Ereignis über `next_event_usec` und rechnen dazwischen nichts. Zufall nur aus dem eigenen `rng`.
