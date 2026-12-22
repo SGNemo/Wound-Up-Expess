@@ -14,6 +14,8 @@ var _seats: Array[Passenger] = []  ## je Platz, null = frei
 var _leaving: Array[Passenger] = []
 var _tables: Array[GuestTable] = []  ## je Stellplatz, null = noch leer
 var _shown_games: Array[StringName] = []
+var _edge_rows: Dictionary[int, EdgeRow] = {}  ## je Stellplatz
+var _edge_signs: Array[EdgeSign] = []
 var _tarps: Array[Node3D] = []  ## je Stellplatz, was dort liegt, bevor er gekauft ist
 var _key: Node3D
 var _station: Station
@@ -68,6 +70,11 @@ func setup(sim: SimModule) -> void:
 	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
 	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
 	stage.interior.add_child(_bonus_props)
+	for spot in TripSim.MAX_SPOTS:
+		var sign := EdgeSign.new()
+		sign.position = Vector3(SPOTS[spot], 2.42, -1.62)
+		_home(spot).add_child(sign)
+		_edge_signs.append(sign)
 	_crowd = PlatformCrowd.new(simulation)
 	add_child(_crowd)
 	_remember()
@@ -188,6 +195,9 @@ func _add_table_station(title: String, range_x: Vector2, middle: float, spots: A
 			choices.add_child(choice)
 			_place_buttons.append({"button": choice, "spot": spot, "game": game})
 		box.add_child(choices)
+		_edge_rows[spot] = EdgeRow.new()
+		_edge_rows[spot].chosen.connect(func(level: int) -> void: submitted.emit(&"trip", &"edge", {"spot": spot, "level": level}))
+		box.add_child(_edge_rows[spot])
 		row.add_child(box)
 	var station := Station.new({
 		"title": title, "back": spots[0] >= TripSim.FRONT_SPOTS, "range_x": range_x, "stand": Vector2(middle if spots[0] < TripSim.FRONT_SPOTS else 0.6, 1.25), "facing": 180.0,
@@ -345,7 +355,11 @@ func _write_panel() -> void:
 		_cards[route.id].show_route(_demand(route), _places(), _fit(route), route.id == _trip.rush, _trip.records.get(route.id, -1), route.id == _trip.next_route())
 
 	var games := _trip.games(simulation)
-	var plural := games.size() > 1
+	var plural := games.size() > 1 or TripSim.has_edges(simulation)
+	for spot in TripSim.MAX_SPOTS:
+		_edge_rows[spot].show_edge(simulation, spot, plannable)
+		_edge_signs[spot].visible = TripSim.has_edges(simulation) and spot < _trip.spots(simulation)
+		_edge_signs[spot].show_edge(simulation.games[_trip.tables[spot]], _trip.edges[spot])
 	for station in _table_stations:
 		station.open = plural
 	for entry in _place_buttons:
@@ -356,6 +370,7 @@ func _write_panel() -> void:
 		# Nicht sperren: Eine gesperrte Taste zeigt nicht mehr, was dort steht.
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if plannable else Control.MOUSE_FILTER_IGNORE
 		button.modulate.a = 1.0 if plannable else 0.6
+		button.visible = games.has(entry["game"])
 	var route := _region.route(_trip.next_route())
 	for hint in _table_hints:
 		if not plannable:
@@ -363,7 +378,7 @@ func _write_panel() -> void:
 		elif waiting:
 			hint.text = "%s: %s" % [route.name, _wishes(route)]
 		else:
-			hint.text = "%s: %s%s" % [route.name, _wishes(route), ". Kurt baut am Ziel um." if not _trip.planned_tables.is_empty() else ""]
+			hint.text = "%s: %s%s" % [route.name, _wishes(route), ". Kurt baut am Ziel um." if not _trip.planned_tables.is_empty() or not _trip.planned_edges.is_empty() else ""]
 
 
 ## Was das Sparschwein nach der Fahrt zu meckern hat: der knappste Platz.

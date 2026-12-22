@@ -2,7 +2,8 @@ extends SceneTree
 ## Spielt den Anfang mit echten Klicks und Tasten durch, von der Geschichte bis zum
 ## Ende der ersten Fahrt. Braucht einen Bildschirm:
 ##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon] [--nur-kurt] [--ohne-kurt]
-## --nur-waggon springt gleich zum zweiten Waggon, --nur-kurt zum Aufzieher.
+## --nur-waggon springt gleich zum zweiten Waggon, --nur-kurt zum Aufzieher,
+## --nur-koffer zu Schuldschein, Hausvorteil und Fundbüro.
 
 var _failures := 0
 var _pictures := ""
@@ -30,13 +31,15 @@ func _run() -> void:
 	_sim = _main.simulation
 	_trip = _sim.get_module(&"trip")
 	var only_kurt := "--nur-kurt" in arguments
-	var short := only_kurt or "--nur-waggon" in arguments
+	var short := only_kurt or "--nur-waggon" in arguments or "--nur-koffer" in arguments
 	if short:
 		_sim.buttons += TripSim.FIRST_DEPARTURE_PRICE
 		_sim.submit(&"trip", &"depart")
 		while _trip.phase != TripSim.Phase.WAITING:
 			_sim.advance_to(_trip.phase_end_usec)
 		_sim.submit(&"trip", &"report_read")
+		if "--nur-koffer" not in arguments:
+			_skip_story()
 	root.add_child(_main)
 	_slot = _sim.get_module(&"slot")
 	var stage: Stage = _main.stage
@@ -44,6 +47,8 @@ func _run() -> void:
 	if short:
 		if only_kurt:
 			await _play_alone(stage)
+		elif "--nur-koffer" in arguments:
+			await _play_debt(stage)
 		else:
 			await _play_second_wagon(stage)
 		_finish()
@@ -169,6 +174,8 @@ func _run() -> void:
 	_check(_trip.trips_done == 1, "Fahrt nicht beendet")
 	await _wait(2.0)
 	_check(_main.hud.visible_buttons() == _sim.buttons, "Ertrag nicht angezeigt")
+	await _listen(stage, "")
+	_skip_story()
 	await _click_button("Sparschwein")
 	await _wait(2.0)
 	await _picture("17-wieder-aufziehen")
@@ -338,6 +345,87 @@ func _play_alone(stage: Stage) -> void:
 	var copy := ModuleRegistry.create_simulation(1)
 	_check(SaveFile.read("user://spieltest-kopie.json", copy, 0.0) == SaveFile.Result.OK and copy.buttons == _sim.buttons, "Kopie des Spielstands stimmt nicht")
 	DirAccess.remove_absolute("user://spieltest-kopie.json")
+
+
+## Ein Kapitel abwarten und durchklicken.
+func _listen(stage: Stage, label: String) -> void:
+	var patience := 0.0
+	while not stage.scripted and patience < 25.0:
+		await _wait(0.5)
+		patience += 0.5
+	_check(stage.scripted, "Kapitel %s kommt nicht" % label)
+	await _wait(2.5)
+	if label != "":
+		await _picture(label)
+	while stage.scripted:
+		var next := _buttons("Weiter") + _buttons("Weiter geht’s")
+		if next.is_empty():
+			_check(false, "Kapitel ohne Taste")
+			return
+		await _click(_middle(next[0]))
+		await _wait(0.2)
+
+
+## Alle übrigen Kapitel gelten als erzählt.
+func _skip_story() -> void:
+	(_sim.get_module(&"story") as StorySim).told = StorySim.CHAPTERS.duplicate()
+
+
+## Schuldschein, erste Rate, Hausvorteil, zweite Rate, Koffer ersteigern.
+func _play_debt(stage: Stage) -> void:
+	var debt: DebtSim = _sim.get_module(&"debt")
+	var luggage: LuggageSim = _sim.get_module(&"luggage")
+	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
+	_sim.buttons = 40_000
+	await _listen(stage, "50-kapitel")
+	await _click_button("Schuldschein")
+	await _wait(4.0)
+	await _picture("51-schuldschein")
+	await _click_button("Rate 1 zahlen: 2.000 Knöpfe")
+	_check(debt.paid == 1, "erste Rate nicht bezahlt")
+	await _listen(stage, "52-stellschrauben")
+	await _wait(2.0)
+	await _picture("53-hausvorteil")
+	await _click(_middle(_buttons("18 %")[0]))
+	_check(_trip.edges[0] == 2, "Hausvorteil nicht gestellt")
+	(_sim.get_module(&"upgrades") as UpgradeSim).levels[&"wagon"] = 1
+	(_sim.get_module(&"story") as StorySim).told.append(&"wagon")
+	_sim.revision += 1
+	await _wait(9.0)
+	await _click_button("Schuldschein")
+	await _wait(3.0)
+	await _click_button("Rate 2 zahlen: 6.000 Knöpfe")
+	_check(debt.paid == 2 and luggage.cases.size() == 2, "Fundbüro macht nicht auf")
+	await _listen(stage, "")
+	await _wait(4.0)
+	_check(stage.active != null and stage.active.title == "Fundbüro", "Heizer nicht im Fundbüro")
+	await _picture("54-fundbuero")
+	var before := _sim.buttons
+	await _click(_card_center("gebot3"))
+	_check(luggage.sold == 1 and luggage.last.won, "Gebot kommt nicht an")
+	_check(_main.hud.hidden_buttons == luggage.last.value, "Inhalt wird zu früh verraten")
+	await _wait(2.0)
+	await _picture("55-umschlaege")
+	await _wait(3.5)
+	_check(_main.hud.hidden_buttons == 0 and _sim.buttons == before - luggage.last.bid + luggage.last.value, "Koffer falsch abgerechnet")
+	await _picture("56-offen")
+	await _wait(5.0)
+	# Volle Sammlung und offener Goldkoffer, fürs Auge.
+	luggage.pieces.assign(LuggageSim.PIECES.keys().slice(0, 11))
+	luggage._put(2)
+	luggage._put(1)
+	luggage.cases[1].load = 4
+	_sim.revision += 1
+	await _click(_card_center("koffer1"))
+	await _wait(1.0)
+	await _picture("57-ueberseekoffer")
+	await _click(_card_center("gebot3"))
+	await _wait(5.5)
+	await _picture("58-volltreffer")
+	await _wait(5.0)
+	await _click_button("Tische hinten")
+	await _wait(3.0)
+	await _picture("59-tische-hinten")
 
 
 func _run_to_end() -> void:

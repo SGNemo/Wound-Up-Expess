@@ -213,6 +213,10 @@ func announce(title: String, text: String, seconds := MESSAGE_SECONDS) -> void:
 	_message_seconds = seconds
 
 
+func is_announcing() -> bool:
+	return _message_left > 0.0
+
+
 func set_small_status(text: String) -> void:
 	if _small_status.text != text:
 		_small_status.text = text

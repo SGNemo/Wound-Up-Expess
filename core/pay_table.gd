@@ -38,8 +38,8 @@ func draw(rng: RandomNumberGenerator) -> int:
 
 
 ## Viele Runden auf einmal (Normalverteilung): Gewinn abzüglich Einsatz, in
-## Knöpfen. Mehr als alle Einsätze kann niemand verlieren.
-func net_of_rounds(rounds: int, stake: int, rng: RandomNumberGenerator) -> int:
+## Knöpfen. Mehr als alle Einsätze kann niemand verlieren. edge: Faktor auf den Hausvorteil.
+func net_of_rounds(rounds: int, stake: int, rng: RandomNumberGenerator, edge := 1.0) -> int:
 	if rounds <= 0:
 		return 0
-	return maxi(roundi(rng.randfn(rounds * _drift, deviation * sqrt(rounds)) * stake), -rounds * stake)
+	return maxi(roundi(rng.randfn(rounds * _drift * edge, deviation * sqrt(rounds)) * stake), -rounds * stake)
