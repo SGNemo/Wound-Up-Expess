@@ -14,6 +14,17 @@ func build(_variant: int) -> void:
 	pass
 
 
-## Läuft nur, solange man hineinsieht. taken: ein Eintrag je Platz.
-func refresh(_clock: float, _taken: Array[bool]) -> void:
+## Läuft nur, solange man hineinsieht. players: ein Eintrag je Platz, null = niemand da oder
+## noch unterwegs. Der Tisch sagt den Figuren, wohin sie greifen und worauf sie schauen.
+func refresh(_clock: float, _players: Array[Figure]) -> void:
 	pass
+
+
+## Spielt hier gerade jemand, der sein Spiel gefunden hat?
+static func plays(player: Figure) -> bool:
+	return player != null and player.is_settled() and not player.bored
+
+
+## Ort auf diesem Tisch als Ort im Raum, wie ihn die Figuren verstehen.
+func in_room(place: Vector3) -> Vector3:
+	return transform * place

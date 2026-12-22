@@ -4,7 +4,7 @@ extends ModuleView
 const SPOTS: Array[float] = [1.17, 3.63, -0.75, 1.95, 4.65]  ## Mitte je Stellplatz im eigenen Waggon
 const AISLE_Z := 0.95
 const DOOR := Vector3(7.0, 0, AISLE_Z)
-const GUEST_SPEED := 2.6
+const GUEST_SPEED := 1.9
 
 var _trip: TripSim
 var _region: Region
@@ -56,6 +56,7 @@ func setup(sim: SimModule) -> void:
 		"panel": _build_panel(), "primary": _press_depart,
 	})
 	stage.stations.append(_station)
+	stage.stirred.connect(_turn_heads)
 	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
 	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
 	_remember()
@@ -233,7 +234,7 @@ func refresh(delta: float) -> void:
 		_move_guests(delta)
 	for spot in _tables.size():
 		if _tables[spot] != null and (stage.openness if spot < TripSim.FRONT_SPOTS else stage.back_openness) > 0.0:
-			_tables[spot].refresh(_clock, _taken(spot))
+			_tables[spot].refresh(_clock, _players(spot))
 
 
 ## Vergleicht mit dem zuletzt gezeigten Stand. Nach langer Pause zählt nur das Neueste.
@@ -359,11 +360,12 @@ func _wishes(route: Region.Route) -> String:
 	return ", ".join(parts)
 
 
-func _taken(spot: int) -> Array[bool]:
-	var result: Array[bool] = []
+## Wer an diesem Tisch angekommen ist, null = Platz frei.
+func _players(spot: int) -> Array[Figure]:
+	var result: Array[Figure] = []
 	for i in TripSim.SEATS:
 		var seat := _seats[spot * TripSim.SEATS + i]
-		result.append(seat != null and seat.path.is_empty())
+		result.append(seat.figure if seat != null and seat.path.is_empty() else null)
 	return result
 
 
@@ -414,7 +416,6 @@ func _seat_guests(at_once: bool) -> void:
 			seat.path.reverse()
 			seat.path.pop_front()
 			seat.path.append(DOOR)
-			seat.body.mesh = Figures.guest(seat.guest.type)
 			if at_once:
 				seat.figure.queue_free()
 			else:
@@ -428,22 +429,37 @@ func _seat_guests(at_once: bool) -> void:
 		var seat := Passenger.new()
 		seat.guest = guest
 		seat.turn = _tables[spot].turns[guest.seat % TripSim.SEATS]
-		seat.figure = Node3D.new()
+		seat.figure = Figure.new(guest.type)
+		seat.figure.bored = not guest.happy
 		_home(spot).add_child(seat.figure)
-		seat.body = TinMesh.place_mesh(seat.figure, Figures.guest(guest.type))
 		if at_once:
 			seat.figure.position = place
+			seat.figure.heading = seat.turn
+			seat.figure.seated = _has_stool(place)
 		else:
 			seat.figure.position = DOOR
 			seat.path = _way(place)
 			seat.delay = delay
-			delay += 0.6
+			delay += 0.75
+			seat.figure.visible = false
+		seat.figure.settle()
 		_seats[guest.seat] = seat
+
+
+static func _has_stool(place: Vector3) -> bool:
+	return place.z > -1.2
+
+
+## Großer Gewinn am großen Automaten: Alle schauen hin, einer nach dem anderen.
+func _turn_heads(place: Vector3, back: bool) -> void:
+	for i in _seats.size():
+		if _seats[i] != null and back == (i >= TripSim.FRONT_SPOTS * TripSim.SEATS) and _seats[i].figure.is_settled():
+			_seats[i].figure.stare(place, randf_range(0.1, 0.9), randf_range(2.0, 3.5))
 
 
 ## Vom Gang zum Platz. Wer hinten am Tisch steht, geht außen herum.
 static func _way(place: Vector3) -> Array[Vector3]:
-	if place.z > -1.2:
+	if _has_stool(place):
 		return [Vector3(place.x, 0, AISLE_Z), place]
 	var side := place.x + 1.32
 	return [Vector3(side, 0, AISLE_Z), Vector3(side, 0, place.z), place]
@@ -452,12 +468,16 @@ static func _way(place: Vector3) -> Array[Vector3]:
 func _move_guests(delta: float) -> void:
 	for i in _seats.size():
 		if _seats[i] != null and not _step(_seats[i], delta):
-			_play(_seats[i], i)
-			_seats[i].body.mesh = Figures.guest(_seats[i].guest.type, _seats[i].figure.position.z > -1.2)
+			_seats[i].figure.heading = _seats[i].turn
+			_seats[i].figure.seated = _has_stool(_seats[i].figure.position)
 	for seat: Passenger in _leaving.duplicate():
 		if not _step(seat, delta):
 			seat.figure.queue_free()
 			_leaving.erase(seat)
+	for seats: Array[Passenger] in [_seats, _leaving]:
+		for seat in seats:
+			if seat != null and seat.figure.visible and seat.figure.is_visible_in_tree():
+				seat.figure.advance(delta)
 
 
 ## Liefert false, sobald der Weg zu Ende ist.
@@ -465,36 +485,32 @@ func _step(seat: Passenger, delta: float) -> bool:
 	if seat.path.is_empty():
 		return false
 	seat.delay -= delta
-	seat.figure.visible = seat.delay <= 0.0
 	if seat.delay > 0.0:
 		return true
-	var way := seat.path[0] - seat.figure.position
-	seat.figure.position = seat.figure.position.move_toward(seat.path[0], GUEST_SPEED * delta)
-	seat.figure.rotation = Vector3(0, atan2(way.x, way.z), sin(_clock * 14.0) * 0.08)
-	if seat.figure.position.is_equal_approx(seat.path[0]):
+	var figure := seat.figure
+	figure.visible = true
+	figure.seated = false
+	if not figure.is_up():
+		return true
+	var way := seat.path[0] - figure.position
+	# Das letzte Stück langsamer, damit niemand auf dem Punkt stehen bleibt.
+	seat.speed = move_toward(seat.speed, GUEST_SPEED if seat.path.size() > 1 else minf(GUEST_SPEED, 0.5 + 2.5 * way.length()), delta * 5.0)
+	figure.position = figure.position.move_toward(seat.path[0], seat.speed * delta)
+	if way.length_squared() > 0.0001:
+		figure.heading = rad_to_deg(atan2(way.x, way.z))
+	if figure.position.is_equal_approx(seat.path[0]):
 		seat.path.pop_front()
 	return true
-
-
-## Spielen: ruhiges Wippen am Automaten. Wer sein Lieblingsspiel vermisst, dreht
-## sich um und schaut sich im Waggon um.
-func _play(seat: Passenger, index: int) -> void:
-	var rhythm := _clock * (1.1 if seat.guest.happy else 0.35) + index * 1.7
-	if seat.guest.happy:
-		var pull := pow(maxf(0.0, sin(rhythm)), 8.0)
-		seat.figure.rotation = Vector3(-pull * 0.12, deg_to_rad(seat.turn), 0)
-	else:
-		seat.figure.rotation = Vector3(0, deg_to_rad(20.0) + sin(rhythm) * 0.7, 0)
 
 
 class Passenger:
 	extends RefCounted
 	var guest: TripSim.Guest
-	var figure: Node3D
-	var body: MeshInstance3D
+	var figure: Figure
 	var turn := 0.0
 	var path: Array[Vector3] = []
 	var delay := 0.0
+	var speed := 0.0
 
 
 ## Strecke als Linie mit Halten, darauf der Zug.

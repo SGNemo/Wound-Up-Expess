@@ -327,6 +327,8 @@ func refresh(delta: float) -> void:
 		_seen_throw = _sim.throw_usec
 		_rolling = true
 		_say("Die Kugel rollt …", Hud.DIM)
+		if stage.active == _station:
+			stage.stoker.perform(&"throw")
 	if _rolling and simulation.now_usec >= _sim.fall_usec:
 		_rolling = false
 		_jerked_at = -10.0
@@ -348,6 +350,8 @@ func refresh(delta: float) -> void:
 		_sparks.emitting = false
 		return
 	_move_wheel(delta)
+	if here and _rolling:
+		stage.stoker.watch(SPOT + _tilt.transform * _ball.position)
 	if here:
 		_write_panel()
 
@@ -416,6 +420,8 @@ func _celebrate() -> void:
 	var color := "" if number == 0 else ", Rot" if RouletteGame.covers(RouletteGame.RED, number) else ", Schwarz"
 	var name := "%d%s" % [number, color]
 	var payout := _sim.last_payout
+	if stage.active == _station:
+		stage.react(clampf(0.35 + payout / (12.0 * _sim.last_chip), 0.0, 1.0) if payout > 0 else -0.7 if randf() < 0.3 else 0.0, SPOT + _tilt.position)
 	if payout == 0:
 		_say("%s. Nichts dabei%s" % [name, ", aber der Ruckhebel ist geladen." if _sim.losses >= RouletteSim.JERK_FULL else ", der Ruckhebel lädt."], Hud.DIM)
 		return

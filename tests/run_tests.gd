@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_save_file()
 	_test_old_save()
 	_test_offline_month_is_fast()
+	_test_figures()
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK")
 	quit(1 if _failures else 0)
 
@@ -709,6 +710,45 @@ func _store(path: String, text: String) -> void:
 ## spätere Dauerbetrieb: 30 Tage Fahrt an Fahrt. Ziel aus dem Konzept: unter 0,2 s auf dem
 ## PC des Spielers. Der volle Zug hat zweieinhalbmal so viele Gäste, seine Grenze lässt
 ## langsamen Prüfrechnern Luft.
+## Jede Figur kann jede ihrer Gesten, setzt die Füße fest auf und rutscht beim Gehen nicht.
+func _test_figures() -> void:
+	for type in Figure.TRAITS:
+		var figure := Figure.new(type)
+		figure.still = true
+		var acts: Array = Figure.TRAITS[type]["acts"].keys() + [&"cheer", &"nod", &"slump", &"snort", &"serve", &"throw"]
+		for act: StringName in acts:
+			_check(figure.has_method("_do_%s" % act), "Geste %s fehlt" % act)
+			figure.seated = not figure.seated
+			figure.perform(act)
+			for i in ceili(Figure.LENGTHS[act] * 30.0) + 1:
+				figure.advance(1.0 / 30.0)
+			_check(not figure.is_acting(), "%s: %s endet nicht" % [type, act])
+			for bone in Figures.Bone.size():
+				var place := figure.joint(bone)
+				_check(place.is_finite() and place.length() < 3.0, "%s: Gelenk %d fliegt weg bei %s" % [type, bone, act])
+		_check(Figure._acting.is_empty(), "%s blockiert die Gesten der anderen" % type)
+
+		figure.seated = false
+		figure.heading = 90.0
+		var slipped := 0.0
+		var lowest := 1.0
+		var before: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+		for i in 240:
+			figure.position.x += 1.9 / 60.0
+			figure.advance(1.0 / 60.0)
+			var feet: Array[Vector3] = []
+			for side in 2:
+				feet.append(figure.transform * figure.joint(Figures.Bone.FOOT_L + side))
+			var down := 0 if feet[0].y < feet[1].y else 1
+			if i > 120:
+				slipped += absf(feet[down].x - before[down].x)
+				lowest = minf(lowest, feet[down].y)
+			before = feet
+		_check(slipped < 0.25 * 1.9 * 2.0, "%s rutscht beim Gehen: %.2f" % [type, slipped])
+		_check(lowest > 0.05, "%s versinkt im Boden: %.2f" % [type, lowest])
+		figure.free()
+
+
 func _test_offline_month_is_fast() -> void:
 	for entry: Array in [["kleiner Zug", _rich(), 200.0], ["voller Zug", _full_train(1), 500.0]]:
 		var simulation: Simulation = entry[1]

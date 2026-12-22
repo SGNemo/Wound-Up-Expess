@@ -9,6 +9,11 @@ const SCREEN := Vector3(0, 2.05, 0.54)
 const GAUGE := Vector3(0, 3.44, 0.56)
 const GAUGE_SWING := 125.0  ## Grad links und rechts der Mitte
 const HIT_SECONDS := 1.0  ## so lange bleibt jede Gewinnlinie stehen
+## Der Hebel: Drehpunkt, Länge bis zum Knauf, Winkel in Ruhe und so weit zieht ihn der Heizer.
+const LEVER := Vector3(2.02, 1.0, 0.15)
+const LEVER_KNOB := Vector3(0.08, 0.78, 0)
+const LEVER_REST := 0.3
+const LEVER_SWING := 0.75
 const START_GRID: Array[int] = [0, 7, 4, 1, 7, 6, 9, 7, 2, 5, 7, 3, 6, 7, 1]
 ## Ab diesem Vielfachen des Einsatzes die große Meldung.
 const TITLES: Dictionary[int, String] = {75: "Jackpot!", 30: "Riesengewinn!", 12: "Großer Gewinn!"}
@@ -30,6 +35,7 @@ var _shown_glow := PackedInt32Array()
 var _shown_total := 0
 var _shown_pressure := 0
 var _handle: Node3D
+var _gripped := false
 var _needle: Node3D
 var _heat := 0.0  ## gezeigter Druck, 0 bis 1
 var _embers := Shapes.glowing(Color(1.0, 0.34, 0.06), 1.0)
@@ -69,7 +75,7 @@ func setup(sim: SimModule) -> void:
 	stage.interior.add_child(machine)
 	_build_machine(machine)
 	_station = Station.new({
-		"title": "Automat", "range_x": Vector2(-9.0, -2.95), "stand": Vector2(-3.05, 0.35), "facing": -95.0,
+		"title": "Automat", "range_x": Vector2(-9.0, -2.7), "stand": Vector2(-2.82, -0.2), "facing": -112.0,
 		"camera_from": Vector3(-4.75, 2.6, 7.9), "camera_at": Vector3(-4.75, 1.36, -0.6),
 		"panel": _build_panel(), "primary": _spin,
 	})
@@ -176,12 +182,13 @@ func _build_machine(machine: Node3D) -> void:
 	machine.add_child(_flash)
 
 	_handle = Node3D.new()
-	_handle.position = Vector3(2.02, 1.3, 0.15)
+	_handle.position = LEVER
+	_handle.rotation.x = LEVER_REST
 	machine.add_child(_handle)
 	TinMesh.new() \
 		.cylinder(0.13, 0.13, 0.2, iron, Vector3.ZERO, Vector3(0, 0, 90)) \
-		.cylinder(0.045, 0.035, 1.05, brass, Vector3(0.08, 0.52, 0), Vector3.ZERO, metal) \
-		.sphere(0.13, Color(0.7, 0.2, 0.13), Vector3(0.08, 1.1, 0)) \
+		.cylinder(0.04, 0.03, LEVER_KNOB.y, brass, Vector3(0.08, LEVER_KNOB.y / 2.0, 0), Vector3.ZERO, metal) \
+		.sphere(0.085, Color(0.7, 0.2, 0.13), LEVER_KNOB) \
 		.build(_handle)
 	_smoke = Haze.new([
 		[Vector3(-0.97, 4.4, -0.35), 1.7, 1.0, 0.1], [Vector3(-0.97, 4.4, -0.35), 1.7, 1.0, 0.1], [Vector3(-0.97, 4.4, -0.35), 1.7, 1.0, 0.1],
@@ -377,12 +384,26 @@ func refresh(delta: float) -> void:
 	_chase = fposmod(_chase + delta * lerpf(0.25, 1.6, clampf(_festive, 0.0, 1.0)), 1.0)
 	_reels.animate(0.5 - 0.5 * cos(_clock * 7.0), _chase, clampf(_festive, 0.0, 1.0), 0.5 * stage.wear,
 		FREE_TINT if _shown_free > 0 or (_busy and _sim.last_free) else NORMAL_TINT)
-	var pull := (simulation.now_usec - _sim.spin_usec) / 6e5 if _busy else 1.0
-	_handle.rotation.x = sin(clampf(pull, 0.0, 1.0) * PI) * 1.2
+	_move_lever(here)
 	_stoke(delta)
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 0.9)
 	_flash.visible = _flash.light_energy > 0.0
 	_write_panel()
+
+
+## Der Heizer hat die Hand am Hebel, solange er hier steht, und schaut den Walzen zu.
+func _move_lever(here: bool) -> void:
+	# Eine Zehntelsekunde Vorlauf, damit die Hand schon da ist.
+	var pull := (simulation.now_usec - _sim.spin_usec) / 7e5 - 0.15 if _busy else 1.0
+	_handle.rotation.x = LEVER_REST + sin(clampf(pull, 0.0, 1.0) * PI) * LEVER_SWING
+	var machine := _handle.get_parent_node_3d().transform
+	if here and stage.stoker.is_settled():
+		stage.stoker.hold(0, machine * _handle.transform * (LEVER_KNOB + Vector3(0, 0.05, 0.05)))
+		if _busy or _drawing:
+			stage.stoker.watch(machine * SCREEN)
+	elif _gripped:
+		stage.stoker.release(0)
+	_gripped = here
 
 
 ## Sekunden, seit der Gewinn des letzten Drehs feststeht.
@@ -602,6 +623,10 @@ func _celebrate() -> void:
 	var payout := _sim.last_payout
 	var stake := _sim.last_stake
 	var times := payout / stake
+	if stage.active == _station:
+		var joy := 1.0 if _sim.last_award > 0 else 0.25 + times / 16.0 if times >= 1 else 0.0
+		# Über jede Niete den Kopf hängen zu lassen, hielte keiner aus.
+		stage.react(clampf(joy, 0.0, 1.0) if joy > 0.0 or payout > 0 or randf() < 0.75 else -0.7, SPOT + SCREEN)
 	if payout > 0:
 		var text := ""
 		if _sim.last_fills.is_empty():
