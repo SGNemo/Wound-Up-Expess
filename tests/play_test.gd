@@ -128,7 +128,7 @@ func _run() -> void:
 	print("Knöpfe %d nach %.1f Minuten" % [_sim.buttons, _sim.now_usec / 60e6])
 	_check(_main.hud.visible_buttons() == _sim.buttons, "Anzeige %d statt %d" % [_main.hud.visible_buttons(), _sim.buttons])
 	await _click_button("Sparschwein")
-	await _wait(2.5)
+	await _wait(3.5)
 	await _picture("06-schluessel")
 	await _click_button("Schlüssel auslösen und losfahren")
 	_check(_trip.phase == TripSim.Phase.DRIVING, "Zug fährt nicht los")

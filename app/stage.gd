@@ -7,16 +7,17 @@ extends Node3D
 signal stirred(place: Vector3, back: bool)  ## etwas Großes ist passiert, alle schauen hin
 signal ordered(place: Vector3)  ## ein Gast steht vor der Theke und will etwas trinken
 
-const WALK_SPEED := 3.2
-const WALK_X := 6.4
-const DOOR_X := 6.9  ## Durchgang zwischen den Waggons
+const WALK_SPEED := 4.8
+const RUN_SPEED := 7.2
+const WALK_X := 9.95
+const DOOR_X := 10.45  ## Durchgang zwischen den Waggons
 const DOOR_Z := 0.95
-const WALK_Z := Vector2(0.35, 1.5)
-const WAGON_FROM := Vector3(0, 8.8, 12.6)
-const WAGON_AT := Vector3(0, 1.0, -0.1)
-const FRONT_EDGE := Vector2(2.4, 2.4)  ## Vorderkante des offenen Waggons: z und Höhe
+const WALK_Z := Vector2(0.35, 1.65)
+const WAGON_FROM := Vector3(0, 11.2, 17.6)
+const WAGON_AT := Vector3(0, 0.9, 0.1)
+const FRONT_EDGE := Vector2(3.1, 2.4)  ## Vorderkante des offenen Waggons: z und Höhe
 const NEAR := 0.1
-const FOLLOW_DISTANCE := 15.0
+const FOLLOW_DISTANCE := 17.5
 const ZOOM_STEP := 0.25
 
 var hud: Hud
@@ -180,8 +181,9 @@ func _walk(delta: float) -> void:
 			_change_wagon()
 			goal = _target
 	var way := goal - _position
-	# Zügig los, am Ziel kurz abbremsen.
-	_pace = move_toward(_pace, minf(WALK_SPEED, 0.6 + 7.0 * way.length()), delta * 14.0)
+	# Zügig los, am Ziel kurz abbremsen. Weite Wege rennt er.
+	var top := RUN_SPEED if _in_back != _target_in_back or way.length() > 9.0 else WALK_SPEED
+	_pace = move_toward(_pace, minf(top, 0.6 + 7.0 * way.length()), delta * 14.0)
 	if way.length() > 0.01:
 		_position = _position.move_toward(goal, _pace * delta)
 		stoker.heading = rad_to_deg(atan2(way.x, way.y))

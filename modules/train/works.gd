@@ -288,11 +288,12 @@ static func bogie() -> TinMesh:
 
 ## ---- Waggon ----
 
-const LENGTH := 4.2
-const WIDTH := 1.26
+const LENGTH := 6.2
+const WIDTH := 1.46
 const FLOOR := 0.47
 const TOP := 1.66
-const WINDOWS := 7
+const WINDOWS := 11
+const PANES := 13  ## Fenster in der Rückwand innen
 
 
 static func underframe(t: TinMesh) -> void:
@@ -303,13 +304,14 @@ static func underframe(t: TinMesh) -> void:
 		t.with_joint(Joint.NONE)
 		# Sprengwerk
 		var x := side * (WIDTH / 2.0 - 0.1)
-		t.pipe([Vector3(x, FLOOR - 0.1, -1.0), Vector3(x, 0.17, -0.5), Vector3(x, 0.17, 0.5), Vector3(x, FLOOR - 0.1, 1.0)], 0.016, IRON)
-		for z: float in [-0.5, 0.5]:
+		t.pipe([Vector3(x, FLOOR - 0.1, -1.6), Vector3(x, 0.17, -0.85), Vector3(x, 0.17, 0.85), Vector3(x, FLOOR - 0.1, 1.6)], 0.016, IRON)
+		for z: float in [-0.85, 0.0, 0.85]:
 			t.box(Vector3(0.03, 0.24, 0.03), IRON, Vector3(x, 0.29, z))
 		t.with_joint(Joint.RIVETS, 0.01)
-		t.box(Vector3(0.2, 0.19, 0.42), paint(1), Vector3(side * 0.42, 0.29, -0.16 * side))
+		t.box(Vector3(0.2, 0.19, 0.56), paint(1), Vector3(side * 0.48, 0.29, -0.4 * side))
 		t.with_joint(Joint.RIVETS_SIDES, 0.01)
-		t.drum(0.09, 0.34, IRON, Vector3(side * 0.4, 0.28, 0.32 * side))
+		t.drum(0.09, 0.34, IRON, Vector3(side * 0.46, 0.28, 0.24 * side))
+		t.drum(0.09, 0.34, IRON, Vector3(side * 0.46, 0.28, 0.62 * side))
 		t.with_joint(Joint.RIVETS_DOUBLE, 0.013)
 	t.with_joint(Joint.RIVETS, 0.016)
 	for end: float in [-1.0, 1.0]:
@@ -325,8 +327,8 @@ static func ends(t: TinMesh, coat: Color) -> void:
 	t.with_joint(Joint.RIVETS, 0.013)
 	for end: float in [-1.0, 1.0]:
 		var z := end * (LENGTH / 2.0 - 0.015)
-		for x: float in [-0.42, 0.42]:
-			t.box(Vector3(0.4, TOP - FLOOR, 0.03), coat, Vector3(x, (TOP + FLOOR) / 2.0, z))
+		for x: float in [-0.47, 0.47]:
+			t.box(Vector3(WIDTH / 2.0 - 0.23, TOP - FLOOR, 0.03), coat, Vector3(x, (TOP + FLOOR) / 2.0, z))
 		t.box(Vector3(0.44, TOP - FLOOR, 0.03), paint(0), Vector3(0, (TOP + FLOOR) / 2.0, z + end * 0.012))
 		for half: Array in [[2, 90], [178, 90]]:
 			t.curved(Vector2(WIDTH / 2.0 - 0.02, 0.2), 0.03, half[0], half[1], coat, Vector3(0, TOP, z))
@@ -342,11 +344,11 @@ static func side_wall(t: TinMesh, boards: TinMesh, side: float, coat: Color, nai
 	var head := 1.45
 	var random := RandomNumberGenerator.new()
 	random.seed = 11
-	var dims: Array[float] = [0.05, 0.5, 0.25, 0.0, 0.4, 0.45, 0.12]
+	var dims: Array[float] = [0.05, 0.5, 0.25, 0.0, 0.4, 0.45, 0.12, 0.3, 0.55, 0.1, 0.35]
 	# Zwei Reihen überlappender Bleche, Nieten ringsum, Winkel auf jedem Stoß
 	t.with_joint(Joint.RIVETS, 0.013)
 	for i in WINDOWS:
-		var z := (i - 3) * gap
+		var z := (i - 5) * gap
 		var color := coat.darkened(random.randf_range(0.0, 0.18))
 		t.box(Vector3(0.03, sill - FLOOR + 0.01, gap + 0.02), color, Vector3(x + side * 0.004 * (i % 2), (sill + FLOOR) / 2.0, z))
 	t.with_joint(Joint.RIVETS_LEVEL, 0.012)
@@ -354,22 +356,22 @@ static func side_wall(t: TinMesh, boards: TinMesh, side: float, coat: Color, nai
 		t.box(Vector3(0.03, TOP - head, LENGTH / 3.0), paint(0), Vector3(x + side * 0.003 * (i % 2), (TOP + head) / 2.0, (i - 1) * LENGTH / 3.0))
 	t.with_joint(Joint.RIVETS_SIDES, 0.011)
 	for i in WINDOWS + 1:
-		t.box(Vector3(0.036, head - sill, 0.16), coat.darkened(0.12), Vector3(x, (head + sill) / 2.0, clampf((i - 3.5) * gap, -LENGTH / 2.0 + 0.08, LENGTH / 2.0 - 0.08)))
+		t.box(Vector3(0.036, head - sill, 0.16), coat.darkened(0.12), Vector3(x, (head + sill) / 2.0, clampf((i - 5.5) * gap, -LENGTH / 2.0 + 0.08, LENGTH / 2.0 - 0.08)))
 	t.with_joint(Joint.RIVETS_LEVEL, 0.01)
 	t.box(Vector3(0.055, 0.05, LENGTH + 0.03), IRON, Vector3(x + side * 0.008, sill, 0))
 	t.box(Vector3(0.05, 0.045, LENGTH + 0.03), IRON, Vector3(x + side * 0.006, head, 0))
 	t.with_joint(Joint.RIVETS_SIDES, 0.01)
 	for i in WINDOWS + 1:
-		t.box(Vector3(0.05, sill - FLOOR, 0.055), IRON, Vector3(x + side * 0.004, (sill + FLOOR) / 2.0, clampf((i - 3.5) * gap, -LENGTH / 2.0 + 0.027, LENGTH / 2.0 - 0.027)))
+		t.box(Vector3(0.05, sill - FLOOR, 0.055), IRON, Vector3(x + side * 0.004, (sill + FLOOR) / 2.0, clampf((i - 5.5) * gap, -LENGTH / 2.0 + 0.027, LENGTH / 2.0 - 0.027)))
 	t.with_joint(Joint.NONE)
 	for i in WINDOWS:
-		_window(t, Vector3(x, (head + sill) / 2.0, (i - 3) * gap), Vector2(gap - 0.16, head - sill - 0.05), side, true, dims[i])
+		_window(t, Vector3(x, (head + sill) / 2.0, (i - 5) * gap), Vector2(gap - 0.16, head - sill - 0.05), side, true, dims[i])
 	t.with_joint(Joint.NONE, 0.012)
 	for i: int in nailed:
 		for k in 3:
-			boards.box(Vector3(0.024, 0.11, gap + 0.06), Color(0.42, 0.32, 0.24).lightened(0.05 * k), Vector3(x + side * 0.05, 1.08 + k * 0.135, (i - 3) * gap), Vector3([6, -5, 3][k], 0, 0), Finish.WOOD)
+			boards.box(Vector3(0.024, 0.11, gap + 0.06), Color(0.42, 0.32, 0.24).lightened(0.05 * k), Vector3(x + side * 0.05, 1.08 + k * 0.135, (i - 5) * gap), Vector3([6, -5, 3][k], 0, 0), Finish.WOOD)
 			for e: float in [-0.24, 0.24]:
-				boards.sphere(0.012, IRON, Vector3(x + side * 0.064, 1.08 + k * 0.135 - e * sin(deg_to_rad([6, -5, 3][k])), (i - 3) * gap + e), Vector3.ONE, Vector3.ZERO, Finish.METAL, 6)
+				boards.sphere(0.012, IRON, Vector3(x + side * 0.064, 1.08 + k * 0.135 - e * sin(deg_to_rad([6, -5, 3][k])), (i - 5) * gap + e), Vector3.ONE, Vector3.ZERO, Finish.METAL, 6)
 
 
 static func roof(t: TinMesh) -> void:
@@ -377,7 +379,7 @@ static func roof(t: TinMesh) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 21
 	t.with_joint(Joint.RIVETS, 0.013)
-	var sheets := 6
+	var sheets := 9
 	for k in sheets:
 		for half: Array in [[0, 90], [180, 90]]:
 			var color := (BLACK.lightened(random.randf_range(0.0, 0.1)))
@@ -387,8 +389,8 @@ static func roof(t: TinMesh) -> void:
 	var up := TOP + 0.21
 	for side: float in [-1.0, 1.0]:
 		t.box(Vector3(0.03, 0.17, LENGTH - 0.5), paint(1), Vector3(side * 0.29, up + 0.05, 0))
-		for i in 9:
-			t.box(Vector3(0.012, 0.075, 0.24), GLASS.darkened([0.2, 0.6, 0.35, 0.7, 0.15, 0.5, 0.3, 0.65, 0.4][i]), Vector3(side * 0.304, up + 0.065, (i - 4) * 0.4), Vector3.ZERO, Finish.GLOW)
+		for i in 14:
+			t.box(Vector3(0.012, 0.075, 0.24), GLASS.darkened([0.2, 0.6, 0.35, 0.7, 0.15, 0.5, 0.3, 0.65, 0.4][i % 9]), Vector3(side * 0.304, up + 0.065, (i - 6.5) * 0.4), Vector3.ZERO, Finish.GLOW)
 	for end: float in [-1.0, 1.0]:
 		t.box(Vector3(0.6, 0.17, 0.03), paint(1), Vector3(0, up + 0.05, end * (LENGTH / 2.0 - 0.25)))
 	t.with_joint(Joint.RIVETS, 0.012)
@@ -398,39 +400,40 @@ static func roof(t: TinMesh) -> void:
 	t.with_joint(Joint.NONE)
 	var crest := TOP + (0.43)
 	# Lüfter und Ofenrohr
-	for z: float in [-0.95, 0.75, 1.55]:
+	for z: float in [-1.75, -0.65, 0.75, 1.55, 2.4]:
 		t.barrel(0.05, 0.1, IRON, Vector3(-0.1, crest + 0.03, z), Vector3.ZERO, Finish.LACQUER, 14)
 		t.cylinder(0.1, 0.05, 0.05, IRON, Vector3(-0.1, crest + 0.1, z), Vector3.ZERO, Finish.METAL, 16)
 	t.with_joint(Joint.RIVETS_LEVEL, 0.009)
-	t.barrel(0.065, 0.5, IRON, Vector3(-0.4, TOP + 0.38, -1.62), Vector3(3, 0, 5), Finish.LACQUER, 16)
+	t.barrel(0.065, 0.5, IRON, Vector3(-0.45, TOP + 0.38, -2.41), Vector3(3, 0, 5), Finish.LACQUER, 16)
 	t.with_joint(Joint.NONE)
-	t.cylinder(0.12, 0.03, 0.07, IRON, Vector3(-0.42, TOP + 0.67, -1.63), Vector3(3, 0, 5), Finish.LACQUER, 16)
+	t.cylinder(0.12, 0.03, 0.07, IRON, Vector3(-0.47, TOP + 0.67, -2.42), Vector3(3, 0, 5), Finish.LACQUER, 16)
 	# Dachrinne
 	for side: float in [-1.0, 1.0]:
 		t.pipe([Vector3(side * span.x, TOP - 0.01, -LENGTH / 2.0 - 0.06), Vector3(side * span.x, TOP - 0.01, LENGTH / 2.0 + 0.06)], 0.018, IRON, Finish.LACQUER)
 	# Schildträger
-	for z: float in [-1.0, 0.0, 1.0]:
+	for z: float in [-1.3, 0.0, 1.3]:
 		t.box(Vector3(0.024, 0.52, 0.024), IRON, Vector3(0.12, crest + 0.22, z * 1.06))
 		t.pipe([Vector3(-0.2, crest, z * 1.06), Vector3(0.12, crest + 0.36, z * 1.06)], 0.01, IRON)
 	for y: float in [0.06, 0.48]:
-		t.box(Vector3(0.024, 0.024, 2.4), IRON, Vector3(0.12, crest + y, 0))
+		t.box(Vector3(0.024, 0.024, 3.0), IRON, Vector3(0.12, crest + y, 0))
 
 
 ## ---- Innenraum, Maße in Figurengröße, +Z ist die offene Seite ----
 
-static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, random: RandomNumberGenerator, low: Color, has_back_door: bool) -> void:
+static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, front: float, random: RandomNumberGenerator, low: Color, has_back_door: bool) -> void:
 	var top := 3.62
 	var wide := half * 2.0
 	# Boden
-	for row in 14:
-		var z := back + (row + 0.5) * -back * 2.0 / 14.0
+	var plank := (front - back) / 17.0
+	for row in 17:
+		var z := back + (row + 0.5) * plank
 		var from := -half
 		while from < half:
 			var to := minf(half, from + random.randf_range(2.2, 4.6))
 			var color := Color(0.44, 0.31, 0.21).darkened(random.randf_range(0.0, 0.35))
-			room.box(Vector3(to - from - 0.02, 0.05, -back * 2.0 / 14.0 - 0.012), color, Vector3((from + to) / 2.0, 0.0, z), Vector3.ZERO, Finish.WOOD)
+			room.box(Vector3(to - from - 0.02, 0.05, plank - 0.012), color, Vector3((from + to) / 2.0, 0.0, z), Vector3.ZERO, Finish.WOOD)
 			from = to
-	var windows := 9
+	var windows := PANES
 	var gap := wide / windows
 	var high := Color(0.46, 0.33, 0.25)
 	# Rückwand
@@ -475,11 +478,11 @@ static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, r
 	room.with_joint(Joint.NONE)
 	# Rohre unter der Decke, mit Schellen, Ventilen und Manometer
 	var pipe_finish := Finish.METAL
-	room.pipe([Vector3(-half, 2.86, back + 0.27), Vector3(2.2, 2.86, back + 0.27), Vector3(2.2, 2.5, back + 0.27), Vector3(half, 2.5, back + 0.27)], 0.07, COPPER, pipe_finish)
+	room.pipe([Vector3(-half, 2.86, back + 0.27), Vector3(7.9, 2.86, back + 0.27), Vector3(7.9, 2.5, back + 0.27), Vector3(half, 2.5, back + 0.27)], 0.07, COPPER, pipe_finish)
 	room.pipe([Vector3(-half, 2.62, back + 0.22), Vector3(half, 2.62, back + 0.22)], 0.036, IRON)
-	for i in 9:
-		var x := (i - 4) * 1.62 + 0.3
-		room.barrel(0.1, 0.07, IRON, Vector3(x, 2.86 if x < 2.2 else 2.5, back + 0.27), Vector3(0, 0, 90), Finish.METAL, 14)
+	for i in 13:
+		var x := (i - 6) * 1.62 + 0.3
+		room.barrel(0.1, 0.07, IRON, Vector3(x, 2.86 if x < 7.9 else 2.5, back + 0.27), Vector3(0, 0, 90), Finish.METAL, 14)
 	room.ring(0.09, 0.13, Color(0.5, 0.1, 0.08), Vector3(1.2, 2.86, back + 0.5), Vector3(90, 0, 0), Finish.LACQUER, 20)
 	room.cylinder(0.02, 0.02, 0.24, STEEL, Vector3(1.2, 2.86, back + 0.38), Vector3(90, 0, 0), Finish.METAL, 8)
 	# Stirnwände und Tür zur Lok
@@ -526,23 +529,25 @@ static func wagon_patches(late: bool) -> TinMesh:
 	for side: float in [-1.0, 1.0]:
 		var x := side * (WIDTH / 2.0 + 0.014)
 		if late:
-			t.patch(Vector3(x, 0.74, side * 0.72), Vector2(0.48, 0.3), side, OCHRE, 5.0, true)
-			t.patch(Vector3(x, 0.73, -side * 1.5), Vector2(0.4, 0.28), side, STEEL.darkened(0.25), -4.0, true)
+			t.patch(Vector3(x, 0.74, side * 1.1), Vector2(0.48, 0.3), side, OCHRE, 5.0, true)
+			t.patch(Vector3(x, 0.73, -side * 2.2), Vector2(0.4, 0.28), side, STEEL.darkened(0.25), -4.0, true)
 			continue
-		t.patch(Vector3(x, 0.71, -side * 0.55), Vector2(0.34, 0.26), side, SCRAP_GREEN, -8.0, true)
-		t.patch(Vector3(x, 0.8, side * 1.72), Vector2(0.38, 0.22), side, SCRAP_RED, 3.0, true)
-		t.patch(Vector3(x + side * 0.012, 0.66, side * 0.98), Vector2(0.24, 0.2), side, STEEL.darkened(0.35), -11.0, true)
-		t.patch(Vector3(x, 1.56, -side * 0.9), Vector2(0.52, 0.13), side, OCHRE.darkened(0.15), 2.0, true)
-		t.patch(Vector3(x, 1.55, side * 1.35), Vector2(0.3, 0.14), side, SCRAP_GREEN, -3.0, true)
+		t.patch(Vector3(x, 0.78, -side * 1.65), Vector2(0.3, 0.24), side, OCHRE, 7.0, true)
+		t.patch(Vector3(x, 0.69, side * 0.25), Vector2(0.42, 0.2), side, STEEL.darkened(0.2), -3.0, true)
+		t.patch(Vector3(x, 0.71, -side * 0.8), Vector2(0.34, 0.26), side, SCRAP_GREEN, -8.0, true)
+		t.patch(Vector3(x, 0.8, side * 2.5), Vector2(0.38, 0.22), side, SCRAP_RED, 3.0, true)
+		t.patch(Vector3(x + side * 0.012, 0.66, side * 1.6), Vector2(0.24, 0.2), side, STEEL.darkened(0.35), -11.0, true)
+		t.patch(Vector3(x, 1.56, -side * 1.4), Vector2(0.52, 0.13), side, OCHRE.darkened(0.15), 2.0, true)
+		t.patch(Vector3(x, 1.55, side * 2.0), Vector2(0.3, 0.14), side, SCRAP_GREEN, -3.0, true)
 	return t
 
 
 ## Flicken an der Rückwand, in Figurengröße.
 static func interior_patches(late: bool, back: float) -> TinMesh:
 	var room := TinMesh.new()
-	var spots: Array[Array] = [[-3.4, 0.5, 1.0, 0.56, 6.0, OCHRE], [3.3, 0.52, 1.1, 0.5, 4.0, STEEL.darkened(0.3)]]
+	var spots: Array[Array] = [[-3.4, 0.5, 1.0, 0.56, 6.0, OCHRE], [3.3, 0.52, 1.1, 0.5, 4.0, STEEL.darkened(0.3)], [-9.2, 0.5, 0.9, 0.5, -4.0, SCRAP_GREEN], [7.4, 0.55, 0.9, 0.6, 5.0, SCRAP_RED]]
 	if not late:
-		spots = [[0.4, 0.5, 0.8, 0.5, -8.0, SCRAP_GREEN], [-5.6, 0.55, 0.7, 0.6, -5.0, SCRAP_RED], [-0.5, 3.25, 1.1, 0.45, -5.0, OCHRE], [5.6, 3.2, 0.9, 0.5, 7.0, SCRAP_GREEN], [-4.4, 3.2, 0.8, 0.5, 4.0, STEEL.darkened(0.3)]]
+		spots = [[0.4, 0.5, 0.8, 0.5, -8.0, SCRAP_GREEN], [-5.6, 0.55, 0.7, 0.6, -5.0, SCRAP_RED], [-0.5, 3.25, 1.1, 0.45, -5.0, OCHRE], [5.6, 0.5, 0.9, 0.5, 7.0, SCRAP_GREEN], [-10.1, 0.6, 0.6, 0.5, 9.0, OCHRE], [-4.4, 3.2, 0.8, 0.5, 4.0, STEEL.darkened(0.3)]]
 	for spot in spots:
 		var one := TinMesh.new()
 		var half := Vector2(spot[2], spot[3]) / 2.0
