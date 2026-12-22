@@ -17,12 +17,13 @@ const Finish := TinMesh.Finish
 
 enum Hat { NONE, FELT, CAP, STOKER }
 enum Drink { FLASK, CUP, OIL_CAN, GLASS }
+enum Extra { NONE, PAPER, CARDS, SNACK, BOTTLE, WRENCH }
 enum Smoke { CIGARETTE, HOLDER, PIPE, CLOTH }
 
 ## Gelenke. Links und rechts aus Sicht der Kamera, wenn die Figur sie ansieht.
 enum Bone {
 	HIPS, CHEST, HEAD, EYES, EAR_L, EAR_R, HAT, ARM_L, ARM_R, FORE_L, FORE_R, HAND_L, HAND_R,
-	LEG_L, LEG_R, SHIN_L, SHIN_R, FOOT_L, FOOT_R, SKIRT_L, SKIRT_R, SMOKE, DRINK, COIN,
+	LEG_L, LEG_R, SHIN_L, SHIN_R, FOOT_L, FOOT_R, SKIRT_L, SKIRT_R, SMOKE, DRINK, COIN, EXTRA,
 }
 
 const HEAD := Vector3(0, 1.66, 0.07)
@@ -110,33 +111,33 @@ static func _build(type: StringName) -> Body:
 			_person(rig, Color(0.15, 0.18, 0.27), Finish.CLOTH, Color(0.36, 0.05, 0.07))
 			_dress_stoker(rig)
 			_put_hat(rig, Hat.STOKER, Color(0.12, 0.13, 0.2), -5.0)
-			_put_props(rig, Smoke.CIGARETTE, Drink.OIL_CAN)
+			_put_props(rig, Smoke.CIGARETTE, Drink.OIL_CAN, Extra.PAPER)
 		&"barkeeper":
 			_person(rig, Color(0.27, 0.19, 0.14), Finish.LEATHER, Color(0.38, 0.1, 0.09))
 			_put_hat(rig, Hat.CAP, Color(0.24, 0.17, 0.14), 4.0)
-			_put_props(rig, Smoke.CLOTH, Drink.GLASS)
+			_put_props(rig, Smoke.CLOTH, Drink.GLASS, Extra.BOTTLE)
 		&"badger":  # der Aufzieher: Lederschürze, Schiebermütze, Ölkanne
 			_person(rig, Color(0.24, 0.24, 0.2), Finish.LEATHER, Color(0.5, 0.34, 0.12), 1.1)
 			_put_hat(rig, Hat.CAP, Color(0.2, 0.19, 0.17), -7.0)
-			_put_props(rig, Smoke.PIPE, Drink.OIL_CAN)
+			_put_props(rig, Smoke.PIPE, Drink.OIL_CAN, Extra.WRENCH)
 		&"pig":
 			_person(rig, Color(0.31, 0.12, 0.13), Finish.VELVET, Color(0.66, 0.55, 0.36), 1.12)
 			_put_hat(rig, Hat.FELT, FELT, 8.0)
-			_put_props(rig, Smoke.CIGARETTE, Drink.CUP)
+			_put_props(rig, Smoke.CIGARETTE, Drink.CUP, Extra.SNACK)
 		&"goat":
 			_person(rig, Color(0.46, 0.37, 0.27), Finish.CLOTH, Color(0.2, 0.15, 0.13))
-			_put_props(rig, Smoke.PIPE, Drink.FLASK)
+			_put_props(rig, Smoke.PIPE, Drink.FLASK, Extra.PAPER)
 		&"fox":
 			_person(rig, Color(0.36, 0.21, 0.12), Finish.LEATHER, Color(0.12, 0.25, 0.18), 0.95)
 			_put_hat(rig, Hat.FELT, Color(0.13, 0.17, 0.13), -9.0)
-			_put_props(rig, Smoke.HOLDER, Drink.FLASK)
+			_put_props(rig, Smoke.HOLDER, Drink.FLASK, Extra.CARDS)
 		&"owl":
 			_person(rig, Color(0.18, 0.2, 0.29), Finish.CLOTH, Color(0.38, 0.1, 0.09), 1.06)
-			_put_props(rig, Smoke.PIPE, Drink.CUP)
+			_put_props(rig, Smoke.PIPE, Drink.CUP, Extra.PAPER)
 		_:
 			_person(rig, Color(0.13, 0.13, 0.15), Finish.CLOTH, Color(0.42, 0.38, 0.33))
 			_put_hat(rig, Hat.FELT, Color(0.09, 0.09, 0.1), -4.0)
-			_put_props(rig, Smoke.CIGARETTE, Drink.FLASK)
+			_put_props(rig, Smoke.CIGARETTE, Drink.FLASK, Extra.CARDS)
 	_put_mask(rig, {&"stoker": &"gas", &"barkeeper": &"rat"}.get(type, type))
 	return rig.finish()
 
@@ -225,7 +226,7 @@ static func _dress_stoker(rig: Rig) -> void:
 
 ## Was die Figur aus der Tasche zieht. Ursprung ist, wo die Hand zugreift; gezeigt wird es
 ## nur, solange sie es hält.
-static func _put_props(rig: Rig, smoke: Smoke, drink: Drink) -> void:
+static func _put_props(rig: Rig, smoke: Smoke, drink: Drink, extra := Extra.NONE) -> void:
 	var tin := rig.tin
 	match smoke:
 		Smoke.CIGARETTE:
@@ -257,6 +258,44 @@ static func _put_props(rig: Rig, smoke: Smoke, drink: Drink) -> void:
 	rig.fix(Bone.DRINK)
 	tin.cylinder(0.024, 0.024, 0.008, BRASS, Vector3.ZERO, Vector3(90, 0, 0), Finish.METAL, 12)
 	rig.fix(Bone.COIN)
+	_put_extra(tin, extra)
+	rig.fix(Bone.EXTRA)
+
+
+static func _put_extra(tin: TinMesh, extra: Extra) -> void:
+	match extra:
+		Extra.PAPER:  # der Nachtkurier, halb aufgeschlagen; Ursprung ist die Mitte der Unterkante
+			var page := Color(0.6, 0.54, 0.42)
+			var ink := Color(0.13, 0.11, 0.1)
+			for side: float in [-1.0, 1.0]:
+				var turn := Vector3(0, side * 16, side * -1.5)
+				var way := Basis.from_euler(turn * (PI / 180.0))
+				var middle := way * Vector3(side * 0.095, 0.13, 0)
+				tin.box(Vector3(0.19, 0.27, 0.004), page.darkened(0.06 if side > 0.0 else 0.0), middle, turn, Finish.PLAIN)
+				for face: float in [-1.0, 1.0]:
+					var out := way * Vector3(0, 0, face * 0.003)
+					tin.box(Vector3(0.15, 0.024, 0.002), ink, middle + out + way * Vector3(0, 0.098, 0), turn, Finish.PLAIN)
+					for i in 6:
+						tin.box(Vector3(0.068, 0.007, 0.002), ink.lightened(0.25), middle + out + way * Vector3(-0.041, 0.06 - i * 0.028, 0), turn, Finish.PLAIN)
+						if i > 2:
+							tin.box(Vector3(0.068, 0.007, 0.002), ink.lightened(0.25), middle + out + way * Vector3(0.041, 0.06 - i * 0.028, 0), turn, Finish.PLAIN)
+					tin.box(Vector3(0.068, 0.07, 0.002), ink.lightened(0.15), middle + out + way * Vector3(0.041, 0.035, 0), turn, Finish.PLAIN)
+		Extra.CARDS:  # aufgefächert, Ursprung unten
+			for i in 5:
+				var turn := Vector3(-6, 0, (2 - i) * 13.0)
+				var way := Basis.from_euler(turn * (PI / 180.0))
+				tin.box(Vector3(0.05, 0.08, 0.003), Color(0.68, 0.62, 0.5), way * Vector3(0, 0.055, 0) + Vector3(0, 0, i * 0.003), turn, Finish.PLAIN)
+				tin.box(Vector3(0.036, 0.064, 0.002), Color(0.42, 0.09, 0.07), way * Vector3(0, 0.055, 0) + Vector3(0, 0, i * 0.003 + 0.002), turn, Finish.PLAIN)
+		Extra.SNACK:  # belegtes Brot
+			tin.sphere(0.055, Color(0.5, 0.31, 0.15), Vector3(0, 0.014, 0), Vector3(1.0, 0.5, 1.2), Vector3.ZERO, Finish.CLOTH, 14)
+			tin.sphere(0.052, Color(0.42, 0.25, 0.12), Vector3(0, -0.018, 0), Vector3(1.0, 0.35, 1.2), Vector3.ZERO, Finish.CLOTH, 14)
+			tin.cylinder(0.056, 0.056, 0.012, Color(0.5, 0.16, 0.12), Vector3(0, -0.003, 0), Vector3(3, 0, 2), Finish.PLAIN, 14)
+		Extra.BOTTLE:
+			tin.tube([[Vector3(0, -0.121, 0), 0.001, 0.001], [Vector3(0, -0.12, 0), 0.04, 0.04], [Vector3(0, 0.06, 0), 0.042, 0.042], [Vector3(0, 0.11, 0), 0.016, 0.016], [Vector3(0, 0.18, 0), 0.015, 0.015], [Vector3(0, 0.181, 0), 0.001, 0.001]], Color(0.16, 0.24, 0.15), Finish.LACQUER, 0, 0, Vector3.ZERO, Vector3.ZERO, 12)
+			tin.cylinder(0.043, 0.043, 0.07, Color(0.6, 0.52, 0.38), Vector3(0, -0.03, 0), Vector3.ZERO, Finish.PLAIN, 12)
+		Extra.WRENCH:
+			tin.box(Vector3(0.03, 0.26, 0.014), IRON.lightened(0.25), Vector3(0, 0.06, 0), Vector3.ZERO, Finish.METAL)
+			tin.ring(0.022, 0.044, IRON.lightened(0.25), Vector3(0, 0.21, 0), Vector3(90, 0, 0), Finish.METAL, 12)
 
 
 static func _put_hat(rig: Rig, kind: Hat, color: Color, tilt: float) -> void:

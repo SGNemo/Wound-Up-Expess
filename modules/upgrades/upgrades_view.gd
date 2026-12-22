@@ -3,6 +3,9 @@ extends ModuleView
 ## verkauft Verbesserungen.
 
 const SPOT := Vector3(-1.75, 0, -1.25)
+const BEHIND := -1.37  ## da steht die Ratte, z
+const REACH := Vector2(-2.45, -1.05)  ## so weit geht sie hinter der Theke hin und her, x
+const TILL := -1.05  ## vor der Kasse
 
 var _sim: UpgradeSim
 var _mouse: MouseSim
@@ -17,6 +20,8 @@ var _station: Station
 var _calling := false
 var _clock := 0.0
 var _seen_bought := -1
+var _walk: Walk  ## hinter der Theke unterwegs, null = steht
+var _next_chore := 4.0
 
 
 func setup(sim: SimModule) -> void:
@@ -29,6 +34,7 @@ func setup(sim: SimModule) -> void:
 		"panel": _build_panel(), "primary": _press_collect,
 	})
 	stage.stations.append(_station)
+	stage.ordered.connect(_pour_for)
 
 
 ## Eine Theke aus dem, was am Bahndamm lag.
@@ -66,7 +72,7 @@ func _build_bar() -> void:
 		bar.cylinder(0.04, 0.05, 0.11, Color(0.42, 0.4, 0.36), Vector3(x, 1.095, 0.5), Vector3.ZERO, TinMesh.Finish.METAL, 12)
 	bar.build(stage.interior, SPOT)
 	_keeper = Figure.new(&"barkeeper")
-	_keeper.position = SPOT + Vector3(0.1, 0, -0.12)
+	_keeper.position = Vector3(SPOT.x + 0.1, 0, BEHIND)
 	stage.interior.add_child(_keeper)
 	_keeper.settle()
 	var sign := Label3D.new()
@@ -173,9 +179,54 @@ func _tend_bar(delta: float) -> void:
 		if bought > _seen_bought and _seen_bought >= 0:
 			_keeper.perform(&"serve")
 		_seen_bought = bought
-	if stage.active == _station and not _keeper.is_acting():
+	if _walk != null:
+		if not _walk.advance(delta):
+			_walk = null
+	elif _clock >= _next_chore and not _keeper.is_acting():
+		_next_chore = _clock + randf_range(4.0, 13.0)
+		_do_chore()
+	if stage.active == _station and _walk == null and not _keeper.is_acting():
 		_keeper.watch(stage.stoker.position + Vector3(0, 1.6, 0))
 	_keeper.advance(delta)
+
+
+## Was hinter einer Theke immer zu tun ist.
+func _do_chore() -> void:
+	var x := randf_range(REACH.x, REACH.y)
+	_walk = Walk.new(_keeper)
+	_walk.hurry = 0.8
+	match randi() % 7:
+		0, 1:  # Flaschen zurechtrücken, dann wieder nach vorn
+			_walk.pause(Vector3(x, 0, BEHIND), 3.1, Vector3(x, 1.7, -2.4), &"reach_shelf")
+			_walk.pause(Vector3(x, 0, BEHIND), 5.4, _across(x), &"pour")
+		2:
+			_walk.pause(Vector3(TILL, 0, BEHIND), 4.6, _across(TILL), &"count")
+		3, 4:
+			_walk.pause(Vector3(x, 0, BEHIND), 5.2, _across(x), &"wipe_bar")
+		5:
+			_walk.pause(Vector3(x, 0, BEHIND), 8.2, _across(x), &"polish")
+		6:
+			if stage.active == _station:
+				_walk.pause(Vector3(x, 0, BEHIND), 3.5, _across(x), &"stretch")
+			else:
+				_walk.pause(Vector3(x, 0, BEHIND), 9.0, _across(x), &"doze")
+
+
+## Ein Gast steht vor der Theke: hingehen, einschenken, hinschieben.
+func _pour_for(place: Vector3) -> void:
+	if stage.openness <= 0.0:
+		return
+	# Etwas zur Mitte versetzt, sonst steht der Gast genau davor.
+	var x := move_toward(place.x, SPOT.x, 0.42)
+	_walk = Walk.new(_keeper)
+	_walk.hurry = 1.2
+	_walk.pause(Vector3(x, 0, BEHIND), 5.3, place + Vector3(0, 1.4, 0), &"pour")
+	_walk.pause(Vector3(x, 0, BEHIND), 2.5, place + Vector3(0, 1.4, 0), &"serve")
+
+
+## In den Waggon hinein, über die Theke weg.
+static func _across(x: float) -> Vector3:
+	return Vector3(x, 1.3, 1.0)
 
 
 func _effect(id: StringName, level: int, full: bool) -> String:
