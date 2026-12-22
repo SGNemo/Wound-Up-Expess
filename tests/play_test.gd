@@ -1,7 +1,7 @@
 extends SceneTree
 ## Spielt den Anfang mit echten Klicks und Tasten durch, von der Geschichte bis zum
 ## Ende der ersten Fahrt. Braucht einen Bildschirm:
-##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon] [--nur-kurt]
+##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon] [--nur-kurt] [--ohne-kurt]
 ## --nur-waggon springt gleich zum zweiten Waggon, --nur-kurt zum Aufzieher.
 
 var _failures := 0
@@ -182,17 +182,20 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 	await _play_second_wagon(stage)
-	await _play_alone(stage)
+	if "--ohne-kurt" not in arguments:
+		await _play_alone(stage)
 	_finish()
 
 
 func _finish() -> void:
+	print("Fertig nach %d Sekunden" % (Time.get_ticks_msec() / 1000))
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "SPIELTEST OK")
 	quit(1 if _failures else 0)
 
 
 ## Zweiter Waggon: kaufen, umbauen, Strecke wählen, hinüberlaufen, in der Kurve werfen.
 func _play_second_wagon(stage: Stage) -> void:
+	print("Zweiter Waggon, Sekunde %d" % (Time.get_ticks_msec() / 1000))
 	var wheel: RouletteSim = _sim.get_module(&"curve_roulette")
 	var train: TrainSim = _sim.get_module(&"train")
 	_sim.buttons += 40_000
@@ -294,6 +297,7 @@ func _pick_bonus() -> void:
 
 ## Kurt einstellen, Zug allein fahren lassen, Bericht lesen, Spielstand sichern.
 func _play_alone(stage: Stage) -> void:
+	print("Aufzieher, Sekunde %d" % (Time.get_ticks_msec() / 1000))
 	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
 	await _run_to_end()
 	_sim.buttons += 2_000
