@@ -127,6 +127,7 @@ func _place(type: StringName, plan: Dictionary, at: Vector3) -> Walker:
 	walker.plan = plan
 	walker.figure = Figure.new(type, true)
 	walker.figure.strides = SIZE
+	walker.figure.loiters = true
 	walker.figure.scale = Vector3.ONE * SIZE
 	plan["node"].add_child(walker.figure)
 	walker.figure.position = at

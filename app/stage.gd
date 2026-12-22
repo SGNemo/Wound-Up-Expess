@@ -5,6 +5,7 @@ extends Node3D
 ## Spiel nichts, darum laufen sie nicht als Befehl durch die Simulation.
 
 signal stirred(place: Vector3, back: bool)  ## etwas Großes ist passiert, alle schauen hin
+signal ordered(place: Vector3)  ## ein Gast steht vor der Theke und will etwas trinken
 
 const WALK_SPEED := 3.2
 const WALK_X := 6.4
@@ -70,6 +71,7 @@ func _init(new_hud: Hud) -> void:
 func start() -> void:
 	stoker = Figure.new(&"stoker")
 	stoker.position = Vector3(_position.x, 0, _position.y)
+	stoker.loiters = true
 	interior.add_child(stoker)
 	stoker.settle()
 	for station in stations:
