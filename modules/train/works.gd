@@ -321,21 +321,21 @@ static func underframe(t: TinMesh) -> void:
 	t.box(Vector3(WIDTH - 0.04, 0.05, LENGTH), BLACK, Vector3(0, FLOOR - 0.03, 0))
 
 
-static func ends(t: TinMesh) -> void:
+static func ends(t: TinMesh, coat: Color) -> void:
 	t.with_joint(Joint.RIVETS, 0.013)
 	for end: float in [-1.0, 1.0]:
 		var z := end * (LENGTH / 2.0 - 0.015)
 		for x: float in [-0.42, 0.42]:
-			t.box(Vector3(0.4, TOP - FLOOR, 0.03), paint(1), Vector3(x, (TOP + FLOOR) / 2.0, z))
+			t.box(Vector3(0.4, TOP - FLOOR, 0.03), coat, Vector3(x, (TOP + FLOOR) / 2.0, z))
 		t.box(Vector3(0.44, TOP - FLOOR, 0.03), paint(0), Vector3(0, (TOP + FLOOR) / 2.0, z + end * 0.012))
 		for half: Array in [[2, 90], [178, 90]]:
-			t.curved(Vector2(WIDTH / 2.0 - 0.02, 0.2), 0.03, half[0], half[1], paint(1), Vector3(0, TOP, z))
-		t.box(Vector3(WIDTH - 0.1, 0.2, 0.02), paint(1), Vector3(0, TOP + 0.02, z))
+			t.curved(Vector2(WIDTH / 2.0 - 0.02, 0.2), 0.03, half[0], half[1], coat, Vector3(0, TOP, z))
+		t.box(Vector3(WIDTH - 0.1, 0.2, 0.02), coat, Vector3(0, TOP + 0.02, z))
 		for x: float in [-0.27, 0.27]:
 			t.pipe([Vector3(x, FLOOR + 0.1, z + end * 0.05), Vector3(x, TOP - 0.2, z + end * 0.05)], 0.012, BRASS, Finish.METAL)
 
 
-static func side_wall(t: TinMesh, boards: TinMesh, side: float) -> void:
+static func side_wall(t: TinMesh, boards: TinMesh, side: float, coat: Color, nailed: Array) -> void:
 	var x := side * (WIDTH / 2.0 - 0.02)
 	var gap := LENGTH / WINDOWS
 	var sill := 0.99
@@ -347,14 +347,14 @@ static func side_wall(t: TinMesh, boards: TinMesh, side: float) -> void:
 	t.with_joint(Joint.RIVETS, 0.013)
 	for i in WINDOWS:
 		var z := (i - 3) * gap
-		var color := paint(1).darkened(random.randf_range(0.0, 0.18))
+		var color := coat.darkened(random.randf_range(0.0, 0.18))
 		t.box(Vector3(0.03, sill - FLOOR + 0.01, gap + 0.02), color, Vector3(x + side * 0.004 * (i % 2), (sill + FLOOR) / 2.0, z))
 	t.with_joint(Joint.RIVETS_LEVEL, 0.012)
 	for i in 3:
 		t.box(Vector3(0.03, TOP - head, LENGTH / 3.0), paint(0), Vector3(x + side * 0.003 * (i % 2), (TOP + head) / 2.0, (i - 1) * LENGTH / 3.0))
 	t.with_joint(Joint.RIVETS_SIDES, 0.011)
 	for i in WINDOWS + 1:
-		t.box(Vector3(0.036, head - sill, 0.16), paint(1).darkened(0.12), Vector3(x, (head + sill) / 2.0, clampf((i - 3.5) * gap, -LENGTH / 2.0 + 0.08, LENGTH / 2.0 - 0.08)))
+		t.box(Vector3(0.036, head - sill, 0.16), coat.darkened(0.12), Vector3(x, (head + sill) / 2.0, clampf((i - 3.5) * gap, -LENGTH / 2.0 + 0.08, LENGTH / 2.0 - 0.08)))
 	t.with_joint(Joint.RIVETS_LEVEL, 0.01)
 	t.box(Vector3(0.055, 0.05, LENGTH + 0.03), IRON, Vector3(x + side * 0.008, sill, 0))
 	t.box(Vector3(0.05, 0.045, LENGTH + 0.03), IRON, Vector3(x + side * 0.006, head, 0))
@@ -365,7 +365,7 @@ static func side_wall(t: TinMesh, boards: TinMesh, side: float) -> void:
 	for i in WINDOWS:
 		_window(t, Vector3(x, (head + sill) / 2.0, (i - 3) * gap), Vector2(gap - 0.16, head - sill - 0.05), side, true, dims[i])
 	t.with_joint(Joint.NONE, 0.012)
-	for i: int in ([1, 5]):
+	for i: int in nailed:
 		for k in 3:
 			boards.box(Vector3(0.024, 0.11, gap + 0.06), Color(0.42, 0.32, 0.24).lightened(0.05 * k), Vector3(x + side * 0.05, 1.08 + k * 0.135, (i - 3) * gap), Vector3([6, -5, 3][k], 0, 0), Finish.WOOD)
 			for e: float in [-0.24, 0.24]:
@@ -418,7 +418,7 @@ static func roof(t: TinMesh) -> void:
 
 ## ---- Innenraum, Maße in Figurengröße, +Z ist die offene Seite ----
 
-static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, random: RandomNumberGenerator) -> void:
+static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, random: RandomNumberGenerator, low: Color, has_back_door: bool) -> void:
 	var top := 3.62
 	var wide := half * 2.0
 	# Boden
@@ -432,7 +432,6 @@ static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, r
 			from = to
 	var windows := 9
 	var gap := wide / windows
-	var low := paint(2)
 	var high := Color(0.46, 0.33, 0.25)
 	# Rückwand
 	for i in windows:
@@ -491,11 +490,14 @@ static func interior(room: TinMesh, nailed: TinMesh, half: float, back: float, r
 		room.with_joint(Joint.RIVETS_SIDES, 0.028)
 		room.box(Vector3(0.16, 2.95, 0.2), IRON, Vector3(side * half, 1.47, -0.02), Vector3.ZERO, Finish.LACQUER)
 		room.with_joint(Joint.RIVETS, 0.032)
-	room.box(Vector3(0.06, 2.2, 1.1), Color(0.47, 0.13, 0.11), Vector3(half - 0.01, 1.12, 0.95))
-	room.with_joint(Joint.NONE)
-	for z: float in [0.38, 1.52]:
-		room.box(Vector3(0.12, 2.3, 0.08), IRON, Vector3(half - 0.02, 1.15, z))
-	room.sphere(0.05, BRASS, Vector3(half - 0.09, 1.05, 0.56), Vector3.ONE, Vector3.ZERO, Finish.METAL, 10)
+	# Türen: vorn zur Lok oder zum ersten Waggon, hinten zum zweiten
+	for side: float in [1.0, -1.0] if has_back_door else [1.0]:
+		room.with_joint(Joint.RIVETS, 0.032)
+		room.box(Vector3(0.06, 2.2, 1.1), paint(1), Vector3(side * (half - 0.01), 1.12, 0.95))
+		room.with_joint(Joint.NONE)
+		for z: float in [0.38, 1.52]:
+			room.box(Vector3(0.12, 2.3, 0.08), IRON, Vector3(side * (half - 0.02), 1.15, z))
+		room.sphere(0.05, BRASS, Vector3(side * (half - 0.09), 1.05, 0.56), Vector3.ONE, Vector3.ZERO, Finish.METAL, 10)
 
 
 ## ---- Flicken ----

@@ -8,6 +8,9 @@ const CORNERS: Array[Vector3] = [  # x, z, Radius
 	Vector3(-19, 20, 5), Vector3(-31, 17, 5), Vector3(-31, -3, 6), Vector3(-23, -13, 6), Vector3(-13, -11, 6), Vector3(-9, 0, 6),
 ]
 
+const RADIUS := 6.5  ## in so einem Bogen und in engeren zieht es die Roulettekugel ganz nach außen
+const MIDDLE := Vector2(-4, 3.5)  ## Mitte der Anlage, für kleine Karten
+
 ## Je Teilstück: Anfang als Bogenlänge und Punkt, Richtung, Krümmung (0 = Gerade), Kreismitte
 static var _starts := PackedFloat64Array()
 static var _from := PackedVector2Array()
@@ -93,3 +96,7 @@ static func trail(distance: float, chord: float) -> float:
 	for i in 6:
 		behind -= chord - front.distance_to(point_at(behind))
 	return behind
+
+
+static func is_curve(distance: float) -> bool:
+	return _bends[_find(fposmod(distance, LENGTH))] != 0.0

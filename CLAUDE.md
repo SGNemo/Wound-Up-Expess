@@ -24,10 +24,15 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Neue Zustandswerte eines Moduls gehören in `save_state()`/`load_state()`. Ändert sich das Format, `Simulation.SAVE_VERSION` erhöhen und alte Stände umrechnen.
 - Neue Inhalte kommen als eigener Ordner unter `modules/` dazu, plus eine Zeile in `modules/registry.gd`.
 - Ansichten (`*_view.gd`) lesen die Simulation nur. Was der Spieler tut, melden sie über `submitted`. `app/stage.gd` führt Kamera, Heizer und Plätze (`Station`), `app/hud.gd` alles Flache.
+- Kern des Zugs: Der Platz ist knapp. `TripSim.tables` nennt das Spiel je Stellplatz (2 vorn, 3 hinten), `Region.routes` die Strecken, jeder Halt hat eigene Gästegewichte. Die Strecke muss die beste Tischwahl ändern (Test prüft das). Umgebaut und gewählt wird nur im Stand.
+- Ein neues Spiel braucht in `registry.gd` `game` (Quoten, Titel) und `table` (Möbel für Gäste, erbt von `GuestTable`). Eigenes Spielen kommt über `sim` und `view` dazu.
+- Kurvenroulette: Ob die Kugel in der Kurve fällt, folgt aus dem Fahrplan (`TrainSim.lean_at`). `wheel.svg` und `RouletteGame.WHEEL` haben dieselbe Reihenfolge.
+- Gewinne, die noch nicht gezeigt sind, versteckt jede Ansicht unter ihrem Namen: `Hud.hide_buttons`.
+- Beide Waggons haben einen eigenen Innenraum (`Stage.interior`, `back_interior`), offen ist immer nur einer. Plätze hinten brauchen `Station.back`.
 - Herumlaufen und Zoomen sind reine Darstellung, solange sie im Spiel nichts bewirken.
 - Es gibt immer nur eine große Meldung (`Hud.announce`). Figuren und Möbel als `TinMesh` bauen, das spart Zeichenaufrufe. Was hinter geschlossenem Dach liegt, wird weder gezeichnet noch bewegt.
 - Messwerte nie schätzen. Nicht Gemessenes heißt „offen“.
-- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `trip_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
+- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `roulette_game.gd`, `roulette_sim.gd`, `trip_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
 - Es muss immer auch ohne Glück vorangehen: Die Ratte (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
 - Look: verrostete Bruchbude voller Qualm, die durch Upgrades zum Luxuszug wird. Der kleine Zug fährt durch ein riesiges Haus. Gäste tragen Mantel und eine Tiermaske aus Blech, je Sorte ein eigenes Tier; nur der Heizer (Spieler) trägt Gasmaske. Nichts Glattes, Buntes, Niedliches. Anzeigen „Glut“: dunkle Tafeln, glimmende Zahlen, Farben aus `hud.gd`.
 - Geschichte „Schrottgewinn“: Zug beim Kartenspielen gewonnen, Schulden beim Sparschwein, keiner traut dir den Luxuszug zu.

@@ -24,7 +24,7 @@ func setup(_sim: SimModule) -> void:
 	room.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
 	_shut.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_furnish()
-	StationWorks.build(self, simulation.regions[&"attic"])
+	StationWorks.build(self)
 	_build_light()
 	var puffs := []
 	for i in 9:
@@ -41,7 +41,7 @@ func setup(_sim: SimModule) -> void:
 
 func refresh(delta: float) -> void:
 	_environment.glow_enabled = not stage.small
-	if not stage.small and stage.openness < 1.0:
+	if not stage.small and maxf(stage.openness, stage.back_openness) < 1.0:
 		_haze.advance(delta)
 
 
@@ -159,6 +159,10 @@ func _furnish() -> void:
 		.put("vintage_radio_transceiver", Vector3(-38.6, 7.0, 21), 80)
 		.put("woodenchair_01", Vector3(-22, 0, 9.5), 200, 0.55)
 		.build(self))
+	var bottles := TinMesh.new()
+	bottles.prop(preload("res://app/props/wine_bottles_01.res"), Vector3(-34.6, 0, 6), Vector3(0, 70, 0), 9.0)
+	bottles.prop(preload("res://app/props/barrel_02.res"), Vector3(-32.8, 0, -11.6), Vector3(0, 40, 0), 7.0, Color(1.6, 0.7, 0.3))
+	bottles.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
 	# In der Schleife
 	(Furniture.new()
 		.put("spinning_wheel_01", Vector3(14, 0, 9), 30)

@@ -9,28 +9,37 @@ const NEAR := 0.88
 const DEEP := 1.75
 const BACK := -1.55
 
-## Bahnsteige der Region, in der Reihenfolge ihrer Halte. "s" ist die Mitte auf dem Gleis, "flip" legt
-## den Bahnsteig auf die linke Seite. Alle liegen auf geraden Stücken.
-const PLATFORMS: Array[Dictionary] = [
-	{"s": 46.6, "length": 7.4, "flip": true, "roof": true, "paint": Works.SCRAP_GREEN, "luggage": true},
-	{"s": 134.25, "length": 8.9, "flip": false, "roof": true, "paint": Color(0.47, 0.13, 0.11), "luggage": false},
-	{"s": 24.3, "length": 6.2, "flip": true, "roof": false, "paint": Color(0.2, 0.25, 0.32), "luggage": false},
-]
+## Bahnsteige nach Name. "s" ist die Mitte auf dem Gleis, "flip" legt den Bahnsteig auf die linke
+## Seite. Alle liegen auf geraden Stücken. "node" kommt beim Bauen dazu.
+static var _plans: Dictionary[String, Dictionary] = {
+	"Reisekoffer": {"s": 46.6, "length": 7.4, "flip": true, "roof": true, "paint": Works.SCRAP_GREEN, "luggage": true},
+	"Alter Ofen": {"s": 134.25, "length": 8.9, "flip": false, "roof": true, "paint": Color(0.47, 0.13, 0.11), "luggage": false},
+	"Dachluke": {"s": 24.3, "length": 6.2, "flip": true, "roof": false, "paint": Color(0.2, 0.25, 0.32), "luggage": false},
+	"Flaschenecke": {"s": 84.8, "length": 8.0, "flip": false, "roof": false, "paint": Color(0.18, 0.27, 0.2), "luggage": false},
+	"Rostfass": {"s": 99.3, "length": 6.4, "flip": false, "roof": true, "paint": Works.OCHRE, "luggage": true},
+}
 
 
-static func build(view: Node3D, region: Region) -> void:
-	for i in PLATFORMS.size():
-		var plan := PLATFORMS[i]
+## Leer, solange die Ansicht des Dachbodens ihn nicht gebaut hat.
+static func platform(name: String) -> Dictionary:
+	var plan: Dictionary = _plans.get(name, {})
+	return plan if is_instance_valid(plan.get("node")) else {}
+
+
+static func build(view: Node3D) -> void:
+	for name in _plans:
+		var plan := _plans[name]
 		var at := TrackPath.point_at(plan["s"])
 		var along := TrackPath.direction_at(plan["s"]) * (-1.0 if plan["flip"] else 1.0)
 		var place := Node3D.new()
 		place.position = Vector3(at.x, 0, at.y)
 		place.rotation.y = -atan2(along.y, along.x)
 		view.add_child(place)
+		plan["node"] = place
 		var t := TinMesh.new()
 		var lamps := _iron(t, plan)
 		t.build(place, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
-		_letters(place, region.stops[i].name, Vector3(0, 3.62 if plan["roof"] else 3.32, BACK + 1.34), 0.44, Color(0.95, 0.62, 0.3))
+		_letters(place, name, Vector3(0, 3.62 if plan["roof"] else 3.32, BACK + 1.34), 0.44, Color(0.95, 0.62, 0.3))
 		# Ein Licht je Bahnsteig, der Rest leuchtet nur selbst. Sonst rechnet jedes Dielenbrett alle mit.
 		var glow := OmniLight3D.new()
 		glow.position = lamps[lamps.size() / 2] + Vector3(0, 0.2, 0.6)

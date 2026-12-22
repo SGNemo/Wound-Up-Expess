@@ -2,7 +2,7 @@ class_name UpgradeSim
 extends SimModule
 ## Dauerhafte Verbesserungen gegen Knöpfe. Hier hilft kein Glück und schadet kein Pech.
 
-## price: erste Stufe, growth: Faktor je Stufe. Die Wirkung steht im jeweiligen Modul.
+## price: erste Stufe, growth: Faktor je Stufe, needs: muss vorher da sein. Die Wirkung steht im jeweiligen Modul.
 const ALL: Dictionary[StringName, Dictionary] = {
 	&"mouse": {"name": "Flinke Ratte", "levels": 8, "price": 150, "growth": 1.75},
 	&"speed": {"name": "Geölte Walzen", "levels": 4, "price": 300, "growth": 2.4},
@@ -10,7 +10,13 @@ const ALL: Dictionary[StringName, Dictionary] = {
 	&"stake": {"name": "Höhere Einsätze", "levels": 4, "price": 900, "growth": 2.3},
 	&"tickets": {"name": "Mehr Freispiele", "levels": 2, "price": 700, "growth": 2.2},
 	&"seats": {"name": "Samtsessel", "levels": 8, "price": 800, "growth": 1.8},
+	&"wagon": {"name": "Zweiter Waggon", "levels": 1, "price": 3000, "growth": 1.0},
+	&"spots": {"name": "Mehr Stellplätze", "levels": 2, "price": 2500, "growth": 2.0, "needs": &"wagon"},
+	&"chips": {"name": "Größere Chips", "levels": 2, "price": 1500, "growth": 2.4, "needs": &"wagon"},
 }
+
+## So viele Stufen machen aus der Bruchbude den Luxuszug, egal welche.
+const FULL_SHINE := 31
 
 var levels: Dictionary[StringName, int] = {}
 
@@ -20,14 +26,12 @@ static func level_of(simulation: Simulation, id: StringName) -> int:
 	return upgrades.levels.get(id, 0) if upgrades else 0
 
 
-## Wie weit der Zug ausgebaut ist, 0 bis 1.
+## Wie viel Glanz der Zug schon hat, 0 bis 1.
 func progress() -> float:
 	var bought := 0
-	var all := 0
 	for id in ALL:
 		bought += levels.get(id, 0)
-		all += int(ALL[id]["levels"])
-	return float(bought) / all
+	return minf(1.0, float(bought) / FULL_SHINE)
 
 
 func is_full(id: StringName) -> bool:
@@ -39,8 +43,12 @@ func price(id: StringName) -> int:
 	return roundi(ALL[id]["price"] * pow(ALL[id]["growth"], levels.get(id, 0)) / 10.0) * 10
 
 
+func is_open(id: StringName) -> bool:
+	return not ALL[id].has("needs") or levels.get(ALL[id]["needs"], 0) > 0
+
+
 func can_buy(simulation: Simulation, id: StringName) -> bool:
-	return ALL.has(id) and not is_full(id) and simulation.buttons >= price(id)
+	return ALL.has(id) and is_open(id) and not is_full(id) and simulation.buttons >= price(id)
 
 
 ## Befehl "buy" mit {"id": eine aus ALL}.

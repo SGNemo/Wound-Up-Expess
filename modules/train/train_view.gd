@@ -1,11 +1,10 @@
 extends ModuleView
-## Gleis, Lok und Waggon. In Fahrzeugkoordinaten zeigt -Z nach vorn.
+## Gleis, Lok und Waggons. In Fahrzeugkoordinaten zeigt -Z nach vorn.
 
 const RAIL_TOP := 0.2
 const GAUGE := 0.84
 const WHEEL_RADIUS := 0.2
-const LOCOMOTIVE_SCALE := 1.2
-const COUPLER_OVERHANGS: Array[float] = [1.02, 0.78]  ## vom Drehpunkt bis zum Kupplungshaken
+const COUPLER_OVERHANGS: Array[float] = [1.02, 0.78, 0.78]  ## vom Drehpunkt bis zum Kupplungshaken
 const COUPLER_HEIGHT := 0.46
 const SLEEPER_SPACING := 0.62
 const TRACK_SECTIONS := 10
@@ -23,15 +22,13 @@ const TIER_NEWS: Array[Array] = [
 	["Es wird was!", "Die Bretter sind ab, die Fenster sind dicht. Aus der Bruchbude wird ein Zug."],
 	["Luxuszug!", "Kronleuchter, roter Läufer, Lichterkette. Das hat dir keiner zugetraut."],
 ]
-const SIGN := "CASINO"
+const SIGNS: Array[String] = ["CASINO", "ROULETTE"]
 const DEAD_LETTERS: Array[Array] = [[1, 4], [4], []]
+const COATS: Array[Color] = [Color(0.47, 0.13, 0.11), Color(0.17, 0.25, 0.21)]  ## Weinrot, dunkles Grün
+const NAILED: Array[Array] = [[1, 5], [2, 3]]  ## vernagelte Fenster
+const SHELLS: Array[Patina.Use] = [Patina.Use.SHELL, Patina.Use.SHELL_BACK]
 
 const IRON := Color(0.33, 0.3, 0.28)
-const WINE := Color(0.6, 0.2, 0.15)
-const RUSTY := Color(0.55, 0.38, 0.27)
-const GREEN := Color(0.27, 0.38, 0.31)
-const PLANK := Color(0.34, 0.24, 0.17)
-const LIT := Color(0.95, 0.5, 0.2)
 
 const Finish := TinMesh.Finish
 
@@ -44,15 +41,17 @@ var _radii: Array[float] = []
 var _rods: Node3D
 var _key: Node3D
 var _trip: TripSim
-var _shell := Node3D.new()  ## Vorderwand, Dach und Schild; verschwinden beim Hineinzoomen
-var _letters: Array[Label3D] = []
+var _shells: Array[Node3D] = []  ## je Waggon Vorderwand, Dach und Schild; verschwinden beim Hineinzoomen
+var _interiors: Array[Node3D] = []
+var _letters: Array[Array] = []  ## je Waggon
 var _tier_parts: Array[Dictionary] = []  ## {"node", "from", "to"}: sichtbar von Stufe bis Stufe
 var _tier := -1
 var _wear := -1.0
-var _openness := -1.0
+var _openness: Array[float] = [-1.0, -1.0]
 var _plume: CPUParticles3D
-var _haze: Haze
-var _drawbar: Node3D
+var _hazes: Array[Haze] = []
+var _drawbars: Array[Node3D] = []
+var _has_back := false
 var _clock := 0.0
 
 
@@ -61,23 +60,33 @@ func setup(sim: SimModule) -> void:
 	_trip = simulation.get_module(&"trip")
 	_upgrades = simulation.get_module(&"upgrades")
 	_build_track()
-	_bodies = [_build_locomotive(TrainSim.WHEELBASES[0]), _build_wagon(TrainSim.WHEELBASES[1])]
+	_bodies = [_build_locomotive(TrainSim.WHEELBASES[0]), _build_wagon(0), _build_wagon(1)]
 	stage.locomotive = _bodies[0]
-	_drawbar = TinMesh.new().box(Vector3(0.09, 0.05, 1.0), IRON, Vector3(0, 0, -0.5)).build(self, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
+	stage.interior = _interiors[0]
+	stage.back_interior = _interiors[1]
+	for i in 2:
+		_drawbars.append(TinMesh.new().box(Vector3(0.09, 0.05, 1.0), IRON, Vector3(0, 0, -0.5)).build(self, Vector3.ZERO, 0.0, Patina.Use.TRAIN))
+	_couple(_upgrades.levels.get(&"wagon", 0) > 0)
 	refresh(0.0)
 
 
 func refresh(delta: float) -> void:
 	_clock += delta
 	_age(delta)
+	var bought: bool = _upgrades.levels.get(&"wagon", 0) > 0
+	if bought != _has_back:
+		_couple(bought)
+		stage.hud.announce("Ein zweiter Waggon!", "Darin steht ein altes Kurvenroulette, dazu ein neuer Stellplatz.")
+		stage.play_shot(Vector3(-9.2, 3.0, 10.4), 5.0, _bodies[TrainSim.ROULETTE_WAGON])
+	var vehicles := _sim.vehicles
 	for i in _bodies.size():
-		var pose := _sim.vehicles[i]
+		var pose := vehicles[i]
 		var front := _on_rail(pose.front)
 		var rear := _on_rail(pose.rear)
 		_bodies[i].transform = Transform3D(Basis.looking_at(front - rear), (front + rear) / 2.0)
-	var wagon := _sim.vehicles[1]
-	_bogies[0].transform = _bogie_transform(wagon.front, wagon.front_direction)
-	_bogies[1].transform = _bogie_transform(wagon.rear, wagon.rear_direction)
+		if i > 0:
+			_bogies[2 * i - 2].transform = _bogie_transform(pose.front, pose.front_direction)
+			_bogies[2 * i - 1].transform = _bogie_transform(pose.rear, pose.rear_direction)
 
 	for i in _axles.size():
 		_axles[i].rotation.x = -fposmod(_sim.distance / _radii[i], TAU)
@@ -88,16 +97,24 @@ func refresh(delta: float) -> void:
 	var windup := ease(clampf(elapsed / TrainSim.BOARDING_SECONDS, 0.0, 1.0), -1.8) * WINDUP_TURNS * TAU
 	_key.rotation.y = windup - _sim.key_angle
 	# Im Waggon sieht man die Lok nicht, also raucht sie dort auch nicht.
-	_plume.emitting = stage.openness < 1.0
+	_plume.emitting = maxf(stage.openness, stage.back_openness) < 1.0
 	_plume.visible = _plume.emitting
 	_plume.speed_scale = 1.0 if _trip.phase == TripSim.Phase.DRIVING else 0.45
-	_open(stage.openness)
-	if stage.openness > 0.0:
-		_haze.advance(delta)
+	_open(0, stage.openness)
+	_open(1, stage.back_openness)
+	for i in 2:
+		if _openness[i] > 0.0:
+			_hazes[i].advance(delta)
+		var hook := _coupler(i, 1.0)
+		var eye := _coupler(i + 1, -1.0)
+		_drawbars[i].transform = Transform3D(Basis.looking_at(eye - hook).scaled_local(Vector3(1, 1, hook.distance_to(eye))), hook)
 
-	var hook := _coupler(0, 1.0)
-	var eye := _coupler(1, -1.0)
-	_drawbar.transform = Transform3D(Basis.looking_at(eye - hook).scaled_local(Vector3(1, 1, hook.distance_to(eye))), hook)
+
+func _couple(back: bool) -> void:
+	_has_back = back
+	stage.has_back = back
+	for node: Node3D in [_bodies[2], _bogies[2], _bogies[3], _drawbars[1]]:
+		node.visible = back
 
 
 ## Jede Verbesserung nimmt dem Zug ein Stück Rost und Qualm. Ganze Stufen tauschen Teile aus.
@@ -108,7 +125,8 @@ func _age(delta: float) -> void:
 		_wear = goal if _wear < 0.0 else move_toward(_wear, goal, delta * 0.05)
 		stage.wear = _wear
 		Patina.set_wear(_wear)
-		_haze.set_density(lerpf(0.12, 0.8, _wear))
+		for haze in _hazes:
+			haze.set_density(lerpf(0.12, 0.8, _wear))
 	var tier := 0
 	for i in TIERS.size():
 		if progress >= TIERS[i]:
@@ -120,8 +138,9 @@ func _age(delta: float) -> void:
 	_tier = tier
 	for part in _tier_parts:
 		(part["node"] as Node3D).visible = tier >= part["from"] and tier <= part["to"]
-	for i in _letters.size():
-		_letters[i].modulate = Color(0.2, 0.1, 0.08) if i % SIGN.length() in DEAD_LETTERS[tier] else Color(1.0, 0.3, 0.16)
+	for wagon in _letters.size():
+		for i: int in _letters[wagon].size():
+			_letters[wagon][i].modulate = Color(0.2, 0.1, 0.08) if i % SIGNS[wagon].length() in DEAD_LETTERS[tier] else Color(1.0, 0.3, 0.16)
 
 
 func _on_rail(point: Vector2) -> Vector3:
@@ -204,30 +223,34 @@ func _build_locomotive(_wheelbase: float) -> Node3D:
 
 
 ## Hohler Waggon. Dach und Vorderwand (rechts in Fahrtrichtung) verschwinden beim Hineinzoomen.
-func _build_wagon(wheelbase: float) -> Node3D:
+func _build_wagon(index: int) -> Node3D:
 	var body := Node3D.new()
 	add_child(body)
-	body.add_child(_shell)
+	var shell := Node3D.new()
+	body.add_child(shell)
+	_shells.append(shell)
+	var use := SHELLS[index]
+	var coat := COATS[index]
 	var fixed := TinMesh.new()
 	var front := TinMesh.new()
 	var boards := TinMesh.new()
 	Works.underframe(fixed)
-	Works.ends(fixed)
+	Works.ends(fixed, coat)
 	for side: float in [-1.0, 1.0]:
-		Works.side_wall(front if side > 0.0 else fixed, boards, side)
+		Works.side_wall(front if side > 0.0 else fixed, boards, side, coat, NAILED[index])
 	Works.roof(front)
 	fixed.build(body, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
-	front.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL)
-	_add_part(boards.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL), 0, 0)
-	_add_patches(_shell, Works.wagon_patches, Patina.Use.SHELL)
-	_build_sign()
+	front.build(shell, Vector3.ZERO, 0.0, use)
+	_add_part(boards.build(shell, Vector3.ZERO, 0.0, use), 0, 0)
+	_add_patches(shell, Works.wagon_patches, use)
+	_build_sign(index)
 	var chain := TinMesh.new()
 	for side: float in [-1.0, 1.0]:
 		for i in 34:
 			chain.sphere(0.02, Color(1.0, 0.7, 0.35), Vector3(side * (WAGON_WIDTH / 2.0 + 0.045), WALL_TOP - 0.02 - 0.05 * absf(sin(i * PI / 6.0)), (i - 16.5) * WAGON_LENGTH / 34.0), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
-	_add_part(chain.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL), 2, 2)
+	_add_part(chain.build(shell, Vector3.ZERO, 0.0, use), 2, 2)
 
-	stage.interior = _build_interior(body)
+	_interiors.append(_build_interior(body, index))
 	for i in 2:
 		var bogie := Node3D.new()
 		add_child(bogie)
@@ -235,25 +258,28 @@ func _build_wagon(wheelbase: float) -> Node3D:
 		Works.bogie().build(bogie, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
 		for z: float in [-0.3, 0.3]:
 			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), Works.wheel(WHEEL_RADIUS, IRON, 8), WHEEL_RADIUS)
-	assert(wheelbase < WAGON_LENGTH)
 	return body
 
 
 ## Leuchtbuchstaben auf dem Dach. Anfangs sind zwei davon tot.
-func _build_sign() -> void:
+func _build_sign(index: int) -> void:
+	var text := SIGNS[index]
+	var gap := minf(0.37, 2.3 / text.length())
+	var letters: Array[Label3D] = []
 	for side: float in [1.0, -1.0]:
-		for i in SIGN.length():
+		for i in text.length():
 			var letter := Label3D.new()
-			letter.text = SIGN[i]
+			letter.text = text[i]
 			letter.font = Hud.FONT
 			letter.font_size = 128
-			letter.pixel_size = 0.0034
+			letter.pixel_size = 0.0034 * gap / 0.37
 			letter.outline_size = 0
 			letter.double_sided = false
-			letter.position = Vector3(0.12 + side * 0.02, WALL_TOP + (0.43) + 0.27, side * (SIGN.length() / 2.0 - 0.5 - i) * 0.37)
+			letter.position = Vector3(0.12 + side * 0.02, WALL_TOP + 0.7, side * (text.length() / 2.0 - 0.5 - i) * gap)
 			letter.rotation_degrees = Vector3(0, 90.0 * side, -9.0 if i == 4 else 0.0)
-			_shell.add_child(letter)
-			_letters.append(letter)
+			_shells[index].add_child(letter)
+			letters.append(letter)
+	_letters.append(letters)
 
 
 func _add_part(node: Node3D, from: int, to: int) -> void:
@@ -267,7 +293,7 @@ func _add_patches(parent: Node3D, make: Callable, use: Patina.Use) -> void:
 
 
 ## Im Innenraum zeigt +X zur Lok und +Z zur offenen Seite, Maße in Figurengröße.
-func _build_interior(body: Node3D) -> Node3D:
+func _build_interior(body: Node3D, index: int) -> Node3D:
 	var interior := Node3D.new()
 	interior.position.y = WAGON_FLOOR
 	interior.rotation_degrees.y = 90.0
@@ -276,16 +302,29 @@ func _build_interior(body: Node3D) -> Node3D:
 	var half := WAGON_LENGTH / 2.0 / INTERIOR_SCALE - 0.12
 	var back := -WAGON_WIDTH / 2.0 / INTERIOR_SCALE + 0.2
 	var random := RandomNumberGenerator.new()
-	random.seed = 5
+	random.seed = 5 + index
 	var room := TinMesh.new()
 	var nailed := TinMesh.new()
-	Works.interior(room, nailed, half, back, random)
+	Works.interior(room, nailed, half, back, random, COATS[1 - index], index == 0)
 	TinMesh.place_mesh(interior, room.mesh())
 	_add_part(nailed.build(interior), 0, 0)
 	_add_patches(interior, Works.interior_patches.bind(back), Patina.Use.INSIDE)
-	_furnish(interior, back)
-	_light_interior(interior)
+	if index == 0:
+		_furnish(interior, back)
+	else:
+		_furnish_back(interior, back)
+	_light_interior(interior, index)
 	return interior
+
+
+## Der zweite Waggon stand lange auf dem Abstellgleis. Den Rest bringen Roulette und Stellplätze mit.
+func _furnish_back(interior: Node3D, back: float) -> void:
+	var junk := TinMesh.new()
+	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(6.7, 0.02, -1.35), Vector3(0, 12, 0), 0.9)
+	junk.prop(preload("res://app/props/barrel_02.res"), Vector3(-7.0, 0.02, 1.2), Vector3(0, 40, 0), 0.75, Color(1.6, 0.7, 0.3))
+	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(6.75, 0.75, -1.3), Vector3(84, 20, 0), 0.7)
+	_add_part(junk.build(interior), 0, 0)
+	_lay_carpets(interior, back)
 
 
 func _furnish(interior: Node3D, back: float) -> void:
@@ -299,6 +338,10 @@ func _furnish(interior: Node3D, back: float) -> void:
 	stove.prop(preload("res://app/props/barrel_stove.res"), Vector3(5.1, 0.02, back + 0.62), Vector3(0, -20, 0))
 	stove.cylinder(0.085, 0.085, 2.4, IRON, Vector3(5.1, 2.0, back + 0.5), Vector3(0, 0, 1.5), Finish.LACQUER, 12)
 	stove.build(interior)
+	_lay_carpets(interior, back)
+
+
+func _lay_carpets(interior: Node3D, back: float) -> void:
 	var worn := TinMesh.new()
 	var turn := Vector3(0, 1.3, 0)
 	worn.box(Vector3(7.4, 0.015, 1.2), Color(0.3, 0.07, 0.065), Vector3(0.6, 0.035, 0.95), turn, Finish.CLOTH)
@@ -321,11 +364,11 @@ func _furnish(interior: Node3D, back: float) -> void:
 	_add_part(runner.build(interior), 2, 2)
 
 
-const LAMPS: Array[float] = [-2.75, 1.6, 5.35]
+const LAMPS: Array[Array] = [[-2.75, 1.6, 5.35], [-0.75, 1.95, 4.65]]
 const LAMP_Z := -0.15
 
 
-func _light_interior(interior: Node3D) -> void:
+func _light_interior(interior: Node3D, index: int) -> void:
 	var warm := Color(1.0, 0.8, 0.58)
 	var lamps := TinMesh.new()
 	var lustre := TinMesh.new()
@@ -339,8 +382,8 @@ func _light_interior(interior: Node3D) -> void:
 	beams.cap_bottom = false
 	beams.material = ShaderMaterial.new()
 	(beams.material as ShaderMaterial).shader = preload("res://app/beam.gdshader")
-	for i in LAMPS.size():
-		var at := Vector3(LAMPS[i], 3.85, LAMP_Z)
+	for i in LAMPS[index].size():
+		var at := Vector3(LAMPS[index][i], 3.85, LAMP_Z)
 		lamps.prop(preload("res://app/props/hanging_industrial_lamp.res"), at, Vector3(0, i * 40.0, 0), 0.9)
 		_add_chandelier(lustre, at + Vector3(0, -1.25, 0))
 		var spot := SpotLight3D.new()
@@ -375,20 +418,22 @@ func _light_interior(interior: Node3D) -> void:
 	key.shadow_bias = 0.03
 	key.light_cull_mask = Patina.INSIDE_LAYER
 	interior.add_child(key)
-	var stove := OmniLight3D.new()
-	stove.position = Vector3(5.1, 0.55, -0.75)
-	stove.light_color = Color(1.0, 0.42, 0.13)
-	stove.light_energy = 1.6
-	stove.omni_range = 0.62
-	stove.light_cull_mask = Patina.INSIDE_LAYER
-	interior.add_child(stove)
+	if index == 0:
+		var stove := OmniLight3D.new()
+		stove.position = Vector3(5.1, 0.55, -0.75)
+		stove.light_color = Color(1.0, 0.42, 0.13)
+		stove.light_energy = 1.6
+		stove.omni_range = 0.62
+		stove.light_cull_mask = Patina.INSIDE_LAYER
+		interior.add_child(stove)
 	var puffs := []
 	for i in 9:
 		puffs.append([Vector3(-6.0 + i * 1.5, 2.55 + 0.25 * sin(i * 2.4), -0.9 + 0.3 * sin(i * 1.7)), 2.9 + 0.5 * sin(i * 3.1), 0.75])
 	for i in 6:
 		puffs.append([Vector3(-0.4 + i * 1.3, 1.5 + 0.2 * sin(i * 2.1), -1.6), 2.0, 0.55])
-	_haze = Haze.new(puffs)
-	interior.add_child(_haze)
+	var haze := Haze.new(puffs)
+	interior.add_child(haze)
+	_hazes.append(haze)
 
 
 func _add_chandelier(tin: TinMesh, at: Vector3) -> void:
@@ -401,16 +446,16 @@ func _add_chandelier(tin: TinMesh, at: Vector3) -> void:
 			tin.sphere(0.024, Color(1.0, 0.76, 0.42), spot + Vector3(0, 0.08, 0), Vector3(1, 1.6, 1), Vector3.ZERO, Finish.GLOW, 8)
 
 
-func _open(value: float) -> void:
-	if value == _openness:
+func _open(wagon: int, value: float) -> void:
+	if value == _openness[wagon]:
 		return
-	_openness = value
-	stage.interior.visible = value > 0.0
-	_shell.visible = value < 1.0
-	Patina.set_fade(value)
-	for letter in _letters:
+	_openness[wagon] = value
+	_interiors[wagon].visible = value > 0.0
+	_shells[wagon].visible = value < 1.0
+	Patina.set_fade(SHELLS[wagon], value)
+	for letter: Label3D in _letters[wagon]:
 		letter.modulate.a = 1.0 - value
-	for part in _shell.get_children():
+	for part in _shells[wagon].get_children():
 		if part is MeshInstance3D:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if value <= 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

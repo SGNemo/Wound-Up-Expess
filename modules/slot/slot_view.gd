@@ -364,7 +364,7 @@ func refresh(delta: float) -> void:
 		_whistle = 1.0
 		_show_result("%s ist %sGlutzeichen: Ab %d Walzen füllt es sie ganz." % [
 			SlotGame.NAMES[_sim.last_drawn], "das " if _sim.glow.size() == 1 else "auch ein ", SlotGame.FILLS_NEEDED], Hud.GOLD)
-	stage.hud.hidden_buttons = _sim.last_payout if _busy else 0
+	stage.hud.hide_buttons(&"slot", _sim.last_payout if _busy else 0)
 	var here := stage.active == _station and not stage.scripted
 	if here and (_auto_button.button_pressed or _shown_free > 0 or _spin_button.button_pressed):
 		_spin()
