@@ -8,12 +8,16 @@ const CORNERS: Array[Vector3] = [  # x, z, Radius
 	Vector3(-19, 20, 5), Vector3(-31, 17, 5), Vector3(-31, -3, 6), Vector3(-23, -13, 6), Vector3(-13, -11, 6), Vector3(-9, 0, 6),
 ]
 
-static var _parts: Array[Dictionary] = []
+## Je Teilstück: Anfang als Bogenlänge und Punkt, Richtung, Krümmung (0 = Gerade), Kreismitte
+static var _starts := PackedFloat64Array()
+static var _from := PackedVector2Array()
+static var _way := PackedVector2Array()
+static var _bends := PackedFloat64Array()
+static var _middle := PackedVector2Array()
 static var LENGTH := _build()
 
 
 static func _build() -> float:
-	_parts = []
 	var n := CORNERS.size()
 	var starts: Array[Vector2] = []
 	var ends: Array[Vector2] = []
@@ -32,41 +36,40 @@ static func _build() -> float:
 	for i in n:
 		var line := starts[(i + 1) % n] - ends[i]
 		assert(line.length() > 0.05 and line.normalized().dot((Vector2(CORNERS[(i + 1) % n].x, CORNERS[(i + 1) % n].y) - Vector2(CORNERS[i].x, CORNERS[i].y)).normalized()) > 0.9, "Ecke %d zu eng" % i)
-		var first := {"s": at, "from": ends[i], "dir": line.normalized(), "length": line.length(), "turn": 0.0}
-		_parts.append(first)
+		_append(at, ends[i], line.normalized(), 0.0)
 		at += line.length()
 		var arc := arcs[(i + 1) % n]
 		var length: float = arc["radius"] * absf(arc["turn"])
-		_parts.append({"s": at, "from": arc["from"], "dir": arc["dir"], "length": length, "turn": arc["turn"]})
+		_append(at, arc["from"], arc["dir"], signf(arc["turn"]) / arc["radius"])
 		at += length
 	return at
 
 
-static func _find(distance: float) -> Array:
-	var s := fposmod(distance, LENGTH)
-	for i in range(_parts.size() - 1, -1, -1):
-		if s >= _parts[i]["s"]:
-			return [_parts[i], s - _parts[i]["s"]]
-	return [_parts[0], 0.0]
+static func _append(at: float, from: Vector2, way: Vector2, bend: float) -> void:
+	_starts.append(at)
+	_from.append(from)
+	_way.append(way)
+	_bends.append(bend)
+	_middle.append(from + way.rotated(PI / 2.0) / bend if bend != 0.0 else Vector2.ZERO)
+
+
+static func _find(distance: float) -> int:
+	return _starts.bsearch(distance, false) - 1
 
 
 static func point_at(distance: float) -> Vector2:
-	var found := _find(distance)
-	var part: Dictionary = found[0]
-	var s: float = found[1]
-	var dir: Vector2 = part["dir"]
-	if part["turn"] == 0.0:
-		return part["from"] + dir * s
-	var turn: float = part["turn"]
-	var radius: float = part["length"] / absf(turn)
-	var middle: Vector2 = part["from"] + dir.rotated(signf(turn) * PI / 2.0) * radius
-	return middle + ((part["from"] as Vector2) - middle).rotated(s / radius * signf(turn))
+	var s := fposmod(distance, LENGTH)
+	var i := _find(s)
+	s -= _starts[i]
+	if _bends[i] == 0.0:
+		return _from[i] + _way[i] * s
+	return _middle[i] + (_from[i] - _middle[i]).rotated(s * _bends[i])
 
 
 static func direction_at(distance: float) -> Vector2:
-	var found := _find(distance)
-	var part: Dictionary = found[0]
-	return (part["dir"] as Vector2).rotated(part["turn"] * (found[1] as float) / (part["length"] as float))
+	var s := fposmod(distance, LENGTH)
+	var i := _find(s)
+	return _way[i].rotated((s - _starts[i]) * _bends[i])
 
 
 ## Bogenlänge zum Punkt auf dem Gleis, der at am nächsten liegt.

@@ -24,7 +24,7 @@ func setup(_sim: SimModule) -> void:
 	room.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
 	_shut.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_furnish()
-	StationWorks.build(self, simulation)
+	StationWorks.build(self, simulation.regions[&"attic"])
 	_build_light()
 	var puffs := []
 	for i in 9:
@@ -131,53 +131,43 @@ func _hatch(slope: TinMesh, at: Vector3, size: Vector2) -> void:
 	slope.box(Vector3(size.x, 0.25, 1.2), BEAM, at, Vector3.ZERO, Finish.WOOD)
 
 
-## Fertiges Modell mit eigenen Texturen, in echter Größe (1 m = 10 Einheiten).
-func _hero(name: String, at: Vector3, turn := 0.0, size := 1.0, tilt := Vector3.ZERO, shade := Color(0.8, 0.76, 0.72)) -> Node3D:
-	var node: Node3D = (load("res://models/%s/%s.gltf" % [name, name]) as PackedScene).instantiate()
-	node.scale = Vector3.ONE * 10.0 * size
-	node.position = at
-	node.rotation_degrees = Vector3(tilt.x, turn, tilt.z)
-	add_child(node)
-	for child in node.find_children("*", "MeshInstance3D", true, false):
-		for i in (child as MeshInstance3D).mesh.get_surface_count():
-			var material := (child as MeshInstance3D).mesh.surface_get_material(i) as BaseMaterial3D
-			if material:
-				material.metallic_specular = 0.35
-				material.albedo_color = shade
-	# Jedes Modell steht mit seiner tiefsten Stelle auf at.y.
-	var low := INF
-	for child in node.find_children("*", "MeshInstance3D", true, false):
-		var box: AABB = (child as MeshInstance3D).global_transform * (child as MeshInstance3D).mesh.get_aabb()
-		low = minf(low, box.position.y)
-	node.position.y += at.y - low
-	return node
-
-
+## Je Ecke ein Stück, damit die Kamera auslassen kann, was sie nicht sieht.
 func _furnish() -> void:
-	_hero("barrel_stove", STOVE + Vector3(0, 0.34, 0), -14)
-	# hinten an der Wand
-	_hero("wooden_bookshelf_worn", Vector3(-7, 0, -17.6), 4, 1.0, Vector3.ZERO, Color(0.42, 0.33, 0.27))
-	_hero("vintage_grandfather_clock_01", Vector3(-17.5, 0, -18.0), 12)
-	_hero("wooden_crate_02", Vector3(17.5, 0, -8.5), 62)
-	_hero("wooden_crate_01", Vector3(16.8, 4.6, -8.9), 14)
-	_hero("vintage_suitcase", Vector3(27.5, 0, 1.5), -62, 1.5)
-	_hero("GothicCabinet_01", Vector3(27, 0, -15), -20)
-	_hero("Rockingchair_01", Vector3(-4.5, 0, -11.5), 32, 1.05)
+	# Hinten an der Wand
+	(Furniture.new()
+		.put("wooden_bookshelf_worn", Vector3(-7, 0, -17.6), 4, 1.0, Vector3.ZERO, Color(0.42, 0.33, 0.27))
+		.put("vintage_grandfather_clock_01", Vector3(-17.5, 0, -18.0), 12)
+		.put("rockingchair_01", Vector3(-4.5, 0, -11.5), 32, 1.05)
+		.put("hanging_picture_frame_01", Vector3(-26, 7.0, -20.6))
+		.put("ornate_mirror_01", Vector3(9.6, 0, -19.3), 0, 1.3, Vector3(-9, 0, 0))
+		.build(self))
+	(Furniture.new()
+		.put("barrel_stove", STOVE + Vector3(0, 0.34, 0), -14)
+		.put("vintage_suitcase_01", Vector3(-6.8, 0, -6.4), 10, 1.0)
+		.put("vintage_suitcase_02", Vector3(-6.4, 5.65, -6.5), 24, 0.8)
+		.build(self))
+	(Furniture.new()
+		.put("wooden_crate_02", Vector3(17.5, 0, -8.5), 62)
+		.put("wooden_crate_01", Vector3(16.8, 4.6, -8.9), 14)
+		.put("vintage_suitcase_01", Vector3(27.5, 0, 1.5), -62, 1.1)
+		.put("gothiccabinet_01", Vector3(27, 0, -15), -20)
+		.build(self))
 	# Bett: das Gleis läuft darunter durch
-	_hero("old_bed_frame", Vector3(-31, 0, 7), 0)
-	_hero("ClassicNightstand_01", Vector3(-39, 0, 21), 90)
-	_hero("vintage_radio_transceiver", Vector3(-38.6, 7.0, 21), 80)
+	(Furniture.new()
+		.put("old_bed_frame", Vector3(-31, 0, 7))
+		.put("classicnightstand_01", Vector3(-39, 0, 21), 90)
+		.put("vintage_radio_transceiver", Vector3(-38.6, 7.0, 21), 80)
+		.put("woodenchair_01", Vector3(-22, 0, 9.5), 200, 0.55)
+		.build(self))
 	# In der Schleife
-	_hero("vintage_suitcase", Vector3(-6.8, 0, -6.4), 10, 1.5)
-	_hero("spinning_wheel_01", Vector3(14, 0, 9), 30)
-	_hero("WoodenChair_01", Vector3(-22, 0, 9.5), 200, 0.55)
-	_hero("vintage_oil_lamp", Vector3(8.4, 0, 9.5), 10, 0.75)
-	_hero("wine_bottles_01", Vector3(-15.5, 0, 0.4), 20)
-	_hero("mousetrap", Vector3(1.0, 0.0, 16.4), 70, 1.6)
-	_hero("cigarette_pack", Vector3(12.4, 0, 3.4), 65, 1.6, Vector3(-90, 0, 0))
-	_hero("cross_pein_hammer", Vector3(-6.2, 0, 15.8), 25, 1.2, Vector3(90, 0, 0))
-	_hero("ornate_mirror_01", Vector3(9.6, 0, -19.3), 0, 1.3, Vector3(-9, 0, 0))
-	_hero("hanging_picture_frame_01", Vector3(-26, 7.0, -20.6), 0, 1.0)
+	(Furniture.new()
+		.put("spinning_wheel_01", Vector3(14, 0, 9), 30)
+		.put("vintage_oil_lamp", Vector3(8.4, 0, 9.5), 10, 0.75)
+		.put("vintage_suitcase_01", Vector3(-6.4, 0, 8.6), 4, 0.75)
+		.put("mousetrap", Vector3(1.0, 0.0, 16.4), 70, 1.6)
+		.put("cigarette_pack", Vector3(12.4, 0, 3.4), 65, 1.6, Vector3(-90, 0, 0))
+		.put("cross_pein_hammer", Vector3(-12.6, 0, 17.6), 25, 1.2, Vector3(90, 0, 0))
+		.build(self))
 
 
 func _build_light() -> void:
@@ -207,11 +197,12 @@ func _build_light() -> void:
 	add_child(rim)
 	# Mondlicht aus der Dachluke
 	var moon := SpotLight3D.new()
-	moon.look_at_from_position(Vector3(16, 26, -14), Vector3(19, 0, 4))
+	moon.look_at_from_position(Vector3(16, 26, -14), Vector3(14, 0, 18))
 	moon.light_color = Color(0.5, 0.66, 1.0)
-	moon.light_energy = 16.0
-	moon.spot_range = 42.0
-	moon.spot_angle = 19.0
+	moon.light_energy = 7.0
+	moon.spot_range = 60.0
+	moon.spot_attenuation = 0.4
+	moon.spot_angle = 14.0
 	moon.light_cull_mask = 1
 	add_child(moon)
 

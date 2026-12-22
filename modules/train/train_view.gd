@@ -8,6 +8,7 @@ const LOCOMOTIVE_SCALE := 1.2
 const COUPLER_OVERHANGS: Array[float] = [1.02, 0.78]  ## vom Drehpunkt bis zum Kupplungshaken
 const COUPLER_HEIGHT := 0.46
 const SLEEPER_SPACING := 0.62
+const TRACK_SECTIONS := 10
 const INTERIOR_SCALE := 0.28
 const WAGON_FLOOR := 0.47
 const WAGON_LENGTH := 4.2
@@ -140,11 +141,15 @@ func _coupler(index: int, end: float) -> Vector3:
 func _build_track() -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 3
-	var track := TinMesh.new()
+	# In Abschnitten, damit nur das Gleis gezeichnet wird, das man sieht
+	var sections: Array[TinMesh] = []
+	for i in TRACK_SECTIONS:
+		sections.append(TinMesh.new())
 	var steps := roundi(TrackPath.LENGTH / 0.42)
 	var length := TrackPath.LENGTH / steps
 	for i in steps:
 		var s := (i + 0.5) * length
+		var track := sections[i * TRACK_SECTIONS / steps]
 		var direction := TrackPath.direction_at(s)
 		var turn := Vector3(0, rad_to_deg(atan2(direction.x, direction.y)), 0)
 		for side: float in [-GAUGE / 2.0, GAUGE / 2.0]:
@@ -158,6 +163,7 @@ func _build_track() -> void:
 	var sleepers := roundi(TrackPath.LENGTH / SLEEPER_SPACING)
 	for i in sleepers:
 		var s := TrackPath.LENGTH * i / sleepers
+		var track := sections[i * TRACK_SECTIONS / sleepers]
 		var direction := TrackPath.direction_at(s)
 		var at := TrackPath.point_at(s)
 		var angle := rad_to_deg(atan2(direction.x, direction.y)) + random.randf_range(-3, 3)
@@ -165,19 +171,21 @@ func _build_track() -> void:
 		track.box(Vector3(1.4 + random.randf_range(-0.08, 0.08), 0.085, 0.2), Color(0.3, 0.215, 0.16).darkened(random.randf_range(0.0, 0.4)), Vector3(at.x, 0.04, at.y), Vector3(0, angle, 0), Finish.WOOD)
 		for side: float in [-1.0, 1.0]:
 			track.box(Vector3(0.22, 0.012, 0.13), Color(0.35, 0.26, 0.2), Vector3(at.x, 0.087, at.y) + out * side * GAUGE / 2.0, Vector3(0, angle, 0))
-	track.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
+	for section in sections:
+		section.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _build_locomotive(_wheelbase: float) -> Node3D:
 	var frame := Node3D.new()
 	add_child(frame)
 	Works.locomotive().build(frame, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
+	_add_patches(frame, Works.locomotive_patches, Patina.Use.TRAIN)
 	_key = Figures.key().build(frame, Vector3(0, 1.4, 0.24), 0.0, Patina.Use.TRAIN)
 	_key.scale = Vector3.ONE * 0.62
 	_plume = Haze.plume(30, 5.5, 2.1, Color(0.4, 0.35, 0.31, 1.0))
 	_plume.position = Vector3(0, 2.0, -1.36)
 	frame.add_child(_plume)
-	var heavy := Works.paint(3) if Works.style == Works.Style.ANTIQUE else (Works.paint(1) if Works.style == Works.Style.BOILER else Works.IRON)
+	var heavy := (Works.IRON)
 	for z in Works.DRIVERS:
 		_add_axle(frame, Vector3(0, Works.DRIVER, z), Works.wheel(Works.DRIVER, heavy, 12, true), Works.DRIVER)
 	for z in Works.PONIES:
@@ -211,6 +219,7 @@ func _build_wagon(wheelbase: float) -> Node3D:
 	fixed.build(body, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
 	front.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL)
 	_add_part(boards.build(_shell, Vector3.ZERO, 0.0, Patina.Use.SHELL), 0, 0)
+	_add_patches(_shell, Works.wagon_patches, Patina.Use.SHELL)
 	_build_sign()
 	var chain := TinMesh.new()
 	for side: float in [-1.0, 1.0]:
@@ -225,7 +234,7 @@ func _build_wagon(wheelbase: float) -> Node3D:
 		_bogies.append(bogie)
 		Works.bogie().build(bogie, Vector3.ZERO, 0.0, Patina.Use.TRAIN)
 		for z: float in [-0.3, 0.3]:
-			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), Works.wheel(WHEEL_RADIUS, Works.paint(3) if Works.style == Works.Style.ANTIQUE else IRON, 8), WHEEL_RADIUS)
+			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), Works.wheel(WHEEL_RADIUS, IRON, 8), WHEEL_RADIUS)
 	assert(wheelbase < WAGON_LENGTH)
 	return body
 
@@ -241,7 +250,7 @@ func _build_sign() -> void:
 			letter.pixel_size = 0.0034
 			letter.outline_size = 0
 			letter.double_sided = false
-			letter.position = Vector3(0.12 + side * 0.02, WALL_TOP + (0.24 if Works.style == Works.Style.SCRAP else 0.43) + 0.27, side * (SIGN.length() / 2.0 - 0.5 - i) * 0.37)
+			letter.position = Vector3(0.12 + side * 0.02, WALL_TOP + (0.43) + 0.27, side * (SIGN.length() / 2.0 - 0.5 - i) * 0.37)
 			letter.rotation_degrees = Vector3(0, 90.0 * side, -9.0 if i == 4 else 0.0)
 			_shell.add_child(letter)
 			_letters.append(letter)
@@ -249,6 +258,12 @@ func _build_sign() -> void:
 
 func _add_part(node: Node3D, from: int, to: int) -> void:
 	_tier_parts.append({"node": node, "from": from, "to": to})
+
+
+## Ein Teil der Flicken verschwindet mit dem ersten Umbau, der Rest erst am Luxuszug.
+func _add_patches(parent: Node3D, make: Callable, use: Patina.Use) -> void:
+	for late: bool in [false, true]:
+		_add_part((make.call(late) as TinMesh).build(parent, Vector3.ZERO, 0.0, use), 0, int(late))
 
 
 ## Im Innenraum zeigt +X zur Lok und +Z zur offenen Seite, Maße in Figurengröße.
@@ -267,6 +282,7 @@ func _build_interior(body: Node3D) -> Node3D:
 	Works.interior(room, nailed, half, back, random)
 	TinMesh.place_mesh(interior, room.mesh())
 	_add_part(nailed.build(interior), 0, 0)
+	_add_patches(interior, Works.interior_patches.bind(back), Patina.Use.INSIDE)
 	_furnish(interior, back)
 	_light_interior(interior)
 	return interior
