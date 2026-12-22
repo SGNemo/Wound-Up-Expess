@@ -8,6 +8,7 @@ signal stirred(place: Vector3, back: bool)  ## etwas Großes ist passiert, alle 
 signal ordered(place: Vector3)  ## ein Gast steht vor der Theke und will etwas trinken
 
 const WALK_SPEED := 4.8
+const RUN_SPEED := 7.2
 const WALK_X := 9.95
 const DOOR_X := 10.45  ## Durchgang zwischen den Waggons
 const DOOR_Z := 0.95
@@ -180,8 +181,9 @@ func _walk(delta: float) -> void:
 			_change_wagon()
 			goal = _target
 	var way := goal - _position
-	# Zügig los, am Ziel kurz abbremsen.
-	_pace = move_toward(_pace, minf(WALK_SPEED, 0.6 + 7.0 * way.length()), delta * 14.0)
+	# Zügig los, am Ziel kurz abbremsen. Weite Wege rennt er.
+	var top := RUN_SPEED if _in_back != _target_in_back or way.length() > 9.0 else WALK_SPEED
+	_pace = move_toward(_pace, minf(top, 0.6 + 7.0 * way.length()), delta * 14.0)
 	if way.length() > 0.01:
 		_position = _position.move_toward(goal, _pace * delta)
 		stoker.heading = rad_to_deg(atan2(way.x, way.y))
