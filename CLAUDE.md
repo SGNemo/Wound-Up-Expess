@@ -8,7 +8,7 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Start mit Vorgaben: `godot --path . --rendering-method gl_compatibility -- --zustand=klein` (alle Parameter: `app/launch_options.gd`)
 - Test (gut 1 Minute): `godot --headless --script res://tests/run_tests.gd`, nur einzelne mit `-- --nur=winder,boni`
 - Wandertest der Gäste (kein Fenster, unter einer halben Minute): `godot --headless --script res://tests/roam_test.gd`
-- Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`, nur der Weg durch die Raten mit `-- --nur-schulden`
+- Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`, nur der Weg durch die Raten mit `-- --nur-schulden`, nur die Vorräte mit `-- --nur-vorrat`
 - Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`, nur ein Teil mit `--nur-waggon`, `--nur-kurt` oder `--nur-koffer`
 - Bilder aller Tafeln, in etwa einer Minute: `godot --script res://tools/tafeln.gd -- --bilder=ORDNER --nur=bar,menue`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
@@ -17,7 +17,7 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Messen (Windows, nur Release-Export): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
 - Nach frischem Klon oder neuem `class_name` einmal: `godot --headless --import`
 
-Tasten: WASD oder Klick laufen, 1 bis 9 zum Platz, Esc Menü, Leertaste Hauptaktion am Platz, Mausrad Zoom, Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
+Tasten: WASD oder Klick laufen, 1 bis 9 und 0 (der zehnte) zum Platz, Esc Menü, Leertaste Hauptaktion am Platz, Mausrad Zoom, Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
 
 ## Regeln
 - Nach jedem `git pull` muss `SPIELEN.cmd` das Spiel ohne weiteren Handgriff starten. Das gilt für jedes Paket und wird im Workflow `windows.yml` geprüft. Vor dem Mergen muss er grün sein. Neue Hauptordner mit Spieldateien in `tools/starten.ps1` (`Lies-Stand`) eintragen, neue Godot-Version samt Prüfsumme ebenda.
@@ -35,7 +35,7 @@ Tasten: WASD oder Klick laufen, 1 bis 9 zum Platz, Esc Menü, Leertaste Hauptakt
 - Herumlaufen und Zoomen sind reine Darstellung, solange sie im Spiel nichts bewirken.
 - Es gibt immer nur eine große Meldung (`Hud.announce`). Figuren und Möbel als `TinMesh` bauen, das spart Zeichenaufrufe. Was hinter geschlossenem Dach liegt, wird weder gezeichnet noch bewegt.
 - Messwerte nie schätzen. Nicht Gemessenes heißt „offen“.
-- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `roulette_game.gd`, `roulette_sim.gd`, `trip_sim.gd`, `boni.gd`, `debt_sim.gd`, `luggage_game.gd`, `luggage_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
+- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `roulette_game.gd`, `roulette_sim.gd`, `trip_sim.gd`, `boni.gd`, `debt_sim.gd`, `luggage_game.gd`, `luggage_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`, `pantry_sim.gd`.
 - Es muss immer auch ohne Glück vorangehen: Die Ratte (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
 - Look: verrostete Bruchbude voller Qualm, die durch Upgrades zum Luxuszug wird. Der kleine Zug fährt durch ein riesiges Haus. Gäste tragen Mantel und eine Tiermaske aus Blech, je Sorte ein eigenes Tier; nur der Heizer (Spieler) trägt Gasmaske. Nichts Glattes, Buntes, Niedliches. Anzeigen „Glut“: dunkle Tafeln, glimmende Zahlen, Farben aus `hud.gd`.
 - Oberfläche: Tafeln, Tasten und Balken nur über die Bausteine in `hud.gd` (`panel`, `button`, `toggle`, `bar`, `rule`, `icon`, `label`) und `TinCard`, nie eigene StyleBoxen. Das Aussehen steckt in `app/textures/plates.webp`, gemalt von `tools/plates.py`, gezeichnet von `Plate`; der Rahmen altert mit dem Zug (`Plate.set_tier`). Neues Zeichen = Gruppe unten in `app/icons.svg` plus Eintrag in `Hud.Icon`.
@@ -44,6 +44,8 @@ Tasten: WASD oder Klick laufen, 1 bis 9 zum Platz, Esc Menü, Leertaste Hauptakt
 - Schuldschein (`debt_sim.gd`): fünf Raten ohne Frist, jede schaltet etwas frei (Hausvorteil, Fundbüro, größere Koffer, Zugbrief). Neues, das man sich verdienen soll, gehört hier oder in die Bar.
 - Hausvorteil je Stellplatz (`TripSim.EDGES`, `edges`, vorgemerkt `planned_edges`): höher bringt mehr je Runde, aber Gäste bleiben kürzer. Keine Stufe darf immer die beste sein (Test prüft das).
 - Fundbüro (`modules/luggage`): Gebote sind verdeckt, der Inhalt steht schon beim Hinstellen fest und bleibt bis zum Deckel geheim (`Hud.hide_buttons`). Verlust höchstens das eigene Gebot. Die Hinweise müssen das beste Gebot ändern (Test prüft das). Sammelstücke: Eintrag in `LuggageSim.PIECES`, Bild in `pieces.svg` (gleiche Reihenfolge).
+- Vorräte (`modules/pantry`): Gäste kaufen unterwegs Essen, Trinken und Spielsets, einräumen muss der Spieler. Ein leeres Regal kostet nur den Verkauf und ändert an den Spielen nichts (Test prüft das). 12 Fächer verteilt der Zettel (`plan`), was gefragt ist, folgt aus `GuestType.tastes`. Einkauf und Preis wachsen mit `TripSim.share`. Zettel und Preisschild müssen eine Wahl bleiben (Test prüft das).
+- Ein Kauf fällt beim Losfahren und steht am Gast: `Guest.treat` (Ware oder `&""`), `treat_stop` (Abschnitt nach diesem Halt), `served` (war da oder aus). Geld und Vorrat sind damit verbucht, Ansichten zeigen es nur.
 - Oberflächen kommen alle aus `patina.gdshaderinc` (Materialien in `Patina`). `TinMesh` legt Farbe, Sorte und Rostneigung in die Eckpunkte; keine eigenen Materialien je Teil. `UpgradeSim.progress()` steuert Rost und Qualm stufenlos, `train_view.gd` tauscht bei `TIERS` ganze Teile aus (`_add_part`).
 - Wo etwas altert, folgt aus der Lage auf dem Blech, nie aus Zufallsflecken: `TinMesh` schreibt je Fläche Maß, Naht und Nietgröße in CUSTOM0/1 (`with_joint`), der Shader macht daraus Nieten, Schweißnähte, Kantenrost und Rostfahnen. `app/textures/skin*.webp` sind 7 Lagen untereinander (Rost, Blech, Holz, Stoff, Leder, Samt, Dielen), `chips.webp` ist die Abplatzmaske. Modelle in `app/props` haben Farben in den Eckpunkten und werden mit `TinMesh.prop` eingefügt.
 - Bauart des Zugs: genietet, anfangs voller geschweißter Flicken und vernagelter Fenster. Alles Blech am Zug steht in `works.gd`. Flicken gibt es früh und spät (`*_patches(late)`), beim Ausbau fallen sie nacheinander weg, die Nieten werden Messing.

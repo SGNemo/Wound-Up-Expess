@@ -34,6 +34,7 @@ func _roam(back: bool) -> void:
 	for id: StringName in UpgradeSim.ALL:
 		for k in 8:
 			sim.submit(&"upgrades", &"buy", {"id": String(id)})
+	sim.submit(&"pantry", &"fill")
 	sim.submit(&"trip", &"depart")
 	for k in 9:
 		sim.advance_to(trip.phase_end_usec + 1)
@@ -55,6 +56,8 @@ func _roam(back: bool) -> void:
 	var arrived := 0
 	var elsewhere := 0
 	var before := {}
+	var bought := {}  ## Gast -> seine Ware, bis er sie in der Hand hat
+	var got := 0
 	for i in roundi(SECONDS / STEP):
 		sim.advance_to(start + int(i * STEP * 1e6))
 		if i % 600 == 300 and not guests._aboard.is_empty():
@@ -77,7 +80,18 @@ func _roam(back: bool) -> void:
 				set_off.erase(one)
 				arrived += 1
 				elsewhere += int(one.spot.kind != GuestSpot.Kind.GAME)
+			if one.guest.served and one.guest.treat_stop == trip.stop_index and one.guest.treat != &"" and i * STEP < SECONDS - 90.0:
+				if one.figure.carry == one.guest.treat:
+					got += int(bought.erase(one.guest))
+				elif one.figure.carry == &"" and not bought.has(one.guest) and one.treat != &"":
+					bought[one.guest] = one.guest.treat
+			elif bought.has(one.guest) and one.figure.carry == bought[one.guest]:
+				bought.erase(one.guest)
+				got += 1
 			_check(not set_off.has(one) or (i - set_off[one]) * STEP < 70.0, "%s kommt nie an" % one.guest.type)
 	print("%s: %d Wege, davon %d an Sitz- und Stehplätze" % ["hinten" if back else "vorn", arrived, elsewhere])
+	for guest: TripSim.Guest in bought:
+		_check(not trip.guests.has(guest), "%s hat %s gekauft und nie bekommen" % [guest.type, bought[guest]])
+	print("  %d Käufe an der Bar abgeholt" % got)
 	_check(arrived >= 8 and elsewhere >= 3, "kaum jemand bewegt sich")
 	main.free()

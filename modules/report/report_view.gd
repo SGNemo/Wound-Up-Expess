@@ -131,6 +131,10 @@ func _write() -> void:
 	if favourite != &"":
 		_fact("Gäste an Bord", "%s, am häufigsten: %s" % [Hud.number(guests), _region.guest_types[favourite].name])
 	_fact("Fanden keinen Platz am Lieblingsspiel", Hud.number(missed) if missed > 0 else "niemand")
+	if report.sales > 0:
+		_fact("Essen, Trinken, Spielsets", "%s verkauft, +%s" % [Hud.number(TripReport.total(report.sold)), Hud.number(report.sales)])
+	if not report.short.is_empty():
+		_fact("Gingen am leeren Regal leer aus", Hud.number(TripReport.total(report.short)))
 	var luggage: LuggageSim = simulation.get_module(&"luggage")
 	if not luggage.cases.is_empty():
 		_fact("Koffer im Fundbüro", "%d von %d" % [luggage.cases.size(), luggage.shelf()])

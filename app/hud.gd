@@ -9,6 +9,7 @@ enum Icon {
 	SLOT, WHEEL, PIGGY, BAR, TABLES, KEY, RAT, OIL, GAUGE, STAKE,
 	TICKET, SEAT, WAGON, SPOTS, CHIP, MENU,
 	GUEST, CLOCK, CASE, HOUSE, PAPER, SAVE, LOAD, SMALL, DOOR, HELP,
+	PANTRY, DRINK, FOOD, CARDS,
 }
 
 const FONT := preload("res://app/fonts/Limelight.woff2")  ## Überschriften und Zahlen

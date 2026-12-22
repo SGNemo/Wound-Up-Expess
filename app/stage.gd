@@ -233,7 +233,7 @@ static func _clamp(point: Vector2) -> Vector2:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and is_inside() and not small and not scripted:
-		var called := hud.station_at(event.physical_keycode - KEY_0)
+		var called := hud.station_at(10 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_0)
 		if called:
 			walk_to(called)
 	if small or scripted or not event is InputEventMouseButton or not event.pressed:

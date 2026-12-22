@@ -81,7 +81,7 @@ func _run() -> void:
 			if _wants([place[0]]):
 				await _go(place[1])
 				await _picture(place[0])
-	if not _wants(["automat", "chancen", "bar", "sparschwein", "tische-vorn", "tische-hinten", "roulette", "aufzieher", "bonus", "meldung", "nachtkurier", "menue", "klein", "klein-bonus"]):
+	if not _wants(["automat", "chancen", "bar", "vorrat", "vorrat-voll", "sparschwein", "tische-vorn", "tische-hinten", "roulette", "aufzieher", "bonus", "meldung", "nachtkurier", "menue", "klein", "klein-bonus"]):
 		quit()
 		return
 	await _open(func() -> void:
@@ -93,10 +93,17 @@ func _run() -> void:
 		_sim.submit(&"trip", &"place", {"spot": 1, "game": "curve_roulette"})
 		_sim.submit(&"trip", &"auto", {"on": false})
 		_sim.buttons = 4_820)
-	for place: Array in [["automat", "Automat"], ["bar", "Bar"], ["sparschwein", "Sparschwein"], ["tische-vorn", "Tische vorn"], ["aufzieher", "Aufzieher"], ["tische-hinten", "Tische hinten"], ["roulette", "Roulette"]]:
+	for place: Array in [["automat", "Automat"], ["bar", "Bar"], ["vorrat", "Vorräte"], ["sparschwein", "Sparschwein"], ["tische-vorn", "Tische vorn"], ["aufzieher", "Aufzieher"], ["tische-hinten", "Tische hinten"], ["roulette", "Roulette"]]:
 		if _wants([place[0]]):
 			await _go(place[1])
 			await _picture(place[0])
+	if _wants(["vorrat-voll"]):
+		var purse := _sim.buttons
+		_sim.buttons = 400_000
+		_sim.submit(&"pantry", &"fill")
+		_sim.buttons = purse
+		await _go("Vorräte")
+		await _picture("vorrat-voll")
 	if _wants(["chancen"]):
 		await _go("Automat")
 		_button("Gewinnchancen").button_pressed = true

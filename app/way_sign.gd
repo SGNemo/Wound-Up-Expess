@@ -50,4 +50,4 @@ func _draw() -> void:
 	if calling and not here:
 		Hud.lamp(self, Vector2(size.x - 15, middle))
 	elif digit > 0:
-		Hud.write(self, str(digit), Rect2(size.x - 26, 0, 22, size.y), 16, Hud.DIM if here else Hud.FAINT)
+		Hud.write(self, str(digit % 10), Rect2(size.x - 26, 0, 22, size.y), 16, Hud.DIM if here else Hud.FAINT)
