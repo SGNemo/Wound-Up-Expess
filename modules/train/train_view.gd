@@ -341,9 +341,7 @@ func _build_interior(body: Node3D, index: int) -> Node3D:
 ## Der zweite Waggon stand lange auf dem Abstellgleis. Den Rest bringen Roulette und Stellplätze mit.
 func _furnish_back(interior: Node3D, back: float) -> void:
 	var junk := TinMesh.new()
-	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(6.7, 0.02, -1.35), Vector3(0, 12, 0), 0.9)
 	junk.prop(preload("res://app/props/barrel_02.res"), Vector3(-7.0, 0.02, 1.2), Vector3(0, 40, 0), 0.75, Color(1.6, 0.7, 0.3))
-	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(6.75, 0.75, -1.3), Vector3(84, 20, 0), 0.7)
 	_add_part(junk.build(interior), 0, 0)
 	_lay_carpets(interior, back)
 

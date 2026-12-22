@@ -23,8 +23,20 @@ const WORST_MOOD := 0.5
 const RUSH := 1.5  ## mehr Wartende auf der Strecke mit Andrang
 const WIND_SECONDS := 30  ## so lange braucht der Aufzieher am Schlüssel
 
+## Hausvorteil je Stellplatz: Name, Faktor auf den üblichen Vorteil des Spiels und wie viele Halte
+## ein Gast an seinem Lieblingsspiel bleibt, gemessen am Üblichen. Bei Andrang rücken Neue nach,
+## dann lohnt sich Gier. Bleiben Plätze leer, hält Großzügigkeit die Gäste am Tisch.
+const EDGES: Array[Dictionary] = [
+	{"name": "Großzügig", "factor": 0.9, "stay": 1.5},
+	{"name": "Üblich", "factor": 1.0, "stay": 1.0},
+	{"name": "Gesalzen", "factor": 1.2, "stay": 0.6},
+	{"name": "Unverschämt", "factor": 1.5, "stay": 0.25},
+]
+const USUAL := 1
+
 ## Spiel je Stellplatz, auch für die, die noch fehlen.
 var tables: Array[StringName] = [&"slot", &"slot", &"curve_roulette", &"slot", &"slot"]
+var edges: Array[int] = [USUAL, USUAL, USUAL, USUAL, USUAL]  ## je Stellplatz, Platz in EDGES
 var route := &"grand"
 var only_fitting := false  ## Einstiegsregel: nur wer einen Platz an seinem Spiel findet
 var rush := &""  ## Strecke, auf der bei der nächsten Fahrt mehr los ist
@@ -49,6 +61,7 @@ var auto := true  ## der Aufzieher zieht nach jeder Fahrt wieder auf; ohne ihn o
 ## Was der Aufzieher am Ziel umstellt, leer = alles bleibt.
 var planned_route := &""
 var planned_tables: Array[StringName] = []
+var planned_edges: Array[int] = []
 
 var boni: Array[StringName] = []  ## fahren bis zum Ziel mit
 var offer: Array[StringName] = []  ## stehen gerade zur Wahl, bis zum nächsten Halt
@@ -114,8 +127,22 @@ func next_tables() -> Array[StringName]:
 	return tables if planned_tables.is_empty() else planned_tables
 
 
-## "depart": Zug aufziehen und losfahren. "route" mit {"id"} und "place" mit {"spot", "game"}
-## gelten sofort, wenn er steht, sonst ab der nächsten Fahrt (siehe can_plan).
+func next_edges() -> Array[int]:
+	return edges if planned_edges.is_empty() else planned_edges
+
+
+## Die Stellschrauben gibt das Sparschwein für die erste Rate heraus.
+static func has_edges(simulation: Simulation) -> bool:
+	return DebtSim.paid_of(simulation) >= DebtSim.EDGES
+
+
+## So viele Halte bleibt ein Gast, der sein Spiel an einem Tisch mit diesem Hausvorteil findet.
+static func stay(type: Region.GuestType, edge: int) -> int:
+	return maxi(1, roundi(type.legs_happy * EDGES[edge]["stay"]))
+
+
+## "depart": Zug aufziehen und losfahren. "route" mit {"id"} "place" mit {"spot", "game"}
+## und "edge" mit {"spot", "level"} (Platz in EDGES) gelten sofort, wenn er steht, sonst ab der nächsten Fahrt (siehe can_plan).
 ## "rule" mit {"only_fitting"}, "auto" mit {"on"}: ob der Aufzieher weitermacht, "bonus" mit {"id"}:
 ## eins aus offer, "wish" mit {"id"}: setzt einen Bonus an die Spitze der Vorgabe,
 ## "report_read": Bericht gelesen.
@@ -143,6 +170,19 @@ func handle(simulation: Simulation, action: StringName, args: Dictionary) -> boo
 			var wanted := next_tables().duplicate()
 			wanted[spot] = game
 			planned_tables = wanted if wanted != tables else ([] as Array[StringName])
+			return true
+		&"edge":
+			var spot: Variant = args.get("spot")
+			var level: Variant = args.get("level")
+			if not has_edges(simulation) or not can_plan(simulation) or not spot is int or spot < 0 or spot >= spots(simulation) \
+					or not level is int or level < 0 or level >= EDGES.size():
+				return false
+			if phase == Phase.WAITING:
+				edges[spot] = level
+				return true
+			var wanted := next_edges().duplicate()
+			wanted[spot] = level
+			planned_edges = wanted if wanted != edges else ([] as Array[int])
 			return true
 		&"rule":
 			if not args.get("only_fitting") is bool:
@@ -313,7 +353,8 @@ func _weigh_boni() -> void:
 
 ## Eine Fahrt kostet nie Knöpfe, auch wenn die Gäste Glück hatten.
 func _finish(simulation: Simulation) -> void:
-	last_income = roundi(maxi(till, 0) * (1.0 + SEAT_BONUS * UpgradeSim.level_of(simulation, &"seats")))
+	var share := 1.0 + SEAT_BONUS * UpgradeSim.level_of(simulation, &"seats")
+	last_income = roundi(maxi(till, 0) * share * DebtSim.income_factor(simulation) * LuggageSim.income_factor(simulation))
 	simulation.buttons += last_income
 	records[route] = last_income
 	_write_report()
@@ -330,6 +371,12 @@ func _finish(simulation: Simulation) -> void:
 	if not planned_tables.is_empty():
 		tables = planned_tables
 		planned_tables = []
+	if not planned_edges.is_empty():
+		edges = planned_edges
+		planned_edges = []
+	var luggage: LuggageSim = simulation.get_module(&"luggage")
+	if luggage:
+		luggage.collect(simulation)
 	phase = Phase.WAITING
 	phase_start_usec = phase_end_usec
 	phase_end_usec = phase_end_usec + WIND_SECONDS * 1_000_000 if auto and has_winder(simulation) else NEVER
@@ -394,7 +441,7 @@ func _board() -> void:
 			if seat < 0:
 				continue
 		_taken |= 1 << seat
-		var guest := Guest.new(id, type, type.purse, stop_index + (type.legs_happy if happy else type.legs_bored), seat, happy)
+		var guest := Guest.new(id, type, type.purse, stop_index + (stay(type, edges[seat / SEATS]) if happy else type.legs_bored), seat, happy)
 		guest.since = played if happy else ridden
 		_bored += int(not happy)
 		_next_exit = mini(_next_exit, guest.leaves_at) if not guests.is_empty() else guest.leaves_at
@@ -439,9 +486,10 @@ func _let_out(simulation: Simulation, everyone: bool) -> void:
 		var type := guest.kind
 		var seconds := played - guest.since if guest.happy else (ridden - guest.since) * type.bored_pace * _awake * _pace
 		var game := tables[guest.seat / SEATS]
+		var edge: float = EDGES[edges[guest.seat / SEATS]]["factor"]
 		var odds: PayTable = simulation.games[game].guest_table
 		var stake := roundi(type.stake * _bolder.get(game, 1.0))
-		till -= maxi(odds.net_of_rounds(int(seconds / type.round_seconds), stake, rng), -guest.purse) - _tip
+		till -= maxi(odds.net_of_rounds(int(seconds / type.round_seconds), stake, rng, edge), -guest.purse) - _tip
 	guests = staying
 
 
@@ -478,7 +526,13 @@ func save_state() -> Dictionary:
 		"unlocked": unlocked,
 	})
 	state.merge(solo_state())
+	state.merge(edge_state())
 	return state
+
+
+## Der Teil, der mit dem Hausvorteil dazukam.
+func edge_state() -> Dictionary:
+	return {"edges": edges.duplicate(), "planned_edges": planned_edges.duplicate()}
 
 
 ## Der Teil des Standes, der mit Strecken und Stellplätzen dazukam.
@@ -544,6 +598,8 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 	records = TripReport.from_text(data["records"])
 	missed = TripReport.from_text(data["missed"])
 	_load_solo(data, simulation)
+	edges = _levels(data["edges"])
+	planned_edges = _levels(data["planned_edges"]) if not data["planned_edges"].is_empty() else ([] as Array[int])
 	_bored = 0
 	_taken = 0
 	waiting.clear()
@@ -562,6 +618,13 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 		guests.append(guest)
 	_next_exit = 0
 	_set_next_event(simulation)
+
+
+static func _levels(saved: Array) -> Array[int]:
+	var result: Array[int] = []
+	for spot in MAX_SPOTS:
+		result.append(clampi(int(saved[spot]), 0, EDGES.size() - 1) if spot < saved.size() else USUAL)
+	return result
 
 
 func _load_solo(data: Dictionary, simulation: Simulation) -> void:

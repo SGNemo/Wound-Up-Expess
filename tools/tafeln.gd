@@ -63,6 +63,24 @@ func _run() -> void:
 			_sim.buttons = 48_200)
 		await _go("Sparschwein")
 		await _picture("luxus")
+	if _wants(["schuldschein", "stellschrauben", "fundbuero"]):
+		await _open(func() -> void:
+			_sim.buttons = 9_000_000
+			_sim.submit(&"trip", &"depart")
+			_finish_trip()
+			for id: String in ["wagon", "winder", "spots"]:
+				_sim.submit(&"upgrades", &"buy", {"id": id})
+			_sim.submit(&"trip", &"auto", {"on": false})
+			for i in 2:
+				_sim.submit(&"debt", &"pay")
+			for i in 4:
+				_sim.submit(&"trip", &"depart")
+				_finish_trip()
+			_sim.buttons = 48_200)
+		for place: Array in [["schuldschein", "Schuldschein"], ["stellschrauben", "Tische vorn"], ["fundbuero", "Fundbüro"]]:
+			if _wants([place[0]]):
+				await _go(place[1])
+				await _picture(place[0])
 	if not _wants(["automat", "chancen", "bar", "sparschwein", "tische-vorn", "tische-hinten", "roulette", "aufzieher", "bonus", "meldung", "nachtkurier", "menue", "klein", "klein-bonus"]):
 		quit()
 		return
@@ -133,6 +151,9 @@ func _open(prepare: Callable) -> void:
 	_sim = _main.simulation
 	_trip = _sim.get_module(&"trip")
 	prepare.call()
+	var story: StorySim = _sim.get_module(&"story")
+	while story.pending(_sim) != &"":  # sonst redet das nächste Kapitel ins Bild
+		_sim.submit(&"story", &"told", {"id": String(story.pending(_sim))})
 	if not _sharp:
 		root.scaling_3d_scale = 0.35
 	root.add_child(_main)
