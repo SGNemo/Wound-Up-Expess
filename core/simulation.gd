@@ -2,7 +2,7 @@ class_name Simulation
 extends RefCounted
 ## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit, Ereignisse und Befehle.
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 var now_usec: int = 0
 var buttons: int = 0  ## Knöpfe, die Spielwährung
@@ -13,6 +13,7 @@ var regions: Dictionary[StringName, Region] = {}
 
 var _seed: int
 var _modules: Dictionary[StringName, SimModule] = {}
+var _order: Array[SimModule] = []  ## dieselben Module, ohne Umweg über das Wörterbuch
 
 
 func _init(game_seed: int = 0) -> void:
@@ -22,6 +23,7 @@ func _init(game_seed: int = 0) -> void:
 func add_module(id: StringName, module: SimModule) -> void:
 	assert(not _modules.has(id), "Modul doppelt: %s" % id)
 	_modules[id] = module
+	_order.append(module)
 	module.rng.seed = ("%d/%s" % [_seed, id]).hash()
 	module.advance_to(self)
 
@@ -38,7 +40,7 @@ func advance_to(usec: int) -> void:
 	while true:
 		var next: SimModule = null
 		var at := target + 1
-		for module: SimModule in _modules.values():
+		for module in _order:
 			if module.next_event_usec < at:
 				at = module.next_event_usec
 				next = module
@@ -49,7 +51,7 @@ func advance_to(usec: int) -> void:
 		revision += 1
 		assert(next.next_event_usec > at, "Ereignis kommt nicht voran")
 	now_usec = target
-	for module: SimModule in _modules.values():
+	for module in _order:
 		module.advance_to(self)
 
 
@@ -80,6 +82,8 @@ func save_state() -> Dictionary:
 
 ## Module, die im Spielstand fehlen, behalten ihren Anfangszustand.
 func load_state(data: Dictionary) -> void:
+	if int(data["version"]) < 2:
+		data = _from_version_1(data)
 	now_usec = int(data["now_usec"])
 	buttons = int(data["buttons"])
 	for id in _modules:
@@ -87,5 +91,21 @@ func load_state(data: Dictionary) -> void:
 		if not saved.is_empty():
 			_modules[id].rng.state = String(saved["rng"]).to_int()
 			_modules[id].load_state(saved, self)
-	for module: SimModule in _modules.values():
+	for module in _order:
 		module.advance_to(self)
+
+
+## Version 2 rechnet mit zehnmal so vielen Knöpfen, Automat und Staubmaus sind neu.
+static func _from_version_1(old: Dictionary) -> Dictionary:
+	var data := old.duplicate(true)
+	data["buttons"] = data["buttons"] * 10
+	var modules: Dictionary = data["modules"]
+	modules.erase("slot")
+	if modules.has("trip"):
+		var trip: Dictionary = modules["trip"]
+		trip["till"] *= 10
+		trip["last_income"] *= 10
+		for guest: Array in trip["guests"]:
+			guest[1] *= 10
+	modules["mouse"] = {"stored": 0.0, "since_usec": data["now_usec"], "rng": "1"}
+	return data

@@ -45,29 +45,30 @@ func _run() -> void:
 	_check(not stage.scripted, "Geschichte endet nicht")
 
 	await _wait(0.6)
-	_check(stage.active != null and stage.active.title == "Alter Automat", "Schaffner nicht am Automaten")
-	await _click_button("3")
+	_check(stage.active != null and stage.active.title == "Automat", "Schaffner nicht am Automaten")
+	await _click_button("30")
 	await _picture("03-automat")
 	_key(KEY_SPACE, true)
 	await _wait(0.5)
 	_key(KEY_SPACE, false)
-	_check(_slot.last_stake == 3 and _slot.ready_usec > 0, "Leertaste dreht nicht mit Einsatz 3")
+	_check(_slot.last_stake == 30 and _slot.ready_usec > 0, "Leertaste dreht nicht mit Einsatz 30")
 	await _picture("04-walzen")
-	await _wait(3.2)
+	await _wait(7.0)
 	var first_spin := _slot.ready_usec
-	_mouse(MOUSE_BUTTON_LEFT, _center("Hebel ziehen"), true)
-	await _wait(4.0)
-	_mouse(MOUSE_BUTTON_LEFT, _center("Hebel ziehen"), false)
+	_mouse(MOUSE_BUTTON_LEFT, _center("Drehen"), true)
+	await _wait(7.0)
+	_mouse(MOUSE_BUTTON_LEFT, _center("Drehen"), false)
 	_check(_slot.ready_usec > first_spin + SlotSim.SPIN_USEC * 3 / 2, "Taste halten dreht nicht weiter")
-	await _wait(2.5)
+	await _wait(5.6)
 	var guard := 0
-	while _slot.last_multiplier < 3 and guard < 60:
+	while _slot.last_payout < 2 * _slot.last_stake and guard < 60:
 		guard += 1
-		_main.skip(3.0)
+		_main.skip(7.0)
 		await process_frame
 		await process_frame
-		await _click_button("Hebel ziehen")
-	await _wait(2.6)
+		if _slot.free_left == 0:
+			await _click_button("Drehen")
+	await _wait(3.0)
 	while _sim.now_usec < _slot.ready_usec:
 		await process_frame
 	await _wait(0.35)
@@ -76,10 +77,24 @@ func _run() -> void:
 
 	# Den Rest des Anfangs vorspulen.
 	while not _trip.can_depart(_sim):
-		_sim.submit(&"slot", &"spin", {"stake": clampi(_sim.buttons / 4, 1, 3)})
-		_main.skip(3.0)
-		await process_frame
+		_sim.submit(&"mouse", &"collect")
+		_sim.submit(&"slot", &"spin", {"stake": 30 if _sim.buttons >= 200 else 10})
+		_main.skip(7.0)
+		_sim.advance_to(_sim.now_usec + 7_000_000)
 	await _wait(3.5)
+	await _click_button("Bar")
+	await _wait(2.5)
+	await _picture("05b-bar")
+	var before := _sim.buttons
+	await _click_button("Einsammeln")
+	_check(_sim.buttons > before, "Staubmaus liefert nichts ab")
+	await _click(_card_center("mouse"))
+	_check(UpgradeSim.level_of(_sim, &"mouse") == 1, "Verbesserung nicht gekauft")
+	while not _trip.can_depart(_sim):
+		_main.skip(60.0)
+		await process_frame
+		_sim.submit(&"mouse", &"collect")
+	await _wait(3.0)
 	print("Knöpfe %d nach %.1f Minuten" % [_sim.buttons, _sim.now_usec / 60e6])
 	_check(_main.hud.visible_buttons() == _sim.buttons, "Anzeige %d statt %d" % [_main.hud.visible_buttons(), _sim.buttons])
 	await _click_button("Sparschwein")
@@ -146,6 +161,11 @@ func _skip_to(phase: TripSim.Phase) -> void:
 func _click_button(text: String) -> void:
 	await process_frame
 	await _click(_center(text))
+
+
+func _card_center(id: String) -> Vector2:
+	var card: Button = _main.find_children(id, "Button", true, false)[0]
+	return root.get_final_transform() * card.get_global_rect().get_center()
 
 
 ## Mitte der sichtbaren Taste in Fensterpunkten.

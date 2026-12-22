@@ -3,13 +3,15 @@ extends RefCounted
 ## Eine Zeile pro Modul-Ordner. Alles außer "id" darf fehlen:
 ## "sim" Regeln, "game" Quoten eines Spiels, "region" Halte und Gäste, "view" Darstellung.
 
-const START_BUTTONS := 10
+const START_BUTTONS := 200
 
 const MODULES: Array[Dictionary] = [
 	{"id": &"attic", "region": "res://modules/attic/attic_region.gd", "view": "res://modules/attic/attic_view.gd"},
 	{"id": &"train", "sim": "res://modules/train/train_sim.gd", "view": "res://modules/train/train_view.gd"},
 	{"id": &"slot", "game": "res://modules/slot/slot_game.gd", "sim": "res://modules/slot/slot_sim.gd", "view": "res://modules/slot/slot_view.gd"},
 	{"id": &"trip", "sim": "res://modules/trip/trip_sim.gd", "view": "res://modules/trip/trip_view.gd"},
+	{"id": &"mouse", "sim": "res://modules/mouse/mouse_sim.gd"},
+	{"id": &"upgrades", "sim": "res://modules/upgrades/upgrade_sim.gd", "view": "res://modules/upgrades/upgrades_view.gd"},
 	{"id": &"story", "view": "res://modules/story/story_view.gd"},
 ]
 

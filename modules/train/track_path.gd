@@ -3,8 +3,8 @@ extends RefCounted
 ## Ovale Schiene: zwei Geraden, zwei Halbkreise. Punkte sind (x, z) in Szeneneinheiten
 ## (1 Einheit = 10 cm). Alles in geschlossener Form, darum exakt nach Bogenlänge.
 
-const STRAIGHT := 6.0
-const RADIUS := 3.2
+const STRAIGHT := 7.0
+const RADIUS := 3.8
 const LENGTH := 2.0 * STRAIGHT + TAU * RADIUS
 
 

@@ -1,11 +1,11 @@
 extends ModuleView
 ## Kurzer Einstieg in die Geschichte. Läuft nur, solange noch nichts gespielt wurde.
 
-const LINES: Array[Dictionary] = [
-	{"text": "Tock. Irgendwo auf dem Dachboden springt eine Feder an. Du wachst auf: Blech, Mütze, Trillerpfeife. Ein Schaffner."},
-	{"text": "Dein Zug steht noch da. Das Kind, dem er gehört hat, nicht. Also fährst du los und suchst es. Nur fehlt der Schlüssel zum Aufziehen."},
-	{"speaker": "Sparschwein", "station": "Sparschwein", "text": "„Suchst du den hier? %d Knöpfe, dann gehört er dir. Ich bin ein Sparschwein, kein Schenkschwein.“" % TripSim.FIRST_DEPARTURE_PRICE},
-	{"speaker": "Sparschwein", "station": "Alter Automat", "text": "„Zehn leih ich dir. Der alte Automat da drüben ist kaputt, er zahlt zu viel. Hol dir den Rest, bevor es jemand merkt.“"},
+var _lines: Array[Dictionary] = [
+	{"text": "Tock. Irgendwo auf dem Dachboden springt eine Feder an. Du wachst auf: Blech, Frack, Mütze. Ein Schaffner."},
+	{"text": "Dein Casino-Zug steht noch da. Das Kind, dem er gehört hat, nicht. Also fährst du los und suchst es. Nur fehlt der Schlüssel zum Aufziehen."},
+	{"speaker": "Sparschwein", "station": "Sparschwein", "text": "„Suchst du den hier? %s Knöpfe, dann gehört er dir. Ich bin ein Sparschwein, kein Schenkschwein.“" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE)},
+	{"speaker": "Sparschwein", "station": "Automat", "text": "„Zweihundert leih ich dir. Der alte Automat klemmt und zahlt zu viel, nutz das aus. Und wenn das Glück streikt: Die Staubmaus an der Bar findet immer ein paar Knöpfe.“"},
 ]
 
 var _line := -1
@@ -31,12 +31,12 @@ func refresh(_delta: float) -> void:
 
 func _next() -> void:
 	_line += 1
-	if _line == LINES.size():
+	if _line == _lines.size():
 		stage.hud.end_story()
 		stage.scripted = false
 		return
-	var line := LINES[_line]
+	var line := _lines[_line]
 	for station in stage.stations:
 		if station.title == line.get("station", ""):
 			stage.walk_to(station)
-	stage.hud.tell(line.get("speaker", ""), line["text"], _next, "Los geht’s" if _line == LINES.size() - 1 else "Weiter")
+	stage.hud.tell(line.get("speaker", ""), line["text"], _next, "Los geht’s" if _line == _lines.size() - 1 else "Weiter")

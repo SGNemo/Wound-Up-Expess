@@ -18,11 +18,14 @@ func _init() -> void:
 	_test_first_departure()
 	_test_departure_is_always_reachable()
 	_test_slot_rules()
+	_test_slot_odds()
+	_test_upgrades_and_mouse()
 	_test_guests_and_seats()
 	_test_favorite_game_matters()
 	_test_guest_mode_matches_single_rounds()
 	_test_save_and_continue()
 	_test_save_file()
+	_test_old_save()
 	_test_offline_month_is_fast()
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK")
 	quit(1 if _failures else 0)
@@ -158,7 +161,7 @@ func _test_game_depends_only_on_time() -> void:
 			while simulation.now_usec < at:
 				simulation.advance_to(mini(simulation.now_usec + random.randi_range(1, max_step), at))
 			_check(simulation.submit(&"trip", &"depart"), "Abfahrt abgelehnt")
-			_check(simulation.submit(&"slot", &"spin", {"stake": 2}), "Dreh abgelehnt")
+			_check(simulation.submit(&"slot", &"spin", {"stake": 20}), "Dreh abgelehnt")
 		simulation.advance_to(simulation.now_usec + 500_000_000)
 		results.append(_state(simulation))
 	for result in results:
@@ -202,48 +205,142 @@ func _test_first_departure() -> void:
 	_check(simulation.submit(&"trip", &"depart"), "zweite Abfahrt nicht kostenlos")
 
 
-## Schlechtestes Spiel (immer kleinster oder immer größter Einsatz): Man kommt trotzdem los.
+## Auch wer immer den kleinsten oder immer den größten Einsatz spielt und Pech hat,
+## kommt los: Die Staubmaus sucht unabhängig vom Glück.
 func _test_departure_is_always_reachable() -> void:
 	print("Niemand bleibt vor der ersten Abfahrt stecken")
 	for game_seed in 60:
 		var simulation := ModuleRegistry.create_simulation(game_seed)
 		var trip: TripSim = simulation.get_module(&"trip")
 		var slot: SlotSim = simulation.get_module(&"slot")
-		var stake_limit := 1 if game_seed % 2 == 0 else SlotSim.MAX_STAKE
-		for spin in 3000:
-			if trip.can_depart(simulation):
-				break
-			var stake := clampi(simulation.buttons, 1, stake_limit)
+		var found := 0
+		while simulation.now_usec < HOUR_USEC and not trip.can_depart(simulation):
+			var before := simulation.buttons
+			simulation.submit(&"mouse", &"collect")
+			found += simulation.buttons - before
+			before = simulation.buttons
+			var stake := 30 if game_seed % 2 == 1 and simulation.buttons >= 30 else 10
 			_check(simulation.submit(&"slot", &"spin", {"stake": stake}), "Dreh abgelehnt, Knöpfe %d" % simulation.buttons)
 			_check(simulation.buttons >= 0, "Knöpfe im Minus")
-			_check(simulation.buttons + slot.hoard == ModuleRegistry.START_BUTTONS + SlotSim.HOARD, "Knöpfe entstehen aus dem Nichts")
-			simulation.advance_to(simulation.now_usec + SlotSim.SPIN_USEC)
+			simulation.advance_to(slot.ready_usec)
 		_check(trip.can_depart(simulation), "Startwert %d steckt fest" % game_seed)
+	# Ganz ohne Automat.
+	var patient := ModuleRegistry.create_simulation(1)
+	patient.advance_to(HOUR_USEC / 2)
+	_check(patient.submit(&"mouse", &"collect") and patient.buttons >= TripSim.FIRST_DEPARTURE_PRICE, "Staubmaus allein reicht nicht")
 
 
 func _test_slot_rules() -> void:
-	print("Automat: Einsatzgrenze, Tempo, leer")
+	print("Automat: Einsätze, Tempo, Linien, Freispiele")
 	var simulation := _rich()
 	var slot: SlotSim = simulation.get_module(&"slot")
 	var before := _state(simulation)
-	for bad: Variant in [0, -5, SlotSim.MAX_STAKE + 1, 1.5, "1", null]:
+	for bad: Variant in [0, -10, 15, SlotSim.STAKES[SlotSim.START_STAKES], 10.0, "10", null]:
 		_check(not simulation.submit(&"slot", &"spin", {"stake": bad}), "Einsatz %s angenommen" % bad)
 	_check(_state(simulation) == before, "abgelehnter Befehl ändert den Stand")
-	_check(simulation.submit(&"slot", &"spin", {"stake": 1}), "Dreh abgelehnt")
-	_check(not simulation.submit(&"slot", &"spin", {"stake": 1}), "zweiter Dreh bei laufenden Walzen")
-	simulation.advance_to(SlotSim.SPIN_USEC)
-	simulation.buttons = 1
-	_check(not simulation.submit(&"slot", &"spin", {"stake": 2}), "mehr gesetzt als vorhanden")
-	simulation.buttons = 100_000
-	var full := simulation.buttons + slot.hoard
-	for spin in 20_000:
-		if slot.is_empty():
-			break
-		simulation.advance_to(slot.ready_usec)
-		simulation.submit(&"slot", &"spin", {"stake": SlotSim.MAX_STAKE})
-	_check(slot.hoard == 0 and simulation.buttons == full, "Automat gibt nicht genau seinen Vorrat her")
+	_check(simulation.submit(&"slot", &"spin", {"stake": 10}), "Dreh abgelehnt")
+	_check(not simulation.submit(&"slot", &"spin", {"stake": 10}), "zweiter Dreh bei laufenden Walzen")
 	simulation.advance_to(slot.ready_usec)
-	_check(not simulation.submit(&"slot", &"spin", {"stake": 1}), "leerer Automat spielt weiter")
+	simulation.buttons = 9
+	_check(not simulation.submit(&"slot", &"spin", {"stake": 20}), "mehr gesetzt als vorhanden")
+	simulation.buttons = 1_000_000
+	var bonus_rounds := 0
+	for spin in 4000:
+		var held := simulation.buttons
+		var free := slot.free_left
+		var losses := slot.pressure
+		simulation.advance_to(slot.ready_usec)
+		_check(simulation.submit(&"slot", &"spin", {"stake": 20}), "Dreh abgelehnt")
+		_check(slot.last_free == (free > 0), "Freispiel nicht erkannt")
+		_check(simulation.buttons == held + slot.last_payout - (0 if free > 0 else 20), "Abrechnung stimmt nicht")
+		_check(slot.pressure < SlotSim.PRESSURE_FULL, "Kessel läuft über")
+		if free == 0 and slot.last_award > 0:
+			bonus_rounds += 1
+			_check(slot.pressure == 0 and slot.free_left == slot.last_award, "Freispiele nicht gutgeschrieben")
+		elif free == 0:
+			_check(slot.pressure == losses + int(slot.last_payout == 0), "Kessel zählt falsch")
+	_check(bonus_rounds > 40, "nur %d mal Freispiele" % bonus_rounds)
+
+	var w := SlotGame.WILD
+	var grid := PackedInt32Array([0, 3, 1, 1, w, 0, 0, 3, 1, 1, 4, 0, 0, 5, 1])
+	var hits := SlotGame.hits(grid)
+	_check(hits.size() == 1 and hits[0] == PackedInt32Array([0, SlotGame.BELL, 3, SlotGame.PAYS[SlotGame.BELL][0]]), "Linie mit Joker falsch: %s" % [hits])
+	grid.fill(SlotGame.TICKET)
+	_check(SlotGame.hits(grid).is_empty(), "Fahrscheine zahlen auf Linien")
+
+
+## Rückzahlung des Automaten: anfangs über 100 %, danach mit Hausvorteil, auch voll ausgebaut.
+func _test_slot_odds() -> void:
+	print("Automat zahlt, was er soll")
+	for setup: Array in [[true, 0, 1.05, 1.45], [false, 0, 0.7, 0.87], [false, 9, 0.8, 0.99]]:
+		var simulation := _rich(3)
+		var slot: SlotSim = simulation.get_module(&"slot")
+		var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
+		for id: StringName in [&"pressure", &"tickets"]:
+			upgrades.levels[id] = mini(setup[1], UpgradeSim.ALL[id]["levels"])
+		var paid := 0
+		var won := 0
+		for spin in 120_000:
+			slot.hoard = SlotSim.HOARD if setup[0] else 0
+			simulation.buttons = 1000
+			simulation.advance_to(slot.ready_usec)
+			simulation.submit(&"slot", &"spin", {"stake": 10})
+			paid += 0 if slot.last_free else 10
+			won += slot.last_payout
+		var rate := float(won) / paid
+		print("  Vorrat %s, Stufe %d: %.1f %%" % [setup[0], setup[1], rate * 100.0])
+		_check(rate > setup[2] and rate < setup[3], "Rückzahlung %.3f" % rate)
+
+
+func _test_upgrades_and_mouse() -> void:
+	print("Verbesserungen und Staubmaus")
+	var simulation := _rich()
+	var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
+	var mouse: MouseSim = simulation.get_module(&"mouse")
+	_check(not simulation.submit(&"mouse", &"collect"), "leerer Beutel geleert")
+	simulation.advance_to(600_000_000)
+	_check(mouse.pouch(simulation) == roundi(MouseSim.PER_MINUTE * 10.0), "Beutel %d" % mouse.pouch(simulation))
+	_check(simulation.submit(&"upgrades", &"buy", {"id": "mouse"}), "Kauf abgelehnt")
+	_check(mouse.pouch(simulation) == roundi(MouseSim.PER_MINUTE * 10.0), "Kauf ändert den Beutel rückwirkend")
+	simulation.advance_to(1000 * HOUR_USEC)
+	var full := int(MouseSim.PER_MINUTE * MouseSim.GROWTH * 60.0 * MouseSim.POUCH_HOURS)
+	_check(mouse.pouch(simulation) == full, "voller Beutel %d statt %d" % [mouse.pouch(simulation), full])
+	for id: Variant in ["quatsch", "", null]:
+		_check(not simulation.submit(&"upgrades", &"buy", {"id": id}), "%s gekauft" % id)
+	simulation.buttons = upgrades.price(&"speed") - 1
+	_check(not simulation.submit(&"upgrades", &"buy", {"id": "speed"}), "auf Pump gekauft")
+	for id in UpgradeSim.ALL:
+		var last := 0
+		while not upgrades.is_full(id):
+			_check(upgrades.price(id) > last, "%s wird nicht teurer" % id)
+			last = upgrades.price(id)
+			simulation.buttons = last
+			_check(simulation.submit(&"upgrades", &"buy", {"id": String(id)}) and simulation.buttons == 0, "%s falsch bezahlt" % id)
+		simulation.buttons = 100_000_000
+		_check(not simulation.submit(&"upgrades", &"buy", {"id": String(id)}), "%s über das Ende hinaus" % id)
+	var slot: SlotSim = simulation.get_module(&"slot")
+	_check(slot.open_stakes(simulation) == SlotSim.STAKES.size() and slot.pressure_full(simulation) > 0, "Vollausbau unstimmig")
+
+
+## Stand aus Paket 3: zehnmal so viele Knöpfe, sonst bleibt alles.
+func _test_old_save() -> void:
+	print("Spielstand von Version 1 wird umgerechnet")
+	var old := _rich()
+	old.submit(&"trip", &"depart")
+	old.advance_to(100_000_000)
+	var data: Dictionary = JSON.parse_string(_state(old))
+	data["version"] = 1
+	data["buttons"] = 57
+	data["modules"].erase("mouse")
+	data["modules"].erase("upgrades")
+	data["modules"]["slot"] = {"hoard": 300, "ready_usec": 5, "rng": "7"}
+	data["modules"]["trip"]["guests"] = [["tin_soldier", 60, 3]]
+	var loaded := ModuleRegistry.create_simulation(9)
+	loaded.load_state(data)
+	var trip: TripSim = loaded.get_module(&"trip")
+	_check(loaded.buttons == 570 and trip.unlocked and trip.guests[0].purse == 600, "falsch umgerechnet")
+	_check((loaded.get_module(&"mouse") as MouseSim).pouch(loaded) == 0, "Staubmaus hat rückwirkend gesucht")
+	_check(loaded.submit(&"slot", &"spin", {"stake": 10}), "Automat klemmt nach dem Umrechnen")
 
 
 func _test_guests_and_seats() -> void:
@@ -290,7 +387,7 @@ func _test_guest_mode_matches_single_rounds() -> void:
 	print("Beide Spielmodi nutzen dieselben Quoten")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
-	for chances: Dictionary in [SlotGame.NORMAL, SlotGame.LUCKY]:
+	for chances: Dictionary in [SlotGame.GUESTS, {2: 300, 3: 130, 5: 40, 12: 8}]:
 		var table := PayTable.new(chances)
 		var single := Vector2.ZERO  # Summe, Summe der Quadrate
 		var bulk := Vector2.ZERO
@@ -320,7 +417,7 @@ func _test_save_and_continue() -> void:
 		var original := _rich()
 		_drive(original, 2)
 		original.submit(&"trip", &"depart")
-		original.submit(&"slot", &"spin", {"stake": 3})
+		original.submit(&"slot", &"spin", {"stake": 30})
 		original.advance_to(original.now_usec + second * 1_000_000)
 		var loaded := ModuleRegistry.create_simulation(99)
 		loaded.load_state(JSON.parse_string(_state(original)))
@@ -329,7 +426,7 @@ func _test_save_and_continue() -> void:
 		for simulation: Simulation in [original, loaded]:
 			simulation.advance_to(3 * TRIP_USEC + 200_000_000)
 			_drive(simulation, 3)
-			simulation.submit(&"slot", &"spin", {"stake": 3})
+			simulation.submit(&"slot", &"spin", {"stake": 30})
 		_check(_state(loaded) == _state(original), "Verlauf weicht ab nach Laden bei %d s" % second)
 
 
@@ -355,7 +452,7 @@ func _test_save_file() -> void:
 	_check((offline.get_module(&"trip") as TripSim).trips_done == 1, "Fahrt offline nicht beendet")
 
 	_check(SaveFile.write(path, original, 9000.0) == OK, "Überschreiben fehlgeschlagen")
-	_store(path, '{"version": 1, "now_us')
+	_store(path, '{"version": 2, "now_us')
 	var restored := ModuleRegistry.create_simulation()
 	_check(SaveFile.read(path, restored, 1000.0) == SaveFile.Result.OK and restored.now_usec == 100_000_000, "Sicherung nicht benutzt")
 	SaveFile.write(path, original, 9000.0)
@@ -366,7 +463,7 @@ func _test_save_file() -> void:
 	_store(path + ".bak", "[]")
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.BROKEN, "kaputte Dateien nicht erkannt")
 	SaveFile.write(path, original, 9000.0)
-	_store(path, FileAccess.get_file_as_string(path).replace('"version": 1', '"version": 2'))
+	_store(path, FileAccess.get_file_as_string(path).replace('"version": 2', '"version": 3'))
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.TOO_NEW, "neuere Version nicht erkannt")
 	_check(_state(fresh) == _state(ModuleRegistry.create_simulation()), "Fehlschlag verändert die Simulation")
 	for old: String in [path, path + ".bak", path + ".vorher"]:
