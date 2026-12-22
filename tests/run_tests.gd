@@ -315,7 +315,7 @@ func _test_save_and_continue() -> void:
 func _test_save_file() -> void:
 	print("Spielstand-Datei: offline, Uhr, Sicherung, Version")
 	var path := "user://test_spielstand.json"
-	for old: String in [path, path + ".bak"]:
+	for old: String in [path, path + ".bak", path + ".vorher"]:
 		DirAccess.remove_absolute(old)
 	var fresh := ModuleRegistry.create_simulation()
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.MISSING, "fehlende Datei nicht erkannt")
@@ -337,13 +337,18 @@ func _test_save_file() -> void:
 	_store(path, '{"version": 1, "now_us')
 	var restored := ModuleRegistry.create_simulation()
 	_check(SaveFile.read(path, restored, 1000.0) == SaveFile.Result.OK and restored.now_usec == 100_000_000, "Sicherung nicht benutzt")
+	SaveFile.write(path, original, 9000.0)
+	SaveFile.set_aside(path)
+	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.MISSING, "Neuanfang lädt alten Stand")
+	_check(SaveFile.read(path + ".vorher", ModuleRegistry.create_simulation(), 0.0) == SaveFile.Result.OK, "alter Stand ist weg")
+	_store(path, "kaputt")
 	_store(path + ".bak", "[]")
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.BROKEN, "kaputte Dateien nicht erkannt")
 	SaveFile.write(path, original, 9000.0)
 	_store(path, FileAccess.get_file_as_string(path).replace('"version": 1', '"version": 2'))
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.TOO_NEW, "neuere Version nicht erkannt")
 	_check(_state(fresh) == _state(ModuleRegistry.create_simulation()), "Fehlschlag verändert die Simulation")
-	for old: String in [path, path + ".bak"]:
+	for old: String in [path, path + ".bak", path + ".vorher"]:
 		DirAccess.remove_absolute(old)
 
 

@@ -44,6 +44,13 @@ static func read(path: String, simulation: Simulation, unix_time: float) -> Resu
 	return result
 
 
+## Für ein neues Spiel. Der bisherige Stand bleibt als .vorher liegen.
+static func set_aside(path: String) -> void:
+	for candidate: String in [path + ".bak", path]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.rename_absolute(candidate, path + ".vorher")
+
+
 ## Leer, wenn der Text kein vollständiger Spielstand ist.
 static func _parse(text: String) -> Dictionary:
 	var json := JSON.new()

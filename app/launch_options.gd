@@ -2,6 +2,7 @@ class_name LaunchOptions
 extends RefCounted
 ## Eigene Startparameter, hinter "--" auf der Befehlszeile:
 ##   --zustand=gross|klein|minimiert
+##   --neu                 legt den Spielstand beiseite und fängt von vorn an
 ##   --dauer=SEKUNDEN      beendet sich selbst und schreibt eine Zusammenfassung
 ##   --screenshot=PFAD     speichert nach SCREENSHOT_SECONDS ein Bild
 ## Den Renderer wählt der Godot-Parameter --rendering-method davor.
@@ -9,6 +10,7 @@ extends RefCounted
 const SCREENSHOT_SECONDS := 4.0
 
 var state := WindowStates.State.LARGE
+var fresh := false
 var duration := 0.0
 var screenshot := ""
 
@@ -24,6 +26,8 @@ static func parse(arguments: PackedStringArray) -> LaunchOptions:
 					push_error("Unbekannter Zustand: %s" % value)
 				else:
 					options.state = found
+			"--neu":
+				options.fresh = true
 			"--dauer":
 				options.duration = value.to_float()
 			"--screenshot":
