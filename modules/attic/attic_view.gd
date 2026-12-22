@@ -160,7 +160,7 @@ func _furnish() -> void:
 		.put("woodenchair_01", Vector3(-22, 0, 9.5), 200, 0.55)
 		.build(self))
 	var bottles := TinMesh.new()
-	bottles.prop(preload("res://app/props/wine_bottles_01.res"), Vector3(-34.6, 0, 6), Vector3(0, 70, 0), 9.0)
+	bottles.prop(preload("res://app/props/wine_bottles_01.res"), Vector3(-34.6, 0, 6), Vector3(0, 70, 0), 9.0, Color(0.36, 0.4, 0.27))
 	bottles.prop(preload("res://app/props/barrel_02.res"), Vector3(-32.8, 0, -11.6), Vector3(0, 40, 0), 7.0, Color(1.6, 0.7, 0.3))
 	bottles.build(self, Vector3.ZERO, 0.0, Patina.Use.HOUSE)
 	# In der Schleife

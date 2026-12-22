@@ -23,6 +23,7 @@ func _run() -> void:
 			_pictures = argument.trim_prefix("--bilder=")
 	if _pictures == "":
 		root.size = Vector2i(640, 360)  # weniger zu zeichnen, die Klicks rechnen mit
+		root.scaling_3d_scale = 0.5  # der Prüfrechner hat keine Grafikkarte
 	_main = load("res://app/main.tscn").instantiate()
 	_main.save_path = ""
 	_main.simulation = ModuleRegistry.create_simulation(4)
@@ -224,8 +225,11 @@ func _play_second_wagon(stage: Stage) -> void:
 	await _wait(7.0)
 	_check(stage.active != null and stage.active.title == "Roulette", "Heizer nicht am Roulette")
 	await _picture("25-roulette")
+	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg.
 	while train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC) < 0.9:
-		await process_frame
+		_main.skip(0.3)
+		_sim.advance_to(_sim.now_usec + 300_000)
+	await process_frame
 	await _click_button("Auf Glut")
 	await _click_button("Werfen")
 	_check(wheel.last_bets.size() == RouletteGame.SECTOR and wheel.last_lean > 0.8, "Wurf in der Kurve geht nicht")
@@ -264,7 +268,9 @@ func _play_second_wagon(stage: Stage) -> void:
 
 
 func _skip_to(phase: TripSim.Phase) -> void:
-	_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
+	# Langsame Rechner sind beim Warten manchmal von selbst schon dort.
+	if _trip.phase != phase:
+		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
 	await process_frame
 	await process_frame
 	_check(_trip.phase == phase, "Phase %s statt %s" % [_trip.phase, phase])
