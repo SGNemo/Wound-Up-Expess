@@ -7,12 +7,12 @@ git pull bereitet es geänderte Dateien selbst neu auf.
 
   -Neu       legt den Spielstand beiseite und fängt von vorn an
   -Warten    wartet, bis das Spiel zu ist, und gibt dessen Rückgabewert weiter
-  -Argumente eigene Startparameter, siehe app/launch_options.gd
+  -Argumente eigene Startparameter, mit Leerzeichen getrennt, siehe app/launch_options.gd
 #>
 param(
     [switch]$Neu,
     [switch]$Warten,
-    [string[]]$Argumente = @()
+    [string]$Argumente = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # sonst lädt Windows PowerShell sehr langsam
@@ -68,9 +68,9 @@ try {
         [IO.File]::WriteAllText($merker, $stand)
     }
 
-    if ($Neu) { $Argumente += '--neu' }
+    if ($Neu) { $Argumente += ' --neu' }
     $liste = @('--path', "`"$wurzel`"")
-    if ($Argumente) { $liste += '--'; $liste += $Argumente | ForEach-Object { "`"$_`"" } }
+    if ($Argumente.Trim()) { $liste += '--', $Argumente.Trim() }
     Write-Host 'Los geht''s!'
     $spiel = Start-Process -FilePath $godot -ArgumentList $liste -WorkingDirectory $wurzel -PassThru -Wait:$Warten
     if ($Warten) { exit $spiel.ExitCode }

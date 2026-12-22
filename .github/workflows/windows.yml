@@ -17,10 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Frisch geholt starten
         shell: cmd
+        timeout-minutes: 4
         run: SPIELEN.cmd -Warten -Argumente "--dauer=8" < nul
       - name: Zweiter Start, von vorn
         shell: cmd
-        run: NEU-ANFANGEN.cmd -Warten -Argumente "--screenshot=build/start.png,--dauer=8" < nul
+        timeout-minutes: 4
+        run: NEU-ANFANGEN.cmd -Warten -Argumente "--screenshot=build/start.png --dauer=8" < nul
       - name: Regeltests
         shell: pwsh
         run: |
