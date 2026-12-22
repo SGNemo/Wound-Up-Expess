@@ -43,3 +43,27 @@ offen
 - **GPU**: Auslastung der am stärksten belasteten Engine-Art durch das Spiel, Mittel über die Messdauer.
 - **Bilder/s**: vom Spiel selbst gezählt, über den ganzen Lauf mit Aufwärmzeit.
 - Vor jeder Messung laufen 15 Sekunden Aufwärmzeit. Screenshots entstehen in einem eigenen Lauf.
+
+## Probelauf auf einem Windows-Rechner von GitHub (zählt nicht als Messung)
+
+Prüft nur, dass Export, Fensterwechsel und Messskript unter Windows funktionieren. Der Rechner hat **keine Grafikkarte**: Der Prozessor rechnet jedes Bild selbst, darum sagen CPU und GPU bei „klein“ und „gross“ nichts über einen normalen PC. Messdauer nur 20 Sekunden.
+
+Windows Server 2025 (10.0.26100, englisch), AMD EPYC 9V45, 4 logische Prozessoren, 16 GB RAM, 2026-12-22.
+
+| Zustand | Renderer | CPU gesamt | RAM Mittel | GPU | Bilder/s |
+|---|---|---|---|---|---|
+| klein | Compatibility | 24,64 % | 114 MB | 19,63 % | 15,0 |
+| klein | Forward+ | 72,83 % | 358 MB | 76,44 % | 13,4 |
+| gross | Compatibility | 96,74 % | 157 MB | 99,98 % | 15,8 |
+| klein (zweiter Lauf) | Compatibility | 24,35 % | 112 MB | 19,78 % | 15,0 |
+| minimiert | Compatibility | 0,74 % | 64 MB | 0,00 % | 0,0 |
+
+Einzige Meldungen im Log: Godot wechselte mangels Grafiktreiber auf Ersatztreiber (ANGLE, Direct3D 12).
+
+Vorschaubilder, unter Linux ebenfalls ohne Grafikkarte gerendert. Die Treppchen bei Forward+ kommen vermutlich vom Software-Renderer:
+
+| Compatibility | Forward+ |
+|---|---|
+| ![Compatibility](messung/vorschau-klein-gl_compatibility.png) | ![Forward+](messung/vorschau-klein-forward_plus.png) |
+
+![Gross, Compatibility](messung/vorschau-gross-gl_compatibility.png)
