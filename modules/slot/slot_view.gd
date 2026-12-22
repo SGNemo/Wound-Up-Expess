@@ -333,7 +333,7 @@ func refresh(delta: float) -> void:
 		_shown_factor = _sim.free_factor
 		_shown_pressure = _sim.pressure
 		_celebrate()
-	stage.hud.hidden_buttons = _sim.last_payout if _spinning else 0
+	stage.hud.hide_buttons(&"slot", _sim.last_payout if _spinning else 0)
 	var here := stage.active == _station and not stage.scripted
 	if here and (_auto_button.button_pressed or _shown_free > 0 or _spin_button.button_pressed):
 		_spin()

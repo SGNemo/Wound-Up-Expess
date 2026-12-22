@@ -106,14 +106,14 @@ func _build_panel() -> Control:
 func _build_card(id: StringName) -> Button:
 	var card := Hud.button("", false)
 	card.name = String(id)
-	card.custom_minimum_size = Vector2(282, 78)
+	card.custom_minimum_size = Vector2(282, 72)
 	card.pressed.connect(func() -> void: submitted.emit(&"upgrades", &"buy", {"id": String(id)}))
 	var name_label := Hud.label("", 19, Hud.CREAM)
-	name_label.position = Vector2(14, 9)
+	name_label.position = Vector2(14, 6)
 	var effect := Hud.label("", 15, Hud.DIM)
-	effect.position = Vector2(14, 33)
+	effect.position = Vector2(14, 29)
 	var price := Hud.label("", 19, Hud.GOLD)
-	price.position = Vector2(14, 52)
+	price.position = Vector2(14, 47)
 	for label: Label in [name_label, effect, price]:
 		card.add_child(label)
 	_cards[id] = card
@@ -137,7 +137,7 @@ func refresh(delta: float) -> void:
 	var pouch := _mouse.pouch(simulation)
 	var affordable := false
 	for id in UpgradeSim.ALL:
-		if not _sim.is_full(id) and stage.hud.visible_buttons() >= _sim.price(id):
+		if _sim.is_open(id) and not _sim.is_full(id) and stage.hud.visible_buttons() >= _sim.price(id):
 			affordable = true
 	# Der volle Beutel ruft auch, sonst sucht die Ratte umsonst.
 	var calling := affordable or pouch >= int(_mouse.per_minute(simulation) * 60.0 * MouseSim.POUCH_HOURS)
@@ -153,10 +153,10 @@ func refresh(delta: float) -> void:
 	for id in _cards:
 		var level: int = _sim.levels.get(id, 0)
 		var full := _sim.is_full(id)
-		var rich := not full and stage.hud.visible_buttons() >= _sim.price(id)
+		var rich := not full and _sim.is_open(id) and stage.hud.visible_buttons() >= _sim.price(id)
 		_set_text(_names[id], "%s  %d/%d" % [UpgradeSim.ALL[id]["name"], level, UpgradeSim.ALL[id]["levels"]])
 		_set_text(_effects[id], _effect(id, level, full))
-		_set_text(_prices[id], "Fertig ausgebaut" if full else "%s Knöpfe" % Hud.number(_sim.price(id)))
+		_set_text(_prices[id], "Fertig ausgebaut" if full else "braucht den zweiten Waggon" if not _sim.is_open(id) else "%s Knöpfe" % Hud.number(_sim.price(id)))
 		_prices[id].modulate = Color.WHITE if rich or full else Color(0.65, 0.6, 0.62)
 		_cards[id].disabled = not rich
 
@@ -183,6 +183,15 @@ func _effect(id: StringName, level: int, full: bool) -> String:
 		&"seats":
 			now = "%d %%" % roundi(100 + 100 * TripSim.SEAT_BONUS * level)
 			next = "%d %% je Fahrt" % roundi(100 + 100 * TripSim.SEAT_BONUS * (level + 1))
+		&"wagon":
+			now = "Kurvenroulette an Bord" if full else "Kurvenroulette und mehr Platz"
+			return now
+		&"spots":
+			now = str(TripSim.FRONT_SPOTS + 1 + level)
+			next = "%d Stellplätze" % (TripSim.FRONT_SPOTS + 2 + level)
+		&"chips":
+			now = str(RouletteSim.CHIPS[RouletteSim.START_CHIPS + level - 1])
+			next = "" if full else "%d je Chip am Roulette" % RouletteSim.CHIPS[RouletteSim.START_CHIPS + level]
 	return "jetzt %s" % now if full else "%s, dann %s" % [now, next]
 
 

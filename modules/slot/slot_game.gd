@@ -36,6 +36,7 @@ const GUESTS := {2: 200, 3: 80, 5: 30, 12: 5}  ## zahlt 85 % zurück
 
 
 func _init() -> void:
+	title = "Automaten"
 	guest_table = PayTable.new(GUESTS)
 
 

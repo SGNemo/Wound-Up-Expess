@@ -41,7 +41,7 @@ func setup(_sim: SimModule) -> void:
 func refresh(delta: float) -> void:
 	# Das kleine Fenster läuft nebenbei: ohne Leuchten und mit stehendem Dunst.
 	_environment.glow_enabled = not stage.small
-	if not stage.small and stage.openness < 1.0:
+	if not stage.small and maxf(stage.openness, stage.back_openness) < 1.0:
 		_haze.advance(delta)
 
 
@@ -81,7 +81,7 @@ func _build_room(room: TinMesh) -> void:
 	room.box(Vector3(0.24, 0.09, 1.6), BEAM, Vector3(LEFT_X, 3.3, -0.6), Vector3.ZERO, Finish.WOOD)
 
 
-## Drei Halte am Gleis, dazu Kram. Hohes steht nur dort, wo es der Kamera am
+## Fünf Halte am Gleis, dazu Kram. Hohes steht nur dort, wo es der Kamera am
 ## Waggon nicht im Weg ist: innen im Oval oder mindestens 5 hinter dem Gleis.
 func _build_clutter(room: TinMesh) -> void:
 	room.prop(preload("res://app/props/vintage_suitcase.res"), Vector3(-1.5, 0, 0.7), Vector3(0, 6, 0), 2.6, Color(1.1, 0.85, 0.62))
@@ -102,6 +102,8 @@ func _build_clutter(room: TinMesh) -> void:
 	_build_sign(room, "Reisekoffer", Vector3(-4.6, 0, 2.1))
 	_build_sign(room, "Alter Ofen", Vector3(1.0, 0, -2.3))
 	_build_sign(room, "Dachluke", Vector3(-5.6, 0, -1.2))
+	_build_sign(room, "Rostfass", Vector3(5.5, 0, -1.6))
+	_build_sign(room, "Flaschenecke", Vector3(-5.55, 0, 0.8))
 
 
 func _build_ladder(room: TinMesh, at: Vector3) -> void:

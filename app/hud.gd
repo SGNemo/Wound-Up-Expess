@@ -19,10 +19,16 @@ const RUST := Color(0.5, 0.35, 0.23)  ## Rahmen der Tafeln
 const SHADE := Color(0.05, 0.025, 0.015)
 const MESSAGE_SECONDS := 4.5
 
-## Knöpfe, die schon gewonnen, aber noch nicht gezeigt sind (Walzen laufen).
-var hidden_buttons := 0
+## Knöpfe, die schon gewonnen, aber noch nicht gezeigt sind (Walzen laufen, Kugel rollt).
+var hidden_buttons: int:
+	get:
+		var sum := 0
+		for amount in _hidden.values():
+			sum += amount
+		return sum
 var corner := VBoxContainer.new()  ## Platz oben rechts, für Ziel und Fahrplan
 
+var _hidden: Dictionary[StringName, int] = {}  ## je Spiel
 var _large := _layer()
 var _small := _layer()
 var _count := label("0", 38, GOLD, true)
@@ -162,6 +168,14 @@ func add_station(station: Station, go: Callable) -> void:
 	_way_buttons[station] = sign
 
 
+func set_station_open(station: Station, open: bool) -> void:
+	_way_buttons[station].visible = open
+
+
+func hide_buttons(game: StringName, amount: int) -> void:
+	_hidden[game] = amount
+
+
 ## Hebt den Wegweiser hervor, wenn es dort etwas zu tun gibt.
 func set_calling(station: Station, calling: bool) -> void:
 	if _way_buttons.has(station):
@@ -263,6 +277,11 @@ static func number(value: int) -> String:
 	return digits
 
 
+## Text mitten in ein Feld, für selbst gezeichnete Tafeln.
+static func write(on: Control, text: String, area: Rect2, size: int, color := CREAM) -> void:
+	on.draw_string(TEXT_FONT, Vector2(area.position.x, area.get_center().y + size * 0.34), text, HORIZONTAL_ALIGNMENT_CENTER, area.size.x, size, color)
+
+
 static func panel() -> PanelContainer:
 	var result := PanelContainer.new()
 	result.add_theme_stylebox_override("panel", plate(DARK, RUST, 2, 1, Vector2(20, 12)))
@@ -281,6 +300,22 @@ static func button(text: String, big: bool) -> Button:
 	result.add_theme_color_override("font_disabled_color", Color(0.5, 0.42, 0.35))
 	_paint(result, RED if big else PLUM, GOLD if big else EDGE)
 	return result
+
+
+## Taste, die gedrückt bleibt.
+static func toggle(text: String) -> Button:
+	var result := button(text, false)
+	style_toggle(result)
+	return result
+
+
+static func style_toggle(target: Button) -> void:
+	target.toggle_mode = true
+	_paint(target, PLUM, EDGE)
+	for state: String in ["pressed", "hover_pressed"]:
+		target.add_theme_stylebox_override(state, plate(Color(0.34, 0.12, 0.04), GOLD, 2, 1, Vector2(16, 9)))
+	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		target.add_theme_color_override(state, Color(1.0, 0.82, 0.55))
 
 
 static func symbol(index: int, size: float) -> TextureRect:

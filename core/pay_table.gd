@@ -40,5 +40,4 @@ func draw(rng: RandomNumberGenerator) -> int:
 func net_of_rounds(rounds: int, stake: int, rng: RandomNumberGenerator) -> int:
 	if rounds <= 0:
 		return 0
-	var net := rng.randfn(rounds * (mean - 1.0), deviation * sqrt(rounds))
-	return maxi(roundi(net * stake), -rounds * stake)
+	return maxi(roundi(rng.randfn(rounds * (mean - 1.0), deviation * sqrt(rounds)) * stake), -rounds * stake)

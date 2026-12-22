@@ -1,9 +1,28 @@
 class_name Region
 extends RefCounted
-## Basis für eine Region: Halte, Strecke und Gäste. Reine Daten.
+## Basis für eine Region: Strecken, Halte und Gäste. Reine Daten.
 
-var stops: Array[Stop] = []  ## der erste ist Start und Ziel der Rundstrecke
+var routes: Array[Route] = []
 var guest_types: Dictionary[StringName, GuestType] = {}
+
+
+func route(id: StringName) -> Route:
+	for candidate in routes:
+		if candidate.id == id:
+			return candidate
+	return null
+
+
+class Route:
+	extends RefCounted
+	var id: StringName
+	var name: String
+	var stops: Array[Stop] = []  ## der erste ist Start und Ziel der Rundstrecke
+
+	func _init(new_id: StringName, new_name: String, new_stops: Array[Stop]) -> void:
+		id = new_id
+		name = new_name
+		stops = new_stops
 
 
 class Stop:
@@ -12,9 +31,16 @@ class Stop:
 	var dwell_seconds: int  ## Aufenthalt, am Start ohne Bedeutung
 	var track_position: float  ## hier hält die Lok, Bogenlänge auf dem Gleis
 	var leg_seconds: int  ## Fahrzeit bis zum nächsten Halt
-	var guests_min: int
+	var guests_min: int  ## so viele warten auf einen Zug mit zwei Stellplätzen, mehr Plätze locken mehr an
 	var guests_max: int
-	var guest_weights: Dictionary  ## Gastart -> Gewicht
+	var guest_weights: Dictionary:  ## Gastart -> Gewicht
+		set(value):
+			guest_weights = value
+			pool.clear()
+			for id: StringName in value:
+				for i: int in value[id]:
+					pool.append(id)
+	var pool: Array[StringName] = []  ## jede Gastart so oft wie ihr Gewicht, zum schnellen Ziehen
 
 	func _init(values: Dictionary) -> void:
 		for key: String in values:
