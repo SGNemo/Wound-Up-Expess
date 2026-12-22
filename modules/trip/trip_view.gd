@@ -5,6 +5,7 @@ const SPOTS: Array[float] = [1.17, 3.63, -0.75, 1.95, 4.65]  ## Mitte je Stellpl
 const AISLE_Z := 0.95
 const DOOR := Vector3(7.0, 0, AISLE_Z)
 const GUEST_SPEED := 1.9
+const ELBOW_ROOM := 0.62  ## so viel Abstand halten Gäste im Gang vom Heizer
 
 var _trip: TripSim
 var _region: Region
@@ -17,12 +18,14 @@ var _key: Node3D
 var _station: Station
 var _calling := false
 var _clock := 0.0
+var _crowd: PlatformCrowd
 
 var _seen_phase: TripSim.Phase
 var _seen_stop := 0
 var _seen_trips := 0
 var _seen_revision := -1
 var _aboard := 0
+var _moves_here := ""  ## wer an diesem Halt ein- und aussteigt
 
 var _speech: Label
 var _depart_button: Button
@@ -59,6 +62,8 @@ func setup(sim: SimModule) -> void:
 	stage.stirred.connect(_turn_heads)
 	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
 	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
+	_crowd = PlatformCrowd.new(simulation)
+	add_child(_crowd)
 	_remember()
 	_seat_guests(true)
 
@@ -232,6 +237,7 @@ func refresh(delta: float) -> void:
 	_depart_button.disabled = not ready
 	if maxf(stage.openness, stage.back_openness) > 0.0:
 		_move_guests(delta)
+	_crowd.refresh(delta)
 	for spot in _tables.size():
 		if _tables[spot] != null and (stage.openness if spot < TripSim.FRONT_SPOTS else stage.back_openness) > 0.0:
 			_tables[spot].refresh(_clock, _players(spot))
@@ -245,11 +251,11 @@ func _react() -> void:
 	elif _trip.phase != _seen_phase or _trip.stop_index != _seen_stop:
 		if _trip.phase == TripSim.Phase.AT_STOP:
 			var stayed := _seats.filter(func(seat: Passenger) -> bool: return seat != null and _trip.guests.has(seat.guest)).size()
-			var moves := "%s, %s" % [
+			# Der Zug hält jede Minute, darum steht das nur in der Tafel und nicht als große Meldung da.
+			_moves_here = "%s, %s" % [
 				_moves(before - stayed, "steigt aus", "steigen aus"),
 				_moves(_trip.guests.size() - stayed, "steigt ein", "steigen ein"),
 			]
-			stage.hud.announce(_trip.stops(simulation)[_trip.stop_index].name, moves[0].to_upper() + moves.substr(1))
 		elif _trip.phase == TripSim.Phase.DRIVING and _trip.stop_index == 0:
 			var first := _trip.trips_done == 0
 			stage.hud.announce("Die erste Abfahrt!" if first else "Abfahrt!", "%s an Bord" % _guests(_trip.guests.size()))
@@ -322,14 +328,15 @@ func _complaint() -> String:
 	return " %s keinen Platz am %s." % ["Einer fand" if count == 1 else "%d fanden" % count, "Automaten" if worst == &"slot" else simulation.games[worst].title]
 
 
-## Erwartete Wartende je Spiel auf der ganzen Strecke.
+## Wie viele Gäste je Spiel im Schnitt zugleich mitfahren wollen. Jeder bleibt nur einen Teil der Fahrt.
 func _demand(route: Region.Route) -> Dictionary[StringName, float]:
 	var result: Dictionary[StringName, float] = {}
 	var crowd := _trip.waiting_factor(simulation, route.id)
 	for stop in route.stops:
 		for guest in stop.pool:
-			var game := _region.guest_types[guest].favorite
-			result[game] = result.get(game, 0.0) + (stop.guests_min + stop.guests_max) / 2.0 * crowd / stop.pool.size()
+			var type := _region.guest_types[guest]
+			var game := type.favorite
+			result[game] = result.get(game, 0.0) + (stop.guests_min + stop.guests_max) / 2.0 * crowd / stop.pool.size() * type.legs_happy / route.stops.size()
 	return result
 
 
@@ -370,7 +377,7 @@ func _players(spot: int) -> Array[Figure]:
 
 
 func _update_top() -> void:
-	_route.show_stops(_trip.stops(simulation))
+	var route := _region.route(_trip.route)
 	var driving := _trip.phase != TripSim.Phase.WAITING
 	_goal_box.visible = not _trip.unlocked
 	_route.visible = _trip.unlocked
@@ -382,21 +389,21 @@ func _update_top() -> void:
 		stage.hud.set_small_status("Schlüssel ab %s" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE))
 		return
 	if not driving:
-		_route.show_progress(0.0)
+		_route.show_lap(route, 0.0)
 		_set_text(_route_label, "Der Zug steht. Zieh ihn wieder auf!")
 		stage.hud.set_small_status("Zug steht")
 		return
 	var stops := _trip.stops(simulation)
 	var next := (_trip.stop_index + 1) % stops.size()
-	var left := ceili((_trip.next_event_usec - simulation.now_usec) / 1e6)
+	var left := ceili((_trip.phase_end_usec - simulation.now_usec) / 1e6)
 	var time := "%d:%02d" % [left / 60, left % 60]
 	if _trip.phase == TripSim.Phase.AT_STOP:
-		_route.show_progress(_trip.stop_index)
-		_set_text(_route_label, "Halt %s, weiter in %s" % [stops[_trip.stop_index].name, time])
+		_route.show_lap(route, _trip.stop_index)
+		_set_text(_route_label, "%s: %s" % [stops[_trip.stop_index].name, _moves_here] if _moves_here else "Halt %s, weiter in %s" % [stops[_trip.stop_index].name, time])
 		stage.hud.set_small_status("Halt, weiter %s" % time)
 	else:
-		var length := _trip.next_event_usec - _trip.phase_start_usec
-		_route.show_progress(_trip.stop_index + float(simulation.now_usec - _trip.phase_start_usec) / length)
+		var length := _trip.phase_end_usec - _trip.phase_start_usec
+		_route.show_lap(route, _trip.stop_index + float(simulation.now_usec - _trip.phase_start_usec) / length)
 		_set_text(_route_label, "%s in %s, %s an Bord" % ["Ankunft am Ziel" if next == 0 else stops[next].name, time, _guests(_trip.guests.size())])
 		stage.hud.set_small_status("%s %s" % ["Ziel" if next == 0 else stops[next].name, time])
 
@@ -492,15 +499,30 @@ func _step(seat: Passenger, delta: float) -> bool:
 	figure.seated = false
 	if not figure.is_up():
 		return true
-	var way := seat.path[0] - figure.position
+	var at := figure.position - Vector3(0, 0, seat.dodge)
+	var way := seat.path[0] - at
 	# Das letzte Stück langsamer, damit niemand auf dem Punkt stehen bleibt.
 	seat.speed = move_toward(seat.speed, GUEST_SPEED if seat.path.size() > 1 else minf(GUEST_SPEED, 0.5 + 2.5 * way.length()), delta * 5.0)
-	figure.position = figure.position.move_toward(seat.path[0], seat.speed * delta)
+	at = at.move_toward(seat.path[0], seat.speed * delta)
+	var dodge := move_toward(seat.dodge, _dodge(at, figure.get_parent()), 1.6 * delta)
 	if way.length_squared() > 0.0001:
-		figure.heading = rad_to_deg(atan2(way.x, way.z))
-	if figure.position.is_equal_approx(seat.path[0]):
+		figure.heading = rad_to_deg(atan2(way.x, way.z + (dodge - seat.dodge) / delta * 0.6))
+	seat.dodge = dodge
+	figure.position = at + Vector3(0, 0, dodge)
+	if at.is_equal_approx(seat.path[0]) and (seat.path.size() > 1 or is_zero_approx(dodge)):
 		seat.path.pop_front()
 	return true
+
+
+## Wie weit jemand im Gang zur Seite geht, damit er am Heizer vorbeikommt.
+func _dodge(at: Vector3, room: Node) -> float:
+	var stoker := stage.stoker
+	if stoker.get_parent() != room or absf(at.z - AISLE_Z) > 0.05 or absf(at.x - stoker.position.x) > 1.15:
+		return 0.0
+	# Dort vorbei, wo mehr Platz ist.
+	var side := -1.0 if stoker.position.z > (Stage.WALK_Z.x + Stage.WALK_Z.y) / 2.0 else 1.0
+	var beside := stoker.position.z + side * ELBOW_ROOM
+	return minf(beside - at.z, 0.0) if side < 0.0 else maxf(beside - at.z, 0.0)
 
 
 class Passenger:
@@ -511,29 +533,32 @@ class Passenger:
 	var path: Array[Vector3] = []
 	var delay := 0.0
 	var speed := 0.0
+	var dodge := 0.0  ## Ausweichen quer zum Gang
 
 
 ## Strecke als Linie mit Halten, darauf der Zug.
 class RouteStrip:
 	extends Control
 	var _names: Array[String] = []
-	var _stops: Array[Region.Stop] = []
+	var _shown: Region.Route
+	var _lap := -1
 	var _progress := -1.0  ## 0 = Start, 1 = erster Halt und so weiter
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(372, 48)
 
-	func show_stops(stops: Array[Region.Stop]) -> void:
-		if stops == _stops:
-			return
-		_stops = stops
-		_names.clear()
-		for stop in stops:
-			_names.append(stop.name)
-		_names.append("Ziel")
-		queue_redraw()
-
-	func show_progress(value: float) -> void:
+	## Zeigt die Runde, die gerade läuft. Am Ende steht der erste Halt der nächsten oder das Ziel.
+	func show_lap(route: Region.Route, reached: float) -> void:
+		var lap := clampi(floori(reached / route.per_lap), 0, route.stops.size() / route.per_lap - 1)
+		if route != _shown or lap != _lap:
+			_shown = route
+			_lap = lap
+			_progress = -1.0
+			_names.clear()
+			for i in route.per_lap:
+				_names.append(route.stops[i].name)
+			_names.append("Ziel" if (lap + 1) * route.per_lap == route.stops.size() else route.stops[0].name)
+		var value := reached - lap * route.per_lap
 		if absf(value - _progress) * size.x / _names.size() < 0.5:
 			return
 		_progress = value

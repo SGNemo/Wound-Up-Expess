@@ -4,9 +4,11 @@ extends RefCounted
 ## Farbe, Sorte und Rostneigung stecken in den Eckpunkten, den Rest macht Patina.
 
 ## Reihenfolge wie in patina.gdshaderinc.
-enum Finish { LACQUER, METAL, WOOD, CLOTH, LEATHER, VELVET, GLOW, PLAIN }
+enum Finish { LACQUER, METAL, WOOD, CLOTH, LEATHER, VELVET, GLOW, PLAIN, PLANKS }
+## Wie ein Blech befestigt ist, siehe patina.gdshaderinc.
+enum Joint { NONE, RIVETS_LEVEL, RIVETS, RIVETS_SIDES, RIVETS_DOUBLE, WELD }
 
-const RUSTS: Array[float] = [0.42, 0.26, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+const RUSTS: Array[float] = [0.5, 0.36, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 ## Gilt für alle folgenden Teile, siehe with_rust.
 var _rust := -1.0
@@ -15,6 +17,13 @@ var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
 var _kinds := PackedVector2Array()
 var _indices := PackedInt32Array()
+var _tangents := PackedFloat32Array()
+var _plates := PackedFloat32Array()  ## Lage auf dem Blech und seine halbe Größe
+var _joints := PackedFloat32Array()
+var _joint := Joint.NONE
+var _rivet := 0.014
+var _parts := 0
+var _standing := -1.0  ## ab 0 fest vorgegeben, sonst aus der Lage
 
 
 ## Anteil der Fläche, der bei voller Abnutzung rostet; -1 = üblich für die Sorte.
@@ -23,10 +32,41 @@ func with_rust(share: float) -> TinMesh:
 	return self
 
 
+## Naht für alle folgenden Bleche. radius ist der einer Niete oder die Länge einer Schweißschuppe.
+func with_joint(joint: Joint, radius := 0.014) -> TinMesh:
+	_joint = joint
+	_rivet = radius
+	return self
+
+
 func box(size: Vector3, color: Color, position: Vector3, rotation := Vector3.ZERO, finish := Finish.LACQUER) -> TinMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return add(mesh, color, position, rotation, Vector3.ONE, finish)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var tangents := PackedVector3Array()
+	var plates := PackedVector4Array()
+	for axis in 3:
+		for side: float in [-1.0, 1.0]:
+			var out := Vector3.ZERO
+			out[axis] = side
+			var up := Vector3.UP if axis != 1 else Vector3.BACK
+			var right := up.cross(out)
+			var half := Vector2(absf(right.dot(size)), absf(up.dot(size))) / 2.0
+			# Holz läuft immer längs.
+			if finish in [Finish.WOOD, Finish.PLANKS] and half.y > half.x:
+				var swap := right
+				right = up
+				up = -swap
+				half = Vector2(half.y, half.x)
+			var first := points.size()
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				points.append(out * absf(out.dot(size)) / 2.0 + right * corner.x * half.x + up * corner.y * half.y)
+				normals.append(out)
+				tangents.append(right)
+				plates.append(Vector4(corner.x * half.x, corner.y * half.y, half.x, half.y))
+			for k: int in [0, 2, 1, 0, 3, 2]:
+				indices.append(first + k)
+	return _append(points, normals, indices, _place(position, rotation, Vector3.ONE), color, finish, tangents, plates)
 
 
 func cylinder(bottom: float, top: float, height: float, color: Color, position: Vector3, rotation := Vector3.ZERO, finish := Finish.LACQUER, segments := 20) -> TinMesh:
@@ -61,6 +101,125 @@ func add(mesh: PrimitiveMesh, color: Color, position: Vector3, rotation: Vector3
 	var arrays := mesh.get_mesh_arrays()
 	return _append(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_INDEX],
 		_place(position, rotation, stretch), color, finish)
+
+
+## Zylindermantel mit Blechlage: u läuft um den Umfang, v nach oben. Deckel aus add.
+func barrel(radius: float, length: float, color: Color, position: Vector3, rotation := Vector3.ZERO, finish := Finish.LACQUER, segments := 32, sheets := 1) -> TinMesh:
+	for sheet in sheets:
+		var points := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var indices := PackedInt32Array()
+		var tangents := PackedVector3Array()
+		var plates := PackedVector4Array()
+		var steps := maxi(2, segments / sheets)
+		var arc := TAU / sheets
+		var half := Vector2(arc * radius, length) / 2.0
+		for i in steps + 1:
+			var share := float(i) / steps
+			var angle := (sheet + share) * arc
+			var out := Vector3(cos(angle), 0, -sin(angle))
+			for side: float in [-1.0, 1.0]:
+				points.append(out * radius + Vector3(0, side * half.y, 0))
+				normals.append(out)
+				tangents.append(Vector3(-sin(angle), 0, -cos(angle)))
+				plates.append(Vector4((share * 2.0 - 1.0) * half.x, side * half.y, half.x, half.y))
+			if i < steps:
+				for k: int in [0, 3, 1, 0, 2, 3]:
+					indices.append(i * 2 + k)
+		_append(points, normals, indices, _place(position, rotation, Vector3.ONE), color, finish, tangents, plates)
+	return self
+
+
+## Liegendes gewölbtes Blech entlang Z, von Winkel zu Winkel (Grad, 0 = +X, 90 = oben).
+## v läuft zum höheren Rand hin, damit Rost nach unten läuft. wave wellt es wie Wellblech.
+func curved(radius: Vector2, length: float, from: float, to: float, color: Color, position: Vector3, finish := Finish.LACQUER, segments := 12, wave := 0.0, waves := 20, rotation := Vector3.ZERO) -> TinMesh:
+	if sin(deg_to_rad(to)) < sin(deg_to_rad(from)):
+		var swap := from
+		from = to
+		to = swap
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var tangents := PackedVector3Array()
+	var plates := PackedVector4Array()
+	var long := waves * 8 if wave > 0.0 else 1
+	var half := Vector2(length, absf(deg_to_rad(to - from)) * (radius.x + radius.y) / 2.0) / 2.0
+	for i in segments + 1:
+		var angle := deg_to_rad(lerpf(from, to, float(i) / segments))
+		var out := Vector3(cos(angle) / radius.x, sin(angle) / radius.y, 0).normalized()
+		var way := Vector3(-sin(angle) * radius.x, cos(angle) * radius.y, 0).normalized() * signf(to - from)
+		var right := way.cross(out)
+		for k in long + 1:
+			var share := float(k) / long * 2.0 - 1.0
+			var phase := (share + 1.0) / 2.0 * waves * TAU
+			var lift := wave * sin(phase)
+			var slope := wave * cos(phase) * waves * TAU / length if wave > 0.0 else 0.0
+			points.append(Vector3(cos(angle) * radius.x, sin(angle) * radius.y, 0) + out * lift + right * share * half.x)
+			normals.append((out - right * slope).normalized())
+			tangents.append((right + out * slope).normalized())
+			plates.append(Vector4(share * half.x, (float(i) / segments * 2.0 - 1.0) * half.y, half.x, half.y))
+	for i in segments:
+		for k in long:
+			var a := i * (long + 1) + k
+			for j: int in [0, 1, long + 2, 0, long + 2, long + 1]:
+				indices.append(a + j)
+	_standing = 1.0
+	_append(points, normals, indices, _place(position, rotation, Vector3.ONE), color, finish, tangents, plates)
+	_standing = -1.0
+	return self
+
+
+## Kesselschuss: rechts und links je ein Blech, die sich oben und unten treffen.
+func drum(radius: float, length: float, color: Color, position: Vector3, finish := Finish.LACQUER, segments := 16) -> TinMesh:
+	curved(Vector2.ONE * radius, length, -90, 90, color, position, finish, segments)
+	return curved(Vector2.ONE * radius, length, 270, 90, color, position, finish, segments)
+
+
+## Runde Scheibe oder Ring mit Rand, Blick nach -Z.
+func disc(radius: float, thick: float, color: Color, position: Vector3, finish := Finish.LACQUER, segments := 28) -> TinMesh:
+	return cylinder(radius, radius, thick, color, position, Vector3(90, 0, 0), finish, segments)
+
+
+## Schweißraupe von a nach b.
+func weld(a: Vector3, b: Vector3, radius := 0.012) -> TinMesh:
+	var was := _joint
+	var size := _rivet
+	with_joint(Joint.WELD, radius * 1.3)
+	var way := b - a
+	var basis := Basis.looking_at(way, Vector3.UP if absf(way.normalized().y) < 0.9 else Vector3.RIGHT)
+	var turn := basis.get_euler() * (180.0 / PI)
+	curved(Vector2.ONE * radius, way.length(), 0, 90, Color(0.4, 0.36, 0.33), (a + b) / 2.0, Finish.METAL, 3, 0.0, 1, turn)
+	curved(Vector2.ONE * radius, way.length(), 180, 90, Color(0.4, 0.36, 0.33), (a + b) / 2.0, Finish.METAL, 3, 0.0, 1, turn)
+	return with_joint(was, size)
+
+
+## Aufgesetzter Flicken an einer Seitenwand (side = ±1), genietet oder geschweißt.
+func patch(at: Vector3, size: Vector2, side: float, color: Color, tilt := 0.0, welded := false) -> TinMesh:
+	var was := _joint
+	var radius := _rivet
+	with_joint(Joint.NONE if welded else Joint.RIVETS, radius)
+	box(Vector3(0.014, size.y, size.x), color, at, Vector3(tilt, 0, 0))
+	with_joint(was, radius)
+	if welded:
+		var turn := Basis.from_euler(Vector3(deg_to_rad(tilt), 0, 0))
+		var c: Array[Vector3] = []
+		for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			c.append(at + turn * Vector3(side * 0.004, k.y * size.y / 2.0, k.x * size.x / 2.0))
+		for k in 4:
+			weld(c[k], c[(k + 1) % 4], 0.013)
+	return self
+
+
+## Rohr durch mehrere Punkte mit runden Ecken.
+func pipe(points: Array[Vector3], radius: float, color: Color, finish := Finish.LACQUER) -> TinMesh:
+	for i in points.size() - 1:
+		var way := points[i + 1] - points[i]
+		var up := Vector3.UP if absf(way.normalized().y) < 0.9 else Vector3.RIGHT
+		var turn := (Basis.looking_at(way, up) * Basis(Vector3.RIGHT, PI / 2.0)).get_euler() * (180.0 / PI)
+		barrel(radius, way.length(), color, (points[i] + points[i + 1]) / 2.0, turn, finish, 10)
+		if i > 0:
+			sphere(radius * 1.02, color, points[i], Vector3.ONE, Vector3.ZERO, finish, 10)
+	return self
 
 
 ## Schlauch durch eine Reihe von Ringen, jeder [Mitte: Vector3, Breite, Tiefe]. folds legt
@@ -134,6 +293,11 @@ func merge(other: TinMesh, position: Vector3, rotation := Vector3.ZERO) -> TinMe
 	_vertices.append_array(place * other._vertices)
 	_normals.append_array(Transform3D(place.basis, Vector3.ZERO) * other._normals)
 	_colors.append_array(other._colors)
+	_plates.append_array(other._plates)
+	_joints.append_array(other._joints)
+	for i in range(0, other._tangents.size(), 4):
+		var along := place.basis * Vector3(other._tangents[i], other._tangents[i + 1], other._tangents[i + 2])
+		_tangents.append_array([along.x, along.y, along.z, other._tangents[i + 3]])
 	_kinds.append_array(other._kinds)
 	for index in other._indices:
 		_indices.append(first + index)
@@ -151,6 +315,7 @@ func prop(model: Mesh, position: Vector3, rotation := Vector3.ZERO, size := 1.0,
 		for color: Color in arrays[Mesh.ARRAY_COLOR]:
 			_colors.append(color * tint)
 		_kinds.append_array(arrays[Mesh.ARRAY_TEX_UV])
+		_fill_plain()
 		for index: int in arrays[Mesh.ARRAY_INDEX]:
 			_indices.append(first + index)
 	return self
@@ -169,8 +334,12 @@ func mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = _colors
 	arrays[Mesh.ARRAY_TEX_UV] = _kinds
 	arrays[Mesh.ARRAY_INDEX] = _indices
+	arrays[Mesh.ARRAY_TANGENT] = _tangents
+	arrays[Mesh.ARRAY_CUSTOM0] = _plates
+	arrays[Mesh.ARRAY_CUSTOM1] = _joints
 	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var format := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 	return result
 
 
@@ -196,7 +365,7 @@ static func _place(position: Vector3, rotation: Vector3, stretch: Vector3) -> Tr
 	return Transform3D(Basis.from_euler(rotation * (PI / 180.0)).scaled_local(stretch), position)
 
 
-func _append(points: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, place: Transform3D, color: Color, finish: Finish) -> TinMesh:
+func _append(points: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, place: Transform3D, color: Color, finish: Finish, tangents := PackedVector3Array(), plates := PackedVector4Array()) -> TinMesh:
 	var first := _vertices.size()
 	_wind(points, normals, indices)
 	_vertices.append_array(place * points)
@@ -211,7 +380,26 @@ func _append(points: PackedVector3Array, normals: PackedVector3Array, indices: P
 	for i in range(first, _vertices.size()):
 		_colors[i] = color
 		_kinds[i] = kind
+	_parts += 1
+	if plates.is_empty():
+		_fill_plain()
+		return self
+	for i in points.size():
+		var along := (place.basis * tangents[i]).normalized()
+		var up := (place.basis * normals[i].cross(tangents[i])).normalized()
+		var plate := plates[i]
+		_tangents.append_array([along.x, along.y, along.z, 1.0])
+		_plates.append_array([plate.x, plate.y, plate.z, plate.w])
+		_joints.append_array([_joint, _rivet, fposmod(_parts * 0.618 + place.origin.x * 1.7 + place.origin.z * 2.3, 97.0), _standing if _standing >= 0.0 else (1.0 if up.y > 0.6 else 0.0)])
 	return self
+
+
+## Teile ohne Blechlage bekommen Platzhalter.
+func _fill_plain() -> void:
+	while _tangents.size() < _vertices.size() * 4:
+		_tangents.append_array([1.0, 0.0, 0.0, 1.0])
+	_plates.resize(_vertices.size() * 4)
+	_joints.resize(_vertices.size() * 4)
 
 
 ## Dreht Dreiecke um, die nach innen zeigen, damit Rückseiten nicht gezeichnet werden müssen.

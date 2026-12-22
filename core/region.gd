@@ -18,11 +18,13 @@ class Route:
 	var id: StringName
 	var name: String
 	var stops: Array[Stop] = []  ## der erste ist Start und Ziel der Rundstrecke
+	var per_lap: int  ## so viele davon je Runde, danach wiederholen sie sich
 
-	func _init(new_id: StringName, new_name: String, new_stops: Array[Stop]) -> void:
+	func _init(new_id: StringName, new_name: String, new_stops: Array[Stop], stops_per_lap: int) -> void:
 		id = new_id
 		name = new_name
 		stops = new_stops
+		per_lap = stops_per_lap
 
 
 class Stop:

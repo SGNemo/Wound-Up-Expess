@@ -96,7 +96,7 @@ class Board:
 ## Der Rundkurs von oben: wo der Waggon ist und wo er sein wird, wenn die Kugel fällt.
 class Track:
 	extends Control
-	const SIZE := Vector2(214, 98)
+	const SIZE := Vector2(214, 126)
 	const STEPS := 72
 	var _now := Vector2.ZERO
 	var _fall := Vector2.ZERO
@@ -117,13 +117,13 @@ class Track:
 		queue_redraw()
 
 	func _spot(point: Vector2) -> Vector2:
-		return SIZE / 2.0 + point * 11.0
+		return SIZE / 2.0 + (point - TrackPath.MIDDLE) * 3.4
 
 	func _draw() -> void:
 		for i in STEPS:
 			var from := TrackPath.LENGTH * i / STEPS
 			var here := TrackPath.point_at(from)
-			var curve := absf(here.x) > TrackPath.STRAIGHT / 2.0
+			var curve := TrackPath.is_curve(from)
 			draw_line(_spot(here), _spot(TrackPath.point_at(from + TrackPath.LENGTH / STEPS)), Hud.GLOW if curve else Hud.EDGE, 6.0 if curve else 4.0)
 		if _driving:
 			var at := _spot(_fall)
@@ -133,10 +133,10 @@ class Track:
 		draw_circle(_spot(_now), 7.0, Hud.SHADE)
 		draw_circle(_spot(_now), 5.5, Hud.CREAM)
 		if _driving:
-			Hud.write(self, "hier fällt sie", Rect2(Vector2(0, SIZE.y / 2 - 20), Vector2(SIZE.x, 20)), 14, Hud.DIM)
-			draw_arc(Vector2(SIZE.x / 2, SIZE.y / 2 + 12), 6.0, 0, TAU, 16, Hud.DIM, 2.0)
+			Hud.write(self, "hier fällt sie", Rect2(Vector2(8, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 14, Hud.DIM)
+			draw_arc(Vector2(SIZE.x / 2 - 46, SIZE.y / 2 + 9), 6.0, 0, TAU, 16, Hud.DIM, 2.0)
 		else:
-			Hud.write(self, "Zug steht", Rect2(Vector2.ZERO, SIZE), 15, Hud.DIM)
+			Hud.write(self, "Zug steht", Rect2(Vector2(0, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 15, Hud.DIM)
 
 
 ## Die letzten Zahlen, neueste links.

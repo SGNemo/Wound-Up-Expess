@@ -213,18 +213,23 @@ func _test_game_depends_only_on_time() -> void:
 	_check(_state(_rich(1)) != _state(_rich(2)), "Startwert ohne Wirkung")
 
 
-## Fahrplan von Hand: Ankunft 380 s, weiter 410 s, Ankunft 810 s, weiter 840 s, Ende 1200 s.
+## Fahrplan von Hand nach den Fahr- und Haltezeiten der Region, am Ende 1200 s.
 func _test_trip_timetable() -> void:
 	print("Fahrplan stimmt")
 	var simulation := _rich()
 	var trip: TripSim = simulation.get_module(&"trip")
 	simulation.advance_to(5_000_000)
 	simulation.submit(&"trip", &"depart")
-	var plan := [
-		[379, TripSim.Phase.DRIVING, 0], [380, TripSim.Phase.AT_STOP, 1], [409, TripSim.Phase.AT_STOP, 1],
-		[410, TripSim.Phase.DRIVING, 1], [810, TripSim.Phase.AT_STOP, 2], [840, TripSim.Phase.DRIVING, 2],
-		[1199, TripSim.Phase.DRIVING, 2], [1200, TripSim.Phase.WAITING, 0],
-	]
+	var stops := trip.stops(simulation)
+	_check(stops.size() == AtticRegion.LAPS * 3, "%d Halte" % stops.size())
+	var plan := []
+	var clock := 0
+	for i in stops.size() - 1:
+		clock += stops[i].leg_seconds
+		plan.append_array([[clock - 1, TripSim.Phase.DRIVING, i], [clock, TripSim.Phase.AT_STOP, i + 1]])
+		clock += stops[i + 1].dwell_seconds
+		plan.append_array([[clock - 1, TripSim.Phase.AT_STOP, i + 1], [clock, TripSim.Phase.DRIVING, i + 1]])
+	plan.append_array([[1199, TripSim.Phase.DRIVING, stops.size() - 1], [1200, TripSim.Phase.WAITING, 0]])
 	for entry: Array in plan:
 		simulation.advance_to(5_000_000 + entry[0] * 1_000_000)
 		_check(trip.phase == entry[1] and trip.stop_index == entry[2], "Fahrplan bei %d s" % entry[0])
@@ -424,7 +429,7 @@ func _test_old_save() -> void:
 	_check(SaveFile.read("res://tests/spielstand-v3.json", loaded, 1000.0) == SaveFile.Result.OK, "Laden fehlgeschlagen")
 	trip = loaded.get_module(&"trip")
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/spielstand-v3.json"))
-	_check(loaded.buttons == int(saved["buttons"]) and trip.phase == TripSim.Phase.DRIVING and trip.stop_index == 1, "Fahrt ging verloren")
+	_check(loaded.buttons == int(saved["buttons"]) and trip.phase == TripSim.Phase.AT_STOP and trip.stop_index == 6, "Fahrt ging verloren")
 	_check(trip.route == &"grand" and trip.guests.size() == saved["modules"]["trip"]["guests"].size(), "Gäste gingen verloren")
 	_check(UpgradeSim.level_of(loaded, &"seats") == 1 and trip.spots(loaded) == 2, "Ausbau stimmt nicht")
 	loaded.advance_to(loaded.now_usec + 3_600_000_000)
@@ -456,11 +461,11 @@ func _test_guests_and_seats() -> void:
 			_check(trip.last_income >= 0, "Fahrt kostet Knöpfe")
 		simulation.submit(&"trip", &"depart")
 		var paid := before - simulation.buttons
-		for second: int in [0, 380, 810, 1200]:
+		for second: int in [0, 110, 420, 800, 1200]:
 			simulation.advance_to(i * TRIP_USEC + second * 1_000_000)
 			_check(trip.guests.size() <= trip.seats(simulation), "mehr Gäste als Plätze")
 			for guest in trip.guests:
-				_check(guest.purse > 0 and guest.legs_left > 0, "Gast hätte aussteigen müssen")
+				_check(guest.leaves_at > trip.stop_index, "Gast hätte aussteigen müssen")
 		_check(simulation.buttons == before - paid + trip.last_income, "Abrechnung stimmt nicht")
 
 
@@ -595,18 +600,34 @@ func _test_curve_pulls_the_ball() -> void:
 		_check(back > (1.02 if lean > 0.0 else 0.92) and back < (1.09 if lean > 0.0 else 0.97), "Rückzahlung %.3f" % back)
 	var simulation := _full_train(1)
 	var train: TrainSim = simulation.get_module(&"train")
+	var trip: TripSim = simulation.get_module(&"trip")
 	_check(train.lean_at(simulation, 60_000_000) == 0.0, "Schräglage im Stand")
 	simulation.submit(&"trip", &"depart")
 	var straight := 0
 	var curve := 0
-	for second in range(20, 370):
-		var ahead := train.lean_at(simulation, second * 1_000_000)
+	var longest := 0  # so lange am Stück hat der Spieler Zeit, in der Kurve zu werfen
+	var row := 0
+	for second in range(20, 1190):
+		simulation.advance_to(second * 1_000_000)
+		if trip.phase != TripSim.Phase.DRIVING:
+			continue
+		var ahead := train.lean_at(simulation, simulation.now_usec + RouletteSim.ROLL_USEC)
 		straight += int(ahead < 0.05)
-		curve += int(ahead > 0.95)
-	_check(straight > 20 and curve > 80, "Gerade %d s, Kurve %d s" % [straight, curve])
-	var promised := train.lean_at(simulation, 200_000_000)
-	simulation.advance_to(200_000_000)
-	_check(absf(promised - train.lean_at(simulation, 200_000_000)) < 1e-6, "Vorhersage stimmt nicht")
+		curve += int(ahead > 0.8)
+		row = row + 1 if ahead > 0.8 else 0
+		longest = maxi(longest, row)
+	print("  Fahrt: %d s gerade, %d s Kurve, längste Kurve %d s" % [straight, curve, longest])
+	_check(straight > 100 and curve > 200 and longest >= 5, "Gerade %d s, Kurve %d s, längste %d s" % [straight, curve, longest])
+	simulation = _full_train(1)
+	train = simulation.get_module(&"train")
+	trip = simulation.get_module(&"trip")
+	simulation.submit(&"trip", &"depart")
+	var bend := 20_000_000
+	while train.lean_at(simulation, bend) < 0.5 and bend < trip.phase_end_usec:
+		bend += 1_000_000
+	var promised := train.lean_at(simulation, bend)
+	simulation.advance_to(bend)
+	_check(promised >= 0.5 and absf(promised - train.lean_at(simulation, bend)) < 1e-6, "Vorhersage stimmt nicht")
 	_check(train.lean_at(simulation, 5000 * 1_000_000) == 0.0, "nach der Ankunft steht der Zug")
 
 
@@ -694,7 +715,7 @@ func _test_save_file() -> void:
 	_store(path + ".bak", "[]")
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.BROKEN, "kaputte Dateien nicht erkannt")
 	SaveFile.write(path, original, 9000.0)
-	_store(path, FileAccess.get_file_as_string(path).replace('"version": 5', '"version": 6'))
+	_store(path, FileAccess.get_file_as_string(path).replace('"version": 6', '"version": 7'))
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.TOO_NEW, "neuere Version nicht erkannt")
 	_check(_state(fresh) == _state(ModuleRegistry.create_simulation()), "Fehlschlag verändert die Simulation")
 	for old: String in [path, path + ".bak", path + ".vorher"]:
@@ -706,10 +727,6 @@ func _store(path: String, text: String) -> void:
 	file.store_string(text)
 
 
-## Ohne Aufzieher endet jede Fahrt im Wartezustand. Gemessen wird darum der
-## spätere Dauerbetrieb: 30 Tage Fahrt an Fahrt. Ziel aus dem Konzept: unter 0,2 s auf dem
-## PC des Spielers. Der volle Zug hat zweieinhalbmal so viele Gäste, seine Grenze lässt
-## langsamen Prüfrechnern Luft.
 ## Jede Figur kann jede ihrer Gesten, setzt die Füße fest auf und rutscht beim Gehen nicht.
 func _test_figures() -> void:
 	for type in Figure.TRAITS:
@@ -749,8 +766,12 @@ func _test_figures() -> void:
 		figure.free()
 
 
+## Ohne Aufzieher endet jede Fahrt im Wartezustand. Gemessen wird darum der
+## spätere Dauerbetrieb: 30 Tage Fahrt an Fahrt mit 18 Halten je Fahrt, also rund 39000 Halte.
+## Ziel aus dem Konzept: unter 0,2 s auf dem PC des Spielers, dort noch nicht gemessen. Die
+## Grenzen hier sollen nur Ausreißer melden und lassen langsamen Prüfrechnern Luft.
 func _test_offline_month_is_fast() -> void:
-	for entry: Array in [["kleiner Zug", _rich(), 200.0], ["voller Zug", _full_train(1), 500.0]]:
+	for entry: Array in [["kleiner Zug", _rich(), 600.0], ["voller Zug", _full_train(1), 1600.0]]:
 		var simulation: Simulation = entry[1]
 		# Der schnellste von acht Monaten zählt, sonst misst der Test fremde Programme mit.
 		var milliseconds := INF

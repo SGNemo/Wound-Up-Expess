@@ -2,20 +2,21 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://bc3ueao2wqybm"
-path="res://.godot/imported/patina_normal.webp-2891fee0c0cc9042ca872cbb7c175942.ctexarray"
+uid="uid://tyl8irgkgdlt"
+path.s3tc="res://.godot/imported/skin.webp-9a3122c12158474db4eb11e799b13b24.s3tc.ctexarray"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
-source_file="res://app/textures/patina_normal.webp"
-dest_files=["res://.godot/imported/patina_normal.webp-2891fee0c0cc9042ca872cbb7c175942.ctexarray"]
+source_file="res://app/textures/skin.webp"
+dest_files=["res://.godot/imported/skin.webp-9a3122c12158474db4eb11e799b13b24.s3tc.ctexarray"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -26,4 +27,4 @@ compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
 slices/horizontal=1
-slices/vertical=6
+slices/vertical=7

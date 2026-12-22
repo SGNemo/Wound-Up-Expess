@@ -3,8 +3,8 @@ extends RefCounted
 ## Die gemeinsamen Materialien. Weil sich alles wenige Materialien teilt, bleibt es bei
 ## wenigen Zeichenaufrufen, und ein einziger Wert macht aus der Rostlaube den Luxuszug.
 
-const SURFACES := preload("res://app/textures/patina.webp")
-const BUMPS := preload("res://app/textures/patina_normal.webp")
+const SURFACES := preload("res://app/textures/skin.webp")
+const BUMPS := preload("res://app/textures/skin_normal.webp")
 
 ## Zug außen, die Teile davon, die ausblenden (je Waggon), Innenraum, das Haus,
 ## Figuren im Zug, Figuren im Haus.
@@ -13,7 +13,9 @@ enum Use { TRAIN, SHELL, SHELL_BACK, INSIDE, HOUSE, FIGURE, FIGURE_HOUSE }
 ## Innenraum und Haus haben getrennte Lampen, sonst rechnet jede Fläche mit allen.
 const INSIDE_LAYER := 2
 
-const TILES: Array[float] = [0.4, 0.4, 0.4, 0.36, 0.17, 0.36, 0.36]
+const CHIPS := preload("res://app/textures/chips.webp")
+const TILES: Array[float] = [0.55, 0.55, 0.55, 0.3, 0.3, 0.3, 0.3]
+const UNITS: Array[float] = [1.0, 1.0, 1.0, 1.5, 1.0, 1.5, 1.0]
 
 static var _materials: Array[ShaderMaterial] = []
 
@@ -30,6 +32,8 @@ static func material(use: Use) -> ShaderMaterial:
 			made.set_shader_parameter("surfaces", SURFACES)
 			made.set_shader_parameter("bumps", BUMPS)
 			made.set_shader_parameter("tiles", TILES[i])
+			made.set_shader_parameter("chips", CHIPS)
+			made.set_shader_parameter("unit", UNITS[i])
 			_materials.append(made)
 	return _materials[use]
 

@@ -60,7 +60,7 @@ func _build_bar() -> void:
 			bar.cylinder(0.05, 0.05, tall, color, Vector3(x, 1.125 + row * 0.5 + tall / 2.0, -0.55), Vector3.ZERO, TinMesh.Finish.PLAIN, 10)
 			bar.cylinder(0.045, 0.02, 0.06, color, Vector3(x, 1.155 + row * 0.5 + tall, -0.55), Vector3.ZERO, TinMesh.Finish.PLAIN, 10)
 			bar.cylinder(0.018, 0.018, 0.08, color.lightened(0.15), Vector3(x, 1.22 + row * 0.5 + tall, -0.55), Vector3.ZERO, TinMesh.Finish.PLAIN, 8)
-	bar.prop(preload("res://app/props/wine_bottles_01.res"), Vector3(-1.05, 1.045, 0.3), Vector3(0, 8, 0), 0.85)
+	bar.prop(preload("res://app/props/wine_bottles_01.res"), Vector3(-1.05, 1.045, 0.3), Vector3(0, 8, 0), 0.85, Color(0.36, 0.4, 0.27))
 	bar.prop(preload("res://app/props/cashregister_01.res"), Vector3(0.8, 1.04, 0.35), Vector3(0, -12, 0), 0.72, Color(0.5, 0.42, 0.34))
 	for x: float in [-0.28, 0.42]:
 		bar.cylinder(0.04, 0.05, 0.11, Color(0.42, 0.4, 0.36), Vector3(x, 1.095, 0.5), Vector3.ZERO, TinMesh.Finish.METAL, 12)

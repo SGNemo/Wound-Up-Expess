@@ -23,6 +23,7 @@ func _run() -> void:
 			_pictures = argument.trim_prefix("--bilder=")
 	if _pictures == "":
 		root.size = Vector2i(640, 360)  # weniger zu zeichnen, die Klicks rechnen mit
+		root.scaling_3d_scale = 0.5  # der Prüfrechner hat keine Grafikkarte
 	_main = load("res://app/main.tscn").instantiate()
 	_main.save_path = ""
 	_main.simulation = ModuleRegistry.create_simulation(4)
@@ -33,7 +34,7 @@ func _run() -> void:
 		_sim.buttons += TripSim.FIRST_DEPARTURE_PRICE
 		_sim.submit(&"trip", &"depart")
 		while _trip.phase != TripSim.Phase.WAITING:
-			_sim.advance_to(_trip.next_event_usec)
+			_sim.advance_to(_trip.phase_end_usec)
 	root.add_child(_main)
 	_slot = _sim.get_module(&"slot")
 	var stage: Stage = _main.stage
@@ -148,7 +149,10 @@ func _run() -> void:
 	await _picture("15-klein")
 	_press(KEY_TAB)
 	await _wait(0.5)
-	await _skip_to(TripSim.Phase.WAITING)
+	while _trip.phase != TripSim.Phase.WAITING:
+		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
+		await process_frame
+		await process_frame
 	await _wait(1.5)
 	await _picture("16-ende")
 	_check(_trip.trips_done == 1, "Fahrt nicht beendet")
@@ -162,7 +166,7 @@ func _run() -> void:
 	_check(_trip.phase == TripSim.Phase.DRIVING, "zweite Abfahrt per Leertaste geht nicht")
 	await _skip_to(TripSim.Phase.AT_STOP)
 	while _trip.phase != TripSim.Phase.WAITING:
-		_main.skip((_trip.next_event_usec - _sim.now_usec) / 1e6)
+		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
 		await process_frame
 		await process_frame
 	await _play_second_wagon(stage)
@@ -221,8 +225,11 @@ func _play_second_wagon(stage: Stage) -> void:
 	await _wait(7.0)
 	_check(stage.active != null and stage.active.title == "Roulette", "Heizer nicht am Roulette")
 	await _picture("25-roulette")
+	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg.
 	while train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC) < 0.9:
-		await process_frame
+		_main.skip(0.3)
+		_sim.advance_to(_sim.now_usec + 300_000)
+	await process_frame
 	await _click_button("Auf Glut")
 	await _click_button("Werfen")
 	_check(wheel.last_bets.size() == RouletteGame.SECTOR and wheel.last_lean > 0.8, "Wurf in der Kurve geht nicht")
@@ -261,7 +268,9 @@ func _play_second_wagon(stage: Stage) -> void:
 
 
 func _skip_to(phase: TripSim.Phase) -> void:
-	_main.skip((_trip.next_event_usec - _sim.now_usec) / 1e6)
+	# Langsame Rechner sind beim Warten manchmal von selbst schon dort.
+	if _trip.phase != phase:
+		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
 	await process_frame
 	await process_frame
 	_check(_trip.phase == phase, "Phase %s statt %s" % [_trip.phase, phase])

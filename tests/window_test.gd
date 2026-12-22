@@ -19,10 +19,10 @@ func _run() -> void:
 	root.add_child(_main)
 	await process_frame
 	_states = _main.window_states
-	# Mitten in der Fahrt messen, bei gleichmäßigem Tempo.
+	# Gleich nach dem Anfahren messen, dann reicht das gleichmäßige Tempo bis zum Bremsen.
 	_main.simulation.buttons = TripSim.FIRST_DEPARTURE_PRICE
 	_main.simulation.submit(&"trip", &"depart")
-	_main.skip(30.0)
+	_main.skip(10.0)
 	await process_frame
 	await _visit("gross", State.LARGE)
 	var large_rect := Rect2i(root.position, root.size)
