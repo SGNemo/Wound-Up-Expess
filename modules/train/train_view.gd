@@ -459,13 +459,13 @@ func _light_interior(interior: Node3D, index: int) -> void:
 	_add_part(lustre.build(interior), 2, 2)
 	# Schräges Licht von der offenen Seite, das einzige mit Schatten
 	var key := SpotLight3D.new()
-	key.position = Vector3(2.5, 7.5, 9.0)
-	key.rotation_degrees = Vector3(-42, 10, 0)
+	key.position = Vector3(1.5, 9.5, 12.5)
+	key.rotation_degrees = Vector3(-38, 5, 0)
 	key.light_color = Color(1.0, 0.86, 0.72)
-	key.light_energy = 5.0
+	key.light_energy = 7.0
 	key.light_specular = 0.3
-	key.spot_range = 5.0
-	key.spot_angle = 42.0
+	key.spot_range = 6.5
+	key.spot_angle = 44.0
 	key.spot_attenuation = 0.6
 	key.shadow_enabled = true
 	key.shadow_blur = 1.4
