@@ -99,7 +99,8 @@ func _build_panel() -> Control:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	for id in UpgradeSim.ALL:
-		grid.add_child(_build_card(id))
+		if not UpgradeSim.ALL[id].has("staff"):  # Personal stellt man an seinem Platz ein
+			grid.add_child(_build_card(id))
 	rows.add_child(grid)
 	return panel
 
@@ -138,7 +139,7 @@ func refresh(delta: float) -> void:
 	_clock += delta
 	var pouch := _mouse.pouch(simulation)
 	var affordable := false
-	for id in UpgradeSim.ALL:
+	for id in _cards:
 		if _sim.is_open(id) and not _sim.is_full(id) and stage.hud.visible_buttons() >= _sim.price(id):
 			affordable = true
 	# Der volle Beutel ruft auch, sonst sucht die Ratte umsonst.

@@ -7,15 +7,7 @@ enum Result { OK, MISSING, BROKEN, TOO_NEW }
 
 
 static func write(path: String, simulation: Simulation, unix_time: float) -> Error:
-	var data := simulation.save_state()
-	data["saved_unix"] = unix_time
-	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(data, "\t"))
-	file.flush()
-	var error := file.get_error()
-	file.close()
+	var error := export_to(path + ".tmp", simulation, unix_time)
 	if error != OK:
 		return error
 	if FileAccess.file_exists(path):
@@ -61,3 +53,37 @@ static func _parse(text: String) -> Dictionary:
 		if not data.get(key) is float and not data.get(key) is int:
 			return {}
 	return data if data.get("modules") is Dictionary else {}
+
+
+## Schreibt das Spiel an einen beliebigen Ort, auch als Kopie für den Spieler.
+static func export_to(path: String, simulation: Simulation, unix_time: float) -> Error:
+	var data := simulation.save_state()
+	data["saved_unix"] = unix_time
+	return _store(path, JSON.stringify(data, "\t"))
+
+
+## Macht eine exportierte Datei zum Spielstand. Geladen wird er erst beim nächsten read. Der
+## bisherige bleibt als .vorher liegen. Bei allem außer OK ändert sich nichts.
+static func import_from(source: String, path: String) -> Result:
+	if not FileAccess.file_exists(source):
+		return Result.MISSING
+	var text := FileAccess.get_file_as_string(source)
+	var data := _parse(text)
+	if data.is_empty():
+		return Result.BROKEN
+	if int(data["version"]) > Simulation.SAVE_VERSION:
+		return Result.TOO_NEW
+	if _store(path + ".tmp", text) != OK:
+		return Result.BROKEN
+	set_aside(path)
+	DirAccess.rename_absolute(path + ".tmp", path)
+	return Result.OK
+
+
+static func _store(path: String, text: String) -> Error:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(text)
+	file.flush()
+	return file.get_error()

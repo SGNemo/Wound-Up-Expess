@@ -271,15 +271,15 @@ static func straps(from: float, to: float) -> TinMesh:
 	return t
 
 
-## Samtvorhänge zwischen den Fenstern. free: Wandstück, vor dem schon etwas steht.
-static func drapes(half: float, back: float, free: Vector2) -> TinMesh:
+## Samtvorhänge zwischen den Fenstern. free: Wandstücke, vor denen schon etwas steht.
+static func drapes(half: float, back: float, free: Array) -> TinMesh:
 	var t := TinMesh.new()
 	var windows := 9
 	var gap := half * 2.0 / windows
 	var red := Color(0.46, 0.05, 0.06)
 	for i in windows + 1:
 		var x := clampf((i - windows / 2.0) * gap, -half + 0.2, half - 0.2)
-		if x > free.x and x < free.y:
+		if free.any(func(span: Vector2) -> bool: return x > span.x and x < span.y):
 			continue
 		t.tube([[Vector3(x, 0.98, back + 0.2), 0.3, 0.09], [Vector3(x, 1.4, back + 0.2), 0.15, 0.07], [Vector3(x, 1.9, back + 0.2), 0.32, 0.08], [Vector3(x, 2.36, back + 0.2), 0.4, 0.08]], red, Finish.VELVET, 0.32, 0.0, Vector3.ZERO, Vector3.ZERO, 24)
 		t.ring(0.1, 0.13, Works.BRASS, Vector3(x, 1.4, back + 0.2), Vector3.ZERO, Finish.METAL, 16)

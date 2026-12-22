@@ -1,0 +1,151 @@
+{
+	"buttons": 44121,
+	"modules": {
+		"curve_roulette": {
+			"losses": 0,
+			"ready_usec": 0,
+			"rng": "-7293800405614777755",
+			"sector": 0
+		},
+		"mouse": {
+			"rng": "-319804450990475614",
+			"since_usec": 0,
+			"stored": 0.0
+		},
+		"slot": {
+			"free_left": 0,
+			"free_stake": 0,
+			"free_total": 0,
+			"glow": [],
+			"hoard": 20000,
+			"pressure": 30,
+			"ready_usec": 0,
+			"rng": "-3960217444274787481"
+		},
+		"train": {
+			"rng": "8769389777490797203"
+		},
+		"trip": {
+			"guests": [
+				[
+					"fox",
+					900,
+					12,
+					6,
+					0.0
+				],
+				[
+					"owl",
+					900,
+					12,
+					7,
+					0.0
+				],
+				[
+					"owl",
+					900,
+					12,
+					8,
+					0.0
+				],
+				[
+					"fox",
+					900,
+					12,
+					9,
+					0.0
+				],
+				[
+					"owl",
+					900,
+					12,
+					10,
+					0.0
+				],
+				[
+					"fox",
+					900,
+					12,
+					11,
+					0.0
+				],
+				[
+					"pig",
+					600,
+					12,
+					1,
+					0.0
+				],
+				[
+					"crow",
+					600,
+					17,
+					0,
+					260.2
+				],
+				[
+					"crow",
+					600,
+					18,
+					2,
+					285.2
+				],
+				[
+					"owl",
+					900,
+					9,
+					3,
+					310.0
+				],
+				[
+					"fox",
+					900,
+					9,
+					4,
+					310.0
+				]
+			],
+			"guests_carried": 13,
+			"last_income": 1571,
+			"missed": {
+				"curve_roulette": 4
+			},
+			"only_fitting": false,
+			"phase": 1,
+			"phase_end_usec": 1750000000,
+			"phase_start_usec": 1662000000,
+			"played": 318.8,
+			"records": {
+				"grand": 1571
+			},
+			"ridden": 350.0,
+			"rng": "5894697567749684168",
+			"route": "moon",
+			"rush": "stove",
+			"stop_index": 7,
+			"tables": [
+				"slot",
+				"slot",
+				"curve_roulette",
+				"curve_roulette",
+				"slot"
+			],
+			"till": -61,
+			"trips_done": 1,
+			"unlocked": true,
+			"waiting": []
+		},
+		"upgrades": {
+			"levels": {
+				"mouse": 1,
+				"seats": 1,
+				"spots": 1,
+				"wagon": 1
+			},
+			"rng": "2267097199287253644"
+		}
+	},
+	"now_usec": 1700000000,
+	"saved_unix": 1000.0,
+	"version": 6
+}

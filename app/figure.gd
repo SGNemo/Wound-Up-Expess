@@ -40,6 +40,10 @@ const TRAITS: Dictionary[StringName, Dictionary] = {
 		"acts": {&"polish": 5, &"wipe_bar": 3, &"flip_coin": 2, &"sniff": 3},
 		"sit": [&"lap"], "stand": [&"hang"], "arms": [&"swing"],
 		"gait": {"speed": 1.6, "step": 0.8, "sway": 1.0, "bob": 1.0, "lean": 0.1, "swing": 0.7, "lift": 1.0, "wide": 1.0, "peck": 0.0}},
+	&"badger": {"pace": 9.0, "calm": 9.0, "glance": 3.8, "chatty": 0.0, "down": 1.1,
+		"acts": {&"yawn": 4, &"scratch": 3, &"stretch": 2, &"sniff": 2, &"drink": 1, &"pat_belly": 1, &"smoke": 1},
+		"sit": [&"belly", &"knees", &"lap"], "stand": [&"hip", &"belly"], "arms": [&"swing"],
+		"gait": {"speed": 1.5, "step": 0.82, "sway": 2.0, "bob": 1.2, "lean": 0.14, "swing": 0.9, "lift": 0.8, "wide": 1.45, "peck": 0.0}},
 	&"crow": {"pace": 14.0, "calm": 7.0, "glance": 1.9, "chatty": 0.8, "down": 1.7,
 		"acts": {&"smoke": 4, &"drink": 1, &"flip_coin": 2, &"adjust_hat": 2, &"sniff": 2, &"count": 3, &"drum": 3, &"lean_in": 2, &"look_round": 2},
 		"sit": [&"ledge", &"one", &"knees", &"lap"], "stand": [&"behind", &"pockets", &"ledge"], "arms": [&"pockets", &"swing", &"behind"],
@@ -67,6 +71,7 @@ const LENGTHS: Dictionary[StringName, float] = {
 	&"cheer": 2.8, &"nod": 1.6, &"slump": 3.0, &"snort": 2.0, &"serve": 2.4, &"throw": 1.3,
 	&"laugh": 2.6, &"shrug": 2.0, &"scratch": 2.8, &"yawn": 3.6, &"drum": 3.4, &"rub_hands": 2.8, &"warm": 4.6,
 	&"lean_in": 3.8, &"look_round": 4.6, &"greet": 1.9, &"knock": 2.4, &"count": 4.4,
+	&"doze": 9.0,
 }
 const BOTH_HANDS: Array[StringName] = [&"stretch", &"polish", &"shrug", &"rub_hands", &"warm", &"count"]
 const AT_TABLE: Array[StringName] = [&"drum", &"lean_in", &"knock"]  ## nur wo man etwas vor sich hat
@@ -271,6 +276,10 @@ func is_acting() -> bool:
 	return _act != &""
 
 
+func is_dozing() -> bool:
+	return _act == &"doze"
+
+
 ## Ort eines Gelenks in Figurmaßen.
 func joint(bone: Bone) -> Vector3:
 	return _skeleton.get_bone_pose_position(bone)
@@ -295,7 +304,7 @@ static func _busy() -> int:
 	for i in range(_acting.size() - 1, -1, -1):
 		if not is_instance_valid(_acting[i]):
 			_acting.remove_at(i)
-		elif now - _acting[i]._frame_seen < 5:
+		elif now - _acting[i]._frame_seen < 5 and _acting[i]._act != &"doze":
 			count += 1
 	return count
 
@@ -726,6 +735,16 @@ func _do_yawn(t: float) -> void:
 	_goal[TORSO].x -= 0.11 * up
 	_goal[FACE].x += 0.03 * up
 	_goal[FACE].y *= 1.0 - 0.9 * up
+
+
+## Im Sitzen eingenickt: Der Kopf sinkt, zuckt einmal hoch und sinkt wieder. Lässt sich endlos wiederholen.
+func _do_doze(t: float) -> void:
+	var jolt := _span(t, 6.6, 1.5, 0.25)
+	var breath := sin(t / 9.0 * TAU * 3.0)
+	_goal[LOOK] = Vector3(0.5 + 0.05 * breath, 0.1 * _out(), 0.16 * _out()) * (1.0 - 0.6 * jolt)
+	_goal[TORSO].x += 0.13 + 0.03 * breath - 0.08 * jolt
+	_goal[FACE] = Vector3(0.012 * breath, 0.08 + 0.5 * jolt, 0.0)
+	_puff(1, Vector3(0.0, 0.5, 0.25), 0.12, 0.22)
 
 
 ## Mit den Fingern auf die Tischkante trommeln.

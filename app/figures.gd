@@ -96,7 +96,7 @@ class Rig:
 		return body
 
 
-## type: eine Gästesorte, "stoker" für den Spieler oder "barkeeper" für die Ratte hinter der Bar.
+## type: eine Gästesorte, "stoker" für den Spieler, "barkeeper" für die Ratte hinter der Bar oder "badger" für den Aufzieher.
 static func body(type: StringName) -> Body:
 	if not _ready_made.has(type):
 		_ready_made[type] = _build(type)
@@ -115,6 +115,10 @@ static func _build(type: StringName) -> Body:
 			_person(rig, Color(0.27, 0.19, 0.14), Finish.LEATHER, Color(0.38, 0.1, 0.09))
 			_put_hat(rig, Hat.CAP, Color(0.24, 0.17, 0.14), 4.0)
 			_put_props(rig, Smoke.CLOTH, Drink.GLASS)
+		&"badger":  # der Aufzieher: Lederschürze, Schiebermütze, Ölkanne
+			_person(rig, Color(0.24, 0.24, 0.2), Finish.LEATHER, Color(0.5, 0.34, 0.12), 1.1)
+			_put_hat(rig, Hat.CAP, Color(0.2, 0.19, 0.17), -7.0)
+			_put_props(rig, Smoke.PIPE, Drink.OIL_CAN)
 		&"pig":
 			_person(rig, Color(0.31, 0.12, 0.13), Finish.VELVET, Color(0.66, 0.55, 0.36), 1.12)
 			_put_hat(rig, Hat.FELT, FELT, 8.0)
@@ -303,6 +307,20 @@ static func _put_mask(rig: Rig, kind: StringName) -> void:
 					mask.cylinder(0.002, 0.002, 0.12, PALE, Vector3(side * 0.07, -0.055 + i * 0.012, 0.175), Vector3(0, side * 20, 90 + (i - 1) * 12), Finish.METAL, 4)
 			mask.box(Vector3(0.024, 0.03, 0.008), PALE, Vector3(0, -0.092, 0.195))
 			eye = _put_eyes(mask, eyes, 0.045, 0.035, 0.1, 0.02, EMBER, DARK)
+		&"badger":  # breite Schnauze, zwei dunkle Streifen durch die Augen
+			body.mouth = Vector3(0, -0.085, 0.205)
+			body.vents = [Vector3(-0.015, -0.045, 0.23), Vector3(0.015, -0.045, 0.23)]
+			ear = Vector3(0.095, 0.075, 0.0)
+			var chalk := Color(0.8, 0.74, 0.64)
+			var stripe := Color(0.1, 0.09, 0.09)
+			mask.shell([[-0.12, 0.072, 0.082], [-0.05, 0.108, 0.115], [0.04, 0.112, 0.116], [0.12, 0.084, 0.08]], chalk, Finish.LACQUER)
+			mask.tube([[Vector3(0, -0.03, 0.07), 0.074, 0.062], [Vector3(0, -0.045, 0.15), 0.05, 0.043], [Vector3(0, -0.055, 0.22), 0.032, 0.026], [Vector3(0, -0.055, 0.228), 0.002, 0.002]], chalk, Finish.LACQUER)
+			mask.sphere(0.022, SOOT, Vector3(0, -0.044, 0.222), Vector3(1.2, 0.8, 0.8), Vector3.ZERO, Finish.PLAIN, 10)
+			for side: float in [-1.0, 1.0]:
+				mask.tube([[Vector3(side * 0.03, -0.028, 0.185), 0.008, 0.012], [Vector3(side * 0.043, 0.005, 0.118), 0.02, 0.016], [Vector3(side * 0.052, 0.04, 0.102), 0.027, 0.016], [Vector3(side * 0.058, 0.09, 0.074), 0.026, 0.018], [Vector3(side * 0.055, 0.125, 0.03), 0.014, 0.016]], stripe, Finish.LACQUER, 0.0, 0.0, Vector3.ZERO, Vector3.ZERO, 10)
+				ears[int(side > 0.0)].cylinder(0.036, 0.036, 0.014, stripe, Vector3(side * 0.103, 0.085, 0.01), Vector3(80, side * 25, 0))
+				ears[int(side > 0.0)].cylinder(0.022, 0.022, 0.018, chalk, Vector3(side * 0.104, 0.087, 0.013), Vector3(80, side * 25, 0))
+			eye = _put_eyes(mask, eyes, 0.05, 0.036, 0.108, 0.018, EMBER, BRASS)
 		&"pig":
 			body.mouth = Vector3(0, -0.085, 0.15)
 			body.vents = [Vector3(-0.02, -0.03, 0.19), Vector3(0.02, -0.03, 0.19)]

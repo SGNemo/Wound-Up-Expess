@@ -108,8 +108,8 @@ static func _boiler(t: TinMesh) -> void:
 	t.with_joint(Joint.NONE)
 	# Pfeife und Sicherheitsventil
 	for x: float in [-0.07, 0.07]:
-		t.barrel(0.022, 0.14, BRASS, Vector3(x, y + r + 0.05, 0.12), Vector3.ZERO, Finish.METAL, 10)
-		t.sphere(0.028, BRASS, Vector3(x, y + r + 0.13, 0.12), Vector3(1, 0.8, 1), Vector3.ZERO, Finish.METAL, 10)
+		t.barrel(0.022, 0.14, BRASS, Vector3(x, y + r + 0.05, 0.345), Vector3.ZERO, Finish.METAL, 10)
+		t.sphere(0.028, BRASS, Vector3(x, y + r + 0.13, 0.345), Vector3(1, 0.8, 1), Vector3.ZERO, Finish.METAL, 10)
 	for side: float in [-1.0, 1.0]:
 		# Handlauf auf Stützen
 		t.pipe([Vector3(side * 0.47, y + 0.16, -1.5), Vector3(side * 0.47, y + 0.16, 0.42)], 0.013, BRASS, Finish.METAL)
