@@ -1,0 +1,57 @@
+name: windows-probe
+on:
+  push:
+    branches: [claude/gracious-ramanujan-03cprs]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot holen
+        shell: bash
+        run: |
+          b=https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
+          curl -sSfL -o ed.zip ${b}_win64.exe.zip & curl -sSfL -o t.tpz ${b}_export_templates.tpz & wait
+          mkdir -p /c/godot "$APPDATA/Godot/export_templates/4.8.stable"
+          unzip -q ed.zip -d /c/godot && mv /c/godot/*_console.exe /c/godot/godot_console.exe
+          mv /c/godot/Godot*win64.exe /c/godot/godot.exe
+          unzip -qjo t.tpz 'templates/windows_release_x86_64*' -d "$APPDATA/Godot/export_templates/4.8.stable"
+          rm ed.zip t.tpz
+      - name: Test und Export
+        shell: bash
+        run: |
+          g=/c/godot/godot.exe
+          $g --headless --import > import.log 2>&1; grep -E 'ERROR' import.log
+          $g --headless --script res://tests/run_tests.gd 2>&1 | tee tests.log
+          grep -q 'ALLE TESTS OK' tests.log
+          mkdir -p build/windows
+          $g --headless --export-release Windows build/windows/wound-up-express.exe 2>&1 | tail -5
+          ls -la build/windows
+      - name: Fenstertest
+        if: always()
+        shell: bash
+        run: |
+          /c/godot/godot.exe --script res://tests/window_test.gd 2>&1 | tee window.log
+          grep -q 'FENSTERTEST OK' window.log
+      - name: Messskript kurz (PowerShell 5.1)
+        if: always()
+        shell: powershell
+        run: |
+          .\tools\messen.ps1 -Ablauf vergleich -Dauer 20 -Aufwaermen 8
+      - name: Zustaende kurz (PowerShell 7)
+        if: always()
+        shell: pwsh
+        run: |
+          .\tools\messen.ps1 -Ablauf zustaende -Dauer 20 -Aufwaermen 8
+      - name: Bericht
+        if: always()
+        shell: bash
+        run: cat docs/messung-paket-1.md; tail -n 30 build/messung/*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: docs/
