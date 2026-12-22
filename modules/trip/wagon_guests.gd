@@ -19,6 +19,7 @@ const KEEPER := Vector3(-1.7, 1.45, -1.37)  ## da steht ungefähr die Ratte
 
 const START_EVERY := Vector2(3.5, 8.0)  ## Sekunden, bis im selben Waggon der Nächste losgeht
 const MAX_WALKING: Array[int] = [3, 2]  ## so viele sind je Waggon zugleich unterwegs, sonst wird es unruhig
+const SCATTERED := 0.35  ## so viele sitzen oder stehen schon woanders, wenn man den Waggon öffnet
 const STAY_BEFORE_STOP := 14.0  ## so kurz vor dem Halt geht keiner mehr los
 ## Wie lange man bleibt, je GuestSpot.Kind.
 const STAYS: Array[Vector2] = [Vector2(35, 95), Vector2(30, 65), Vector2(20, 45)]
@@ -127,6 +128,10 @@ func sync() -> void:
 		if spot == null or not spot.is_free():
 			spot = _anywhere(one, one.back)
 		one.back = spot.back
+		if not _is_open(one.back) and randf() < SCATTERED:
+			# Wer später hineinschaut, soll nicht alle brav an ihren Spielen finden.
+			var elsewhere := _choose(one, one.back, true)
+			spot = elsewhere if elsewhere != null else spot
 		_home(one.back).add_child(one.figure)
 		_aboard.append(one)
 		if _is_open(one.back):
