@@ -1,11 +1,18 @@
 extends Node3D
 ## Verbindet Uhr, Simulation, Ansichten und Fensterzustand.
 
-var simulation := ModuleRegistry.create_simulation()
+const SAVE_INTERVAL_USEC := 5_000_000
+
+var simulation := ModuleRegistry.create_simulation(randi())
+## Leer heißt: weder laden noch speichern.
+var save_path := "user://spielstand.json"
 
 var _views: Array[ModuleView] = []
 var _options: LaunchOptions
-var _start_usec := 0
+var _start_usec := 0  ## Uhrstand, zu dem die Spielzeit 0 war (nach dem Laden negativ)
+var _session_start_usec := 0
+var _saved_revision := 0
+var _next_save_usec := 0
 var _physics_ticks := 0
 
 @onready var window_states: WindowStates = $WindowStates
@@ -13,6 +20,9 @@ var _physics_ticks := 0
 
 func _ready() -> void:
 	_options = LaunchOptions.parse(OS.get_cmdline_user_args())
+	if _options.duration > 0.0 or _options.screenshot != "":
+		save_path = ""  # Messläufe starten immer gleich und lassen den Spielstand in Ruhe
+	_load_game()
 	_views = ModuleRegistry.create_views(simulation)
 	for view in _views:
 		add_child(view)
@@ -23,21 +33,56 @@ func _ready() -> void:
 	])
 	window_states.changed.connect(_on_state_changed)
 	window_states.start(_options.state)
-	_start_usec = Time.get_ticks_usec()
+	_session_start_usec = Time.get_ticks_usec()
+	_start_usec = _session_start_usec - simulation.now_usec
 
 
 func _process(_delta: float) -> void:
-	simulation.advance_to(Time.get_ticks_usec() - _start_usec)
+	var ticks := Time.get_ticks_usec()
+	simulation.advance_to(ticks - _start_usec)
+	if ticks >= _next_save_usec:
+		_save_game()
 	if window_states.state != WindowStates.State.MINIMIZED:
 		for view in _views:
 			view.refresh()
-	var seconds := simulation.now_usec / 1_000_000.0
+	var seconds := (ticks - _session_start_usec) / 1_000_000.0
 	if _options.screenshot != "" and seconds >= LaunchOptions.SCREENSHOT_SECONDS:
 		_save_screenshot(_options.screenshot)
 		_options.screenshot = ""
 	if _options.duration > 0.0 and seconds >= _options.duration:
 		_print_summary(seconds)
 		get_tree().quit()
+
+
+func _exit_tree() -> void:
+	_save_game()
+
+
+func _load_game() -> void:
+	if save_path == "":
+		return
+	match SaveFile.read(save_path, simulation, Time.get_unix_time_from_system()):
+		SaveFile.Result.BROKEN:
+			push_error("Spielstand ist beschädigt, die Dateien bleiben als .kaputt liegen")
+			for path: String in [save_path, save_path + ".bak"]:
+				if FileAccess.file_exists(path):
+					DirAccess.rename_absolute(path, path + ".kaputt")
+		SaveFile.Result.TOO_NEW:
+			push_error("Spielstand stammt aus einer neueren Version, diese Sitzung wird nicht gespeichert")
+			save_path = ""
+	_saved_revision = simulation.revision
+
+
+## Schreibt nur, wenn etwas passiert ist. Reine Wartezeit rechnet das Laden nach.
+func _save_game() -> void:
+	if save_path == "" or simulation.revision == _saved_revision:
+		return
+	_next_save_usec = Time.get_ticks_usec() + SAVE_INTERVAL_USEC
+	var error := SaveFile.write(save_path, simulation, Time.get_unix_time_from_system())
+	if error == OK:
+		_saved_revision = simulation.revision
+	else:
+		push_error("Speichern fehlgeschlagen: %s" % error_string(error))
 
 
 func _physics_process(_delta: float) -> void:

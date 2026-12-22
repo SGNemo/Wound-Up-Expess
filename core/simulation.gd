@@ -1,15 +1,28 @@
 class_name Simulation
 extends RefCounted
-## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit und Befehle.
+## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit, Ereignisse und Befehle.
+
+const SAVE_VERSION := 1
 
 var now_usec: int = 0
+var buttons: int = 0  ## Knöpfe, die Spielwährung
+var revision: int = 0  ## steigt mit jedem Ereignis und Befehl, dazwischen folgt alles aus der Zeit
 
+var games: Dictionary[StringName, GameRules] = {}
+var regions: Dictionary[StringName, Region] = {}
+
+var _seed: int
 var _modules: Dictionary[StringName, SimModule] = {}
+
+
+func _init(game_seed: int = 0) -> void:
+	_seed = game_seed
 
 
 func add_module(id: StringName, module: SimModule) -> void:
 	assert(not _modules.has(id), "Modul doppelt: %s" % id)
 	_modules[id] = module
+	module.rng.seed = ("%d/%s" % [_seed, id]).hash()
 	module.advance_to(now_usec)
 
 
@@ -17,10 +30,25 @@ func get_module(id: StringName) -> SimModule:
 	return _modules.get(id)
 
 
-## Setzt die Simulation auf einen Zeitpunkt seit Spielstart. Wie oft oder in
-## welchen Schritten das geschieht, darf am Ergebnis nichts ändern.
+## Setzt die Simulation auf einen Zeitpunkt seit Spielstart und springt dabei von
+## Ereignis zu Ereignis, über alle Module in zeitlicher Reihenfolge. In welchen
+## Schritten das geschieht, darf am Ergebnis nichts ändern.
 func advance_to(usec: int) -> void:
-	now_usec = maxi(now_usec, usec)
+	var target := maxi(now_usec, usec)
+	while true:
+		var next: SimModule = null
+		var at := target + 1
+		for module: SimModule in _modules.values():
+			if module.next_event_usec < at:
+				at = module.next_event_usec
+				next = module
+		if next == null:
+			break
+		now_usec = at
+		next.on_event(self)
+		revision += 1
+		assert(next.next_event_usec > at, "Ereignis kommt nicht voran")
+	now_usec = target
 	for module: SimModule in _modules.values():
 		module.advance_to(now_usec)
 
@@ -29,4 +57,34 @@ func advance_to(usec: int) -> void:
 ## oder den Befehl nicht annimmt.
 func submit(module_id: StringName, action: StringName, args: Dictionary = {}) -> bool:
 	var module := get_module(module_id)
-	return module != null and module.handle(action, args)
+	if module == null or not module.handle(self, action, args):
+		return false
+	revision += 1
+	return true
+
+
+func save_state() -> Dictionary:
+	var modules := {}
+	for id in _modules:
+		var data := _modules[id].save_state()
+		# Als Text, weil JSON 64-Bit-Zahlen rundet.
+		data["rng"] = str(_modules[id].rng.state)
+		modules[String(id)] = data
+	return {
+		"version": SAVE_VERSION,
+		"now_usec": now_usec,
+		"buttons": buttons,
+		"modules": modules,
+	}
+
+
+## Module, die im Spielstand fehlen, behalten ihren Anfangszustand.
+func load_state(data: Dictionary) -> void:
+	now_usec = int(data["now_usec"])
+	buttons = int(data["buttons"])
+	for id in _modules:
+		var saved: Dictionary = data["modules"].get(String(id), {})
+		if not saved.is_empty():
+			_modules[id].rng.state = String(saved["rng"]).to_int()
+			_modules[id].load_state(saved, self)
+		_modules[id].advance_to(now_usec)

@@ -1,16 +1,27 @@
 class_name ModuleRegistry
 extends RefCounted
-## Eine Zeile pro Modul-Ordner. "sim" darf fehlen (reine Kulisse).
+## Eine Zeile pro Modul-Ordner. Alles außer "id" darf fehlen:
+## "sim" Regeln, "game" Quoten eines Spiels, "region" Halte und Gäste, "view" Darstellung.
+
+const START_BUTTONS := 10
 
 const MODULES: Array[Dictionary] = [
-	{"id": &"attic", "view": "res://modules/attic/attic_view.gd"},
+	{"id": &"attic", "region": "res://modules/attic/attic_region.gd", "view": "res://modules/attic/attic_view.gd"},
 	{"id": &"train", "sim": "res://modules/train/train_sim.gd", "view": "res://modules/train/train_view.gd"},
+	{"id": &"slot", "game": "res://modules/slot/slot_game.gd", "sim": "res://modules/slot/slot_sim.gd"},
+	{"id": &"trip", "sim": "res://modules/trip/trip_sim.gd"},
 ]
 
 
-static func create_simulation() -> Simulation:
-	var simulation := Simulation.new()
+## Neues Spiel. Gleicher Startwert und gleiche Befehle ergeben das gleiche Spiel.
+static func create_simulation(game_seed: int = 0) -> Simulation:
+	var simulation := Simulation.new(game_seed)
+	simulation.buttons = START_BUTTONS
 	for entry in MODULES:
+		if entry.has("game"):
+			simulation.games[entry["id"]] = load(entry["game"]).new()
+		if entry.has("region"):
+			simulation.regions[entry["id"]] = load(entry["region"]).new()
 		if entry.has("sim"):
 			simulation.add_module(entry["id"], load(entry["sim"]).new())
 	return simulation
@@ -19,6 +30,8 @@ static func create_simulation() -> Simulation:
 static func create_views(simulation: Simulation) -> Array[ModuleView]:
 	var views: Array[ModuleView] = []
 	for entry in MODULES:
+		if not entry.has("view"):
+			continue
 		var view: ModuleView = load(entry["view"]).new()
 		view.name = String(entry["id"]).to_pascal_case()
 		view.setup(simulation.get_module(entry["id"]))
