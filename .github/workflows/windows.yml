@@ -29,6 +29,20 @@ jobs:
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --headless --script res://tests/run_tests.gd
           exit $LASTEXITCODE
+      - name: Anfang durchspielen, von der Geschichte bis zum Ende der ersten Fahrt
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --path . --script res://tests/play_test.gd
+          exit $LASTEXITCODE
+      - name: Fensterzustände
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --path . --script res://tests/window_test.gd
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

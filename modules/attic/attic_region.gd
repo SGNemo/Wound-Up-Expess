@@ -7,15 +7,15 @@ extends Region
 func _init() -> void:
 	stops = [
 		Stop.new({
-			"name": "Reisekoffer", "leg_seconds": 380,
+			"name": "Reisekoffer", "track_position": 5.6, "leg_seconds": 380,
 			"guests_min": 2, "guests_max": 4, "guest_weights": {&"tin_soldier": 3, &"moth_lady": 1},
 		}),
 		Stop.new({
-			"name": "Schaukelpferd", "dwell_seconds": 30, "leg_seconds": 400,
+			"name": "Schaukelpferd", "track_position": 19.5, "dwell_seconds": 30, "leg_seconds": 400,
 			"guests_min": 1, "guests_max": 4, "guest_weights": {&"tin_soldier": 1, &"moth_lady": 1},
 		}),
 		Stop.new({
-			"name": "Dachluke", "dwell_seconds": 30, "leg_seconds": 360,
+			"name": "Dachluke", "track_position": 28.8, "dwell_seconds": 30, "leg_seconds": 360,
 			"guests_min": 1, "guests_max": 3, "guest_weights": {&"tin_soldier": 1, &"moth_lady": 3},
 		}),
 	]

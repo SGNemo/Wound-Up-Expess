@@ -1,0 +1,177 @@
+class_name Stage
+extends Node3D
+## Bühne für alle Ansichten: Kamera vom Dachboden bis in den Waggon, der Schaffner
+## und seine Plätze. Herumlaufen und Zoomen sind reine Darstellung und ändern im
+## Spiel nichts, darum laufen sie nicht als Befehl durch die Simulation.
+
+const WALK_SPEED := 3.2
+const WALK_X := 4.1
+const WALK_Z := Vector2(0.35, 1.1)
+const WAGON_FROM := Vector3(0, 7.4, 8.4)
+const WAGON_AT := Vector3(0, 0.75, -0.15)
+const ZOOM_STEP := 0.25
+
+var hud: Hud
+var interior: Node3D  ## Innenraum des Casino-Waggons, kommt von der Zug-Ansicht
+var locomotive: Node3D
+var room_from := Vector3(0, 8, 14)
+var room_at := Vector3.ZERO
+var stations: Array[Station] = []
+var active: Station
+var scripted := false  ## die Geschichte führt Regie, Eingaben ruhen
+var small := false
+var zoom_goal := 1.0  ## 0 = ganzer Dachboden, 1 = im Waggon
+var openness := 0.0  ## 0 = Waggon zu, 1 = Dach und Vorderwand weg
+
+var _zoom := 0.0
+var _focus := 0.0
+var _focus_from := WAGON_FROM
+var _focus_at := WAGON_AT
+var _shot := 0.0
+var _shot_seconds := 0.0
+var _shot_from: Vector3
+var _camera := Camera3D.new()
+var _conductor: Node3D
+var _position := Vector2(1.2, 0.9)
+var _target := Vector2(1.2, 0.9)
+var _goal_station: Station
+var _facing := 0.0
+var _steps := 0.0
+
+
+func _init(new_hud: Hud) -> void:
+	hud = new_hud
+	add_child(_camera)
+	_camera.fov = 34.0
+	_camera.near = 0.1
+	_camera.far = 60.0
+
+
+## Nach dem Aufbau aller Ansichten.
+func start() -> void:
+	_conductor = Node3D.new()
+	interior.add_child(_conductor)
+	Figures.conductor().build(_conductor)
+	for station in stations:
+		hud.add_station(station, walk_to.bind(station))
+	refresh(0.0)
+
+
+func walk_to(station: Station) -> void:
+	_goal_station = station
+	_target = station.stand
+	zoom_goal = 1.0
+
+
+## Schaut der Lok von einem festen Ort im Raum aus nach, danach geht es zurück.
+func play_shot(from: Vector3, seconds: float) -> void:
+	_shot_from = from
+	_shot_seconds = seconds
+
+
+func is_inside() -> bool:
+	return not small and _shot_seconds <= 0.0 and zoom_goal > 0.5
+
+
+func set_small(value: bool) -> void:
+	small = value
+	_shot_seconds = 0.0
+	_shot = 0.0
+	_zoom = 0.0 if small else zoom_goal
+
+
+func refresh(delta: float) -> void:
+	_walk(delta)
+	_zoom = _approach(_zoom, 0.0 if small else zoom_goal, delta * 3.5)
+	_shot_seconds = maxf(0.0, _shot_seconds - delta)
+	_shot = _approach(_shot, 1.0 if _shot_seconds > 0.0 else 0.0, delta * 3.0)
+	var focused := active != null and is_inside()
+	if focused:
+		var ease_in := 1.0 if _focus <= 0.0 else 1.0 - exp(-4.0 * delta)
+		_focus_from = _focus_from.lerp(active.camera_from, ease_in)
+		_focus_at = _focus_at.lerp(active.camera_at, ease_in)
+	_focus = _approach(_focus, 1.0 if focused else 0.0, delta * 4.0)
+	var blend := smoothstep(0.0, 1.0, _zoom)
+	openness = smoothstep(0.45, 0.85, _zoom) * (1.0 - smoothstep(0.1, 0.5, _shot))
+	var wagon := interior.global_transform
+	var near := smoothstep(0.0, 1.0, _focus)
+	var from := room_from.lerp(wagon * WAGON_FROM.lerp(_focus_from, near), blend)
+	var at := room_at.lerp(wagon * WAGON_AT.lerp(_focus_at, near), blend)
+	var shot := smoothstep(0.0, 1.0, _shot)
+	_camera.look_at_from_position(from.lerp(_shot_from, shot), at.lerp(locomotive.global_position + Vector3(-0.6, 1.25, 0), shot))
+	hud.show_station(active if is_inside() and _zoom > 0.6 and not scripted else null)
+	hud.set_wayfinder_visible(is_inside() and not scripted)
+	if active and is_inside() and not scripted and (Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)):
+		active.primary.call()
+
+
+static func _approach(value: float, goal: float, amount: float) -> float:
+	var next := lerpf(value, goal, 1.0 - exp(-amount))
+	return goal if absf(next - goal) < 0.002 else next
+
+
+func _walk(delta: float) -> void:
+	var keys := Vector2.ZERO
+	if is_inside() and not scripted:
+		keys.x = _axis(KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT)
+		keys.y = _axis(KEY_W, KEY_UP, KEY_S, KEY_DOWN)
+	if keys != Vector2.ZERO:
+		_goal_station = null
+		_target = _clamp(_position + keys.normalized() * WALK_SPEED * delta * 2.0)
+	var way := _target - _position
+	var step := WALK_SPEED * delta
+	var walking := way.length() > 0.01
+	if walking:
+		_position = _position.move_toward(_target, step)
+		_facing = lerp_angle(_facing, atan2(way.x, way.y), 1.0 - exp(-12.0 * delta))
+		_steps += step
+	elif active and active == _goal_station:
+		_facing = lerp_angle(_facing, deg_to_rad(active.facing), 1.0 - exp(-10.0 * delta))
+	active = null
+	for station in stations:
+		if station.contains(_position.x) and (_goal_station == null or _goal_station == station):
+			active = station
+	if openness <= 0.0:
+		return
+	# Aufziehfiguren watscheln.
+	var sway := sin(_steps * 9.0) * 0.09 if walking else 0.0
+	_conductor.transform = Transform3D(Basis.from_euler(Vector3(0, _facing, sway)), Vector3(_position.x, absf(sway) * 0.5, _position.y))
+
+
+static func _axis(minus: Key, minus_too: Key, plus: Key, plus_too: Key) -> float:
+	var positive := Input.is_physical_key_pressed(plus) or Input.is_physical_key_pressed(plus_too)
+	var negative := Input.is_physical_key_pressed(minus) or Input.is_physical_key_pressed(minus_too)
+	return float(positive) - float(negative)
+
+
+static func _clamp(point: Vector2) -> Vector2:
+	return Vector2(clampf(point.x, -WALK_X, WALK_X), clampf(point.y, WALK_Z.x, WALK_Z.y))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if small or scripted or not event is InputEventMouseButton or not event.pressed:
+		return
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			zoom_goal = minf(1.0, zoom_goal + ZOOM_STEP)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_goal = maxf(0.0, zoom_goal - ZOOM_STEP)
+		MOUSE_BUTTON_LEFT:
+			if is_inside():
+				_click(event.position)
+			else:
+				zoom_goal = 1.0
+
+
+## Klick auf den Boden des Waggons, auch hinter Möbeln.
+func _click(at: Vector2) -> void:
+	var to_wagon := interior.global_transform.affine_inverse()
+	var hit: Variant = Plane.PLANE_XZ.intersects_ray(to_wagon * _camera.project_ray_origin(at), to_wagon.basis * _camera.project_ray_normal(at))
+	if hit == null:
+		return
+	for station in stations:
+		if station.contains(hit.x):
+			walk_to(station)
+			return
+	_goal_station = null
+	_target = _clamp(Vector2(hit.x, hit.z))

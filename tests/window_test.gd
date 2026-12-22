@@ -19,6 +19,11 @@ func _run() -> void:
 	root.add_child(_main)
 	await process_frame
 	_states = _main.window_states
+	# Mitten in der Fahrt messen, bei gleichmäßigem Tempo.
+	_main.simulation.buttons = TripSim.FIRST_DEPARTURE_PRICE
+	_main.simulation.submit(&"trip", &"depart")
+	_main.skip(30.0)
+	await process_frame
 	await _visit("gross", State.LARGE)
 	var large_rect := Rect2i(root.position, root.size)
 	_press(KEY_TAB)
@@ -69,14 +74,14 @@ func _visit(label: String, expected: WindowStates.State) -> void:
 	])
 	_check(_states.state == expected, "%s: Zustand ist %s" % [label, WindowStates.NAMES[_states.state]])
 	_check((Engine.get_process_frames() - frames) / seconds < WindowStates.MAX_FPS[expected] * 1.15 + 0.5, "%s: Schleife zu schnell" % label)
-	_check(absf(speed - TrainSim.SPEED) < 1e-6, "%s: Tempo falsch" % label)
+	_check(absf(speed - train.speed) < 1e-6 and train.speed > 1.0, "%s: Tempo falsch" % label)
 	var lag: float = (Time.get_ticks_usec() - _main._start_usec - sim.now_usec) / 1e6
 	_check(lag < 0.6, "%s: Simulation hängt %.2f s nach" % [label, lag])
 	if expected == State.MINIMIZED:
 		_check(pictures == 0, "minimiert: %d Bilder gezeichnet" % pictures)
 	else:
 		_check(pictures > 0, "%s: nichts gezeichnet" % label)
-		var shown: Vector3 = _main.get_node("Train")._bodies[0].position
+		var shown: Vector3 = _main.stage.get_node("Train")._bodies[0].position
 		var middle := (train.vehicles[0].front + train.vehicles[0].rear) / 2.0
 		_check(Vector2(shown.x, shown.z).distance_to(middle) < 0.001, "%s: Lok steht nicht am berechneten Ort" % label)
 

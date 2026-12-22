@@ -16,7 +16,7 @@ func on_event(_simulation: Simulation) -> void:
 
 
 ## Für Werte, die stetig aus der Zeit folgen. Läuft nach allen Ereignissen.
-func advance_to(_now_usec: int) -> void:
+func advance_to(_simulation: Simulation) -> void:
 	pass
 
 

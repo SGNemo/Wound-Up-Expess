@@ -1,9 +1,10 @@
 extends ModuleView
 ## Dachbodenecke: Dielen, zwei Wände, Dachschräge, Kram, Licht und Kamera.
 
-const BACK_Z := -5.6
-const LEFT_X := -8.6
-const EXTENT := 22.0
+## Hinter dem Gleis bleibt Platz für die Kamera, wenn sie dem Waggon folgt.
+const BACK_Z := -7.8
+const LEFT_X := -10.4
+const EXTENT := 27.0
 
 var _wood := Shapes.matte(Color(0.3, 0.17, 0.09))
 var _dark_wood := Shapes.matte(Color(0.16, 0.09, 0.05))
@@ -14,10 +15,8 @@ func setup(_sim: SimModule) -> void:
 	_build_room()
 	_build_clutter()
 	_build_light()
-	var camera := Camera3D.new()
-	camera.fov = 34.0
-	camera.look_at_from_position(Vector3(6.2, 8.2, 13.6), Vector3(-0.5, 0.35, -0.3))
-	add_child(camera)
+	stage.room_from = Vector3(6.2, 8.4, 14.2)
+	stage.room_at = Vector3(-0.5, 0.35, -0.3)
 
 
 func _build_room() -> void:
@@ -32,14 +31,15 @@ func _build_room() -> void:
 	slope.rotation_degrees.x = 45.0
 	add_child(slope)
 	Shapes.box(slope, Vector3(EXTENT, 9.0, 0.1), _wood, Vector3(center_x, 4.5, -0.15))
-	for i in 7:
+	for i in 9:
 		Shapes.box(slope, Vector3(0.28, 9.0, 0.3), _dark_wood, Vector3(LEFT_X + 1.2 + i * 2.6, 4.5, 0.0))
+	_build_skylight(slope)
 	# Giebelwand links mit rundem Fenster
 	Shapes.box(self, Vector3(0.2, 10.0, EXTENT), _plaster, Vector3(LEFT_X - 0.1, 5.0, center_z))
-	Shapes.cylinder(self, 0.95, 0.1, _dark_wood, Vector3(LEFT_X, 2.9, -1.2), Vector3(0, 0, 90))
-	Shapes.cylinder(self, 0.8, 0.14, Shapes.glowing(Color(1.0, 0.8, 0.55), 1.1), Vector3(LEFT_X, 2.9, -1.2), Vector3(0, 0, 90))
-	Shapes.box(self, Vector3(0.2, 1.6, 0.08), _dark_wood, Vector3(LEFT_X, 2.9, -1.2))
-	Shapes.box(self, Vector3(0.2, 0.08, 1.6), _dark_wood, Vector3(LEFT_X, 2.9, -1.2))
+	Shapes.cylinder(self, 0.95, 0.1, _dark_wood, Vector3(LEFT_X, 3.3, -0.6), Vector3(0, 0, 90))
+	Shapes.cylinder(self, 0.8, 0.14, Shapes.glowing(Color(1.0, 0.8, 0.55), 1.1), Vector3(LEFT_X, 3.3, -0.6), Vector3(0, 0, 90))
+	Shapes.box(self, Vector3(0.2, 1.6, 0.08), _dark_wood, Vector3(LEFT_X, 3.3, -0.6))
+	Shapes.box(self, Vector3(0.2, 0.08, 1.6), _dark_wood, Vector3(LEFT_X, 3.3, -0.6))
 
 
 ## Alle Dielen in einem Zeichenaufruf, jede leicht anders gefärbt.
@@ -67,32 +67,108 @@ func _build_floor() -> void:
 	Shapes.box(self, Vector3(EXTENT, 0.02, EXTENT), _dark_wood, Vector3(LEFT_X + EXTENT / 2.0, -0.09, BACK_Z + EXTENT / 2.0))
 
 
+## Dachluke mit Mondlicht.
+func _build_skylight(slope: Node3D) -> void:
+	var at := Vector3(-6.55, 2.1, 0.0)
+	Shapes.box(slope, Vector3(2.0, 2.3, 0.24), _dark_wood, at)
+	Shapes.box(slope, Vector3(1.7, 2.0, 0.28), Shapes.glowing(Color(0.5, 0.66, 0.95), 0.9), at)
+	Shapes.box(slope, Vector3(0.1, 2.0, 0.34), _dark_wood, at)
+	Shapes.box(slope, Vector3(1.7, 0.1, 0.34), _dark_wood, at)
+
+
+## Drei Halte am Gleis, dazu Kram. Hohes steht nur dort, wo es der Kamera am
+## Waggon nicht im Weg ist: innen im Oval oder mit Abstand dahinter.
 func _build_clutter() -> void:
-	var brass := Shapes.tin(Color(0.7, 0.48, 0.2), 0.9, 0.35)
-	var leather := Shapes.tin(Color(0.22, 0.09, 0.05), 0.0, 0.5)
-	# Truhe
-	var chest := _group(Vector3(-6.7, 0, -4.4), 12.0)
-	Shapes.box(chest, Vector3(2.4, 1.1, 1.3), leather, Vector3(0, 0.55, 0))
-	Shapes.cylinder(chest, 0.65, 2.4, leather, Vector3(0, 1.1, 0), Vector3(0, 0, 90))
-	for x: float in [-0.8, 0.8]:
-		Shapes.box(chest, Vector3(0.14, 1.12, 1.34), brass, Vector3(x, 0.56, 0))
-		Shapes.cylinder(chest, 0.67, 0.14, brass, Vector3(x, 1.1, 0), Vector3(0, 0, 90))
-	# Kisten
-	var crates := _group(Vector3(1.9, 0, -4.7), -8.0)
+	_build_suitcase(Vector3(-1.2, 0, 0.5))
+	_build_rocking_horse(Vector3(4.0, 0, -5.7))
+	_build_ladder(Vector3(-7.4, 0, -4.6))
+	_build_sign("Reisekoffer", Vector3(-4.0, 0, 5.0))
+	_build_sign("Schaukelpferd", Vector3(1.7, 0, -4.6))
+	_build_sign("Dachluke", Vector3(-7.4, 0, -0.9))
+
+	var crates := _group(Vector3(-0.8, 0, -6.6), -8.0)
 	Shapes.box(crates, Vector3(1.5, 1.3, 1.2), _wood, Vector3(0, 0.65, 0))
 	Shapes.box(crates, Vector3(1.0, 0.9, 0.9), _dark_wood, Vector3(0.1, 1.75, 0), Vector3(0, 20, 0))
-	# Bücherstapel in der Mitte des Ovals
-	var books := _group(Vector3(-1.4, 0, -0.3), 25.0)
+	var books := _group(Vector3(2.9, 0, -0.5), 25.0)
 	var colors: Array[Color] = [Color(0.12, 0.2, 0.32), Color(0.42, 0.11, 0.08), Color(0.48, 0.34, 0.13)]
 	for i in colors.size():
 		Shapes.box(books, Vector3(1.7 - i * 0.2, 0.24, 1.2 - i * 0.1), Shapes.matte(colors[i]), Vector3(0, 0.12 + i * 0.24, 0), Vector3(0, i * 14.0, 0))
-	# Bauklötze und Ball
-	Shapes.box(self, Vector3.ONE * 0.6, Shapes.matte(Color(0.65, 0.42, 0.1)), Vector3(1.3, 0.3, 0.5), Vector3(0, 30, 0))
-	Shapes.box(self, Vector3.ONE * 0.6, Shapes.matte(Color(0.13, 0.3, 0.33)), Vector3(2.1, 0.3, 0.1), Vector3(0, -15, 0))
+	Shapes.box(self, Vector3.ONE * 0.6, Shapes.matte(Color(0.65, 0.42, 0.1)), Vector3(2.6, 0.3, 1.3), Vector3(0, 30, 0))
+	Shapes.box(self, Vector3.ONE * 0.6, Shapes.matte(Color(0.13, 0.3, 0.33)), Vector3(3.5, 0.3, 1.0), Vector3(0, -15, 0))
 	var ball := SphereMesh.new()
 	ball.radius = 0.55
 	ball.height = 1.1
-	Shapes.add_mesh(self, ball, Shapes.tin(Color(0.6, 0.12, 0.06), 0.0, 0.35), Vector3(-7.2, 0.55, 1.8))
+	Shapes.add_mesh(self, ball, Shapes.tin(Color(0.6, 0.12, 0.06), 0.0, 0.35), Vector3(-7.6, 0.55, 2.6))
+
+
+## Aufgeklappter Koffer, Start und Ziel der Rundstrecke.
+func _build_suitcase(at: Vector3) -> void:
+	var leather := Color(0.42, 0.2, 0.09)
+	var lining := Color(0.3, 0.09, 0.1)
+	var brass := Color(0.85, 0.6, 0.25)
+	var suitcase := TinMesh.new()
+	suitcase.box(Vector3(2.3, 0.55, 1.2), leather, Vector3(0, 0.275, 0))
+	suitcase.box(Vector3(2.1, 0.02, 1.0), lining, Vector3(0, 0.56, 0))
+	suitcase.box(Vector3(2.3, 1.2, 0.22), leather, Vector3(0, 1.1, -0.8), Vector3(-18, 0, 0))
+	suitcase.box(Vector3(2.1, 1.0, 0.03), lining, Vector3(0, 1.14, -0.68), Vector3(-18, 0, 0))
+	for x: float in [-1.0, 1.0]:
+		suitcase.box(Vector3(0.36, 0.57, 0.3), brass, Vector3(x, 0.28, 0.46), Vector3.ZERO, TinMesh.Finish.METAL)
+	for x: float in [-0.55, 0.55]:
+		suitcase.box(Vector3(0.14, 0.58, 1.22), leather.darkened(0.4), Vector3(x, 0.27, 0))
+	suitcase.ring(0.13, 0.19, brass, Vector3(0, 0.3, 0.62), Vector3(90, 0, 0))
+	suitcase.build(self, at, 6.0)
+
+
+func _build_rocking_horse(at: Vector3) -> void:
+	var coat := Color(0.85, 0.76, 0.62)
+	var mane := Color(0.35, 0.16, 0.08)
+	var red := Color(0.68, 0.12, 0.1)
+	var horse := TinMesh.new()
+	for z: float in [-0.32, 0.32]:
+		# Kufe aus kurzen Stücken auf einem Kreisbogen
+		for i in 9:
+			var angle := (i - 4) * 0.13
+			horse.box(Vector3(0.4, 0.1, 0.12), red, Vector3(sin(angle) * 2.6, 2.65 - cos(angle) * 2.6, z), Vector3(0, 0, rad_to_deg(angle)))
+		for x: float in [-0.5, 0.5]:
+			horse.cylinder(0.08, 0.13, 0.85, coat, Vector3(x * 1.15, 0.6, z * 0.85), Vector3(0, 0, x * 26))
+	horse.sphere(0.42, coat, Vector3(0, 1.15, 0), Vector3(1.6, 0.9, 0.85))
+	horse.cylinder(0.3, 0.19, 0.85, coat, Vector3(0.68, 1.6, 0), Vector3(0, 0, -32))
+	horse.sphere(0.23, coat, Vector3(1.05, 1.95, 0), Vector3(1.55, 0.9, 0.85), Vector3(0, 0, -28))
+	horse.sphere(0.035, Figures.BLACK, Vector3(1.08, 2.04, 0.18))
+	for i in 5:
+		horse.sphere(0.13, mane, Vector3(0.42 + i * 0.11, 1.5 + i * 0.15, 0), Vector3(1, 1.2, 0.6))
+	horse.cylinder(0.05, 0.12, 0.6, mane, Vector3(-0.78, 1.05, 0), Vector3(0, 0, -28))
+	horse.box(Vector3(0.55, 0.1, 0.72), red, Vector3(-0.05, 1.52, 0))
+	horse.build(self, at, -18.0)
+
+
+func _build_ladder(at: Vector3) -> void:
+	var ladder := TinMesh.new()
+	var wood := Color(0.5, 0.31, 0.16)
+	for x: float in [-0.42, 0.42]:
+		ladder.box(Vector3(0.1, 5.2, 0.1), wood, Vector3(x, 2.5, -1.0), Vector3(-22, 0, 0))
+	for i in 9:
+		ladder.box(Vector3(0.84, 0.07, 0.07), wood.lightened(0.1), Vector3(0, 0.35 + i * 0.52, -0.13 - i * 0.21))
+	ladder.build(self, at + Vector3(0.6, 0, 0.6))
+
+
+func _build_sign(text: String, at: Vector3) -> void:
+	var sign := _group(at, 22.0)
+	var width := 0.5 + text.length() * 0.125
+	TinMesh.new() \
+		.cylinder(0.05, 0.05, 0.9, Color(0.85, 0.8, 0.7), Vector3(0, 0.45, 0)) \
+		.box(Vector3(width, 0.38, 0.07), Color(0.12, 0.28, 0.52), Vector3(0, 1.05, 0)) \
+		.box(Vector3(width + 0.07, 0.45, 0.04), Figures.GOLD, Vector3(0, 1.05, -0.01), Vector3.ZERO, TinMesh.Finish.METAL) \
+		.build(sign)
+	var label := Label3D.new()
+	label.text = text
+	label.font = Hud.FONT
+	label.font_size = 64
+	label.pixel_size = 0.004
+	label.outline_size = 0
+	label.modulate = Hud.CREAM
+	label.position = Vector3(0, 1.05, 0.045)
+	sign.add_child(label)
 
 
 func _group(at: Vector3, turn: float) -> Node3D:
@@ -125,6 +201,15 @@ func _build_light() -> void:
 	glow.light_energy = 1.6
 	glow.omni_range = 9.0
 	add_child(glow)
+
+	# Mondlicht aus der Dachluke
+	var moon := SpotLight3D.new()
+	moon.look_at_from_position(Vector3(-7.4, 5.4, -6.0), Vector3(-6.4, 0, -2.2))
+	moon.light_color = Color(0.55, 0.7, 1.0)
+	moon.light_energy = 3.0
+	moon.spot_range = 9.0
+	moon.spot_angle = 26.0
+	add_child(moon)
 
 	var shader := ShaderMaterial.new()
 	shader.shader = preload("res://modules/attic/room_reflection.gdshader")

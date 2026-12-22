@@ -7,12 +7,23 @@ const WHEEL_RADIUS := 0.2
 const COUPLER_OVERHANG := 0.62  ## vom Drehpunkt bis zum Kupplungshaken
 const COUPLER_HEIGHT := 0.3
 const SLEEPER_SPACING := 0.62
+const INTERIOR_SCALE := 0.28
+const WAGON_FLOOR := 0.47
+const WAGON_LENGTH := 2.65
+const WINDUP_TURNS := 4.0
 
 var _sim: TrainSim
 var _bodies: Array[Node3D] = []
 var _bogies: Array[Node3D] = []
 var _axles: Array[Node3D] = []
 var _key: Node3D
+var _trip: TripSim
+var _roof: Node3D
+var _front: Node3D
+var _panes: Array[MeshInstance3D] = []
+var _fading: Array[StandardMaterial3D] = []
+var _openness := -1.0
+var _steam := CPUParticles3D.new()
 var _drawbar: Node3D
 
 var _red := Shapes.tin(Color(0.62, 0.03, 0.025))
@@ -26,15 +37,17 @@ var _window := Shapes.glowing(Color(1.0, 0.72, 0.32), 0.9)
 
 func setup(sim: SimModule) -> void:
 	_sim = sim
+	_trip = simulation.get_module(&"trip")
 	_build_track()
 	_bodies = [_build_locomotive(TrainSim.WHEELBASES[0]), _build_wagon(TrainSim.WHEELBASES[1])]
+	stage.locomotive = _bodies[0]
 	_drawbar = Node3D.new()
 	add_child(_drawbar)
 	Shapes.box(_drawbar, Vector3(0.09, 0.05, 1.0), _steel, Vector3(0, 0, -0.5))
-	refresh()
+	refresh(0.0)
 
 
-func refresh() -> void:
+func refresh(_delta: float) -> void:
 	for i in _bodies.size():
 		var pose := _sim.vehicles[i]
 		var front := _on_rail(pose.front)
@@ -47,7 +60,12 @@ func refresh() -> void:
 	var roll := -fposmod(_sim.distance / WHEEL_RADIUS, TAU)
 	for axle in _axles:
 		axle.rotation.x = roll
-	_key.rotation.y = -_sim.key_angle
+	_key.visible = _trip.unlocked
+	var elapsed := (simulation.now_usec - _trip.phase_start_usec) / 1e6 if _trip.phase == TripSim.Phase.DRIVING and _trip.stop_index == 0 else INF
+	var windup := ease(clampf(elapsed / TrainSim.BOARDING_SECONDS, 0.0, 1.0), -1.8) * WINDUP_TURNS * TAU
+	_key.rotation.y = windup - _sim.key_angle
+	_steam.emitting = elapsed > TrainSim.BOARDING_SECONDS and elapsed < TrainSim.BOARDING_SECONDS + 7.0 and not stage.small
+	_open(stage.openness)
 
 	var hook := _coupler(0, 1.0)
 	var eye := _coupler(1, -1.0)
@@ -140,35 +158,80 @@ func _build_locomotive(wheelbase: float) -> Node3D:
 	Shapes.box(body, Vector3(0.94, 0.3, 0.4), _window, Vector3(0, 1.08, 0.75))
 	Shapes.box(body, Vector3(1.08, 0.07, 0.98), _black, Vector3(0, 1.39, 0.75))
 
-	_key = _build_key()
+	_key = Figures.key().build(body)
 	_key.position = Vector3(0, 1.16, -0.12)
-	body.add_child(_key)
+	_build_steam(body)
 
 	for z: float in [-wheelbase / 2.0, wheelbase / 2.0]:
 		_add_axle(body, Vector3(0, WHEEL_RADIUS, z), _red)
 	return body
 
 
-func _build_key() -> Node3D:
-	var key := Node3D.new()
-	Shapes.cylinder(key, 0.055, 0.42, _brass, Vector3(0, 0.18, 0))
-	Shapes.cylinder(key, 0.12, 0.06, _brass, Vector3(0, 0.06, 0))
-	for side: float in [-1.0, 1.0]:
-		Shapes.torus(key, 0.12, 0.24, _brass, Vector3(side * 0.22, 0.52, 0), Vector3(90, 0, 0))
-	return key
+func _build_steam(body: Node3D) -> void:
+	var puff := SphereMesh.new()
+	puff.radius = 0.13
+	puff.height = 0.26
+	puff.radial_segments = 14
+	puff.rings = 7
+	puff.material = Shapes.tin(Color(0.9, 0.87, 0.82), 0.1, 0.5)
+	_steam.mesh = puff
+	_steam.emitting = false
+	_steam.amount = 9
+	_steam.lifetime = 1.8
+	_steam.local_coords = false
+	_steam.direction = Vector3.UP
+	_steam.spread = 10.0
+	_steam.initial_velocity_min = 0.7
+	_steam.initial_velocity_max = 1.0
+	_steam.gravity = Vector3.ZERO
+	var growth := Curve.new()
+	growth.add_point(Vector2(0, 0.35))
+	growth.add_point(Vector2(0.6, 1.0))
+	growth.add_point(Vector2(1, 0.0))
+	_steam.scale_amount_curve = growth
+	_steam.position = Vector3(0, 1.6, -0.85)
+	body.add_child(_steam)
 
 
+## Hohler Waggon. Dach und Vorderwand (rechts in Fahrtrichtung) verschwinden beim Hineinzoomen.
 func _build_wagon(wheelbase: float) -> Node3D:
 	var body := Node3D.new()
 	add_child(body)
-	Shapes.box(body, Vector3(0.95, 0.1, 2.75), _black, Vector3(0, 0.42, 0))
-	Shapes.box(body, Vector3(0.92, 0.42, 2.65), _green, Vector3(0, 0.67, 0))
-	Shapes.box(body, Vector3(0.95, 0.04, 2.68), _brass, Vector3(0, 0.88, 0))
-	Shapes.box(body, Vector3(0.9, 0.44, 2.62), _cream, Vector3(0, 1.1, 0))
-	for i in 5:
-		Shapes.box(body, Vector3(0.93, 0.28, 0.3), _window, Vector3(0, 1.1, -1.0 + i * 0.5))
-	var roof := Shapes.cylinder(body, 0.52, 2.85, _green, Vector3(0, 1.32, 0), Vector3(90, 0, 0))
-	roof.scale = Vector3(1.0, 1.0, 0.36)  # flache Tonne
+	_roof = Node3D.new()
+	body.add_child(_roof)
+	_front = Node3D.new()
+	body.add_child(_front)
+	var green: StandardMaterial3D = _green.duplicate()
+	var cream: StandardMaterial3D = _cream.duplicate()
+	var brass: StandardMaterial3D = _brass.duplicate()
+	var window: StandardMaterial3D = _window.duplicate()
+	_fading = [green, cream, brass, window]
+
+	Shapes.box(body, Vector3(0.95, 0.1, 2.75), _black, Vector3(0, WAGON_FLOOR - 0.05, 0))
+	for side: float in [-1.0, 1.0]:
+		var wall := _front if side > 0.0 else body
+		var paint: Array[StandardMaterial3D] = [green, cream, brass]
+		if side < 0.0:
+			paint = [_green, _cream, _brass]
+		var x := side * 0.445
+		Shapes.box(body, Vector3(0.03, 0.1, WAGON_LENGTH), _green, Vector3(x, 0.51, 0))
+		Shapes.box(body, Vector3(0.05, 0.03, WAGON_LENGTH + 0.03), _brass, Vector3(x, 0.565, 0))
+		Shapes.box(wall, Vector3(0.03, 0.31, WAGON_LENGTH), paint[0], Vector3(x, 0.725, 0))
+		Shapes.box(wall, Vector3(0.05, 0.04, WAGON_LENGTH + 0.03), paint[2], Vector3(x, 0.88, 0))
+		Shapes.box(wall, Vector3(0.03, 0.06, WAGON_LENGTH), paint[1], Vector3(x, 0.93, 0))
+		Shapes.box(wall, Vector3(0.03, 0.08, WAGON_LENGTH), paint[1], Vector3(x, 1.28, 0))
+		for i in 6:
+			var outer := i == 0 or i == 5
+			Shapes.box(wall, Vector3(0.03, 0.28, 0.175 if outer else 0.2), paint[1], Vector3(x, 1.1, (i - 2.5) * (0.495 if outer else 0.5)))
+		for i in 5:
+			_panes.append(Shapes.box(body, Vector3(0.012, 0.28, 0.3), window, Vector3(x, 1.1, (i - 2) * 0.5)))
+	for end: float in [-1.0, 1.0]:
+		Shapes.box(body, Vector3(0.9, 0.42, 0.03), _green, Vector3(0, 0.67, end * (WAGON_LENGTH / 2.0 - 0.015)))
+		Shapes.box(body, Vector3(0.9, 0.44, 0.03), _cream, Vector3(0, 1.1, end * (WAGON_LENGTH / 2.0 - 0.015)))
+	var barrel := Shapes.cylinder(_roof, 0.52, 2.85, green, Vector3(0, 1.32, 0), Vector3(90, 0, 0))
+	barrel.scale = Vector3(1.0, 1.0, 0.36)  # flache Tonne
+
+	stage.interior = _build_interior(body)
 	for i in 2:
 		var bogie := Node3D.new()
 		add_child(bogie)
@@ -176,8 +239,59 @@ func _build_wagon(wheelbase: float) -> Node3D:
 		Shapes.box(bogie, Vector3(0.5, 0.12, 0.7), _black, Vector3(0, 0.27, 0))
 		for z: float in [-0.24, 0.24]:
 			_add_axle(bogie, Vector3(0, WHEEL_RADIUS, z), _steel)
-	assert(wheelbase < 2.65)
+	assert(wheelbase < WAGON_LENGTH)
 	return body
+
+
+## Im Innenraum zeigt +X zur Lok und +Z zur offenen Seite, Maße in Figurengröße.
+func _build_interior(body: Node3D) -> Node3D:
+	var interior := Node3D.new()
+	interior.position.y = WAGON_FLOOR
+	interior.rotation_degrees.y = 90.0
+	interior.scale = Vector3.ONE * INTERIOR_SCALE
+	body.add_child(interior)
+	var half := WAGON_LENGTH / 2.0 / INTERIOR_SCALE - 0.12
+	var wood := Color(0.42, 0.21, 0.1)
+	var room := TinMesh.new()
+	room.box(Vector3(half * 2.0, 0.04, 3.1), Color(0.5, 0.36, 0.24), Vector3(0, 0.02, 0))
+	room.box(Vector3(half * 2.0, 0.02, 1.15), Color(0.45, 0.09, 0.09), Vector3(0, 0.05, 0.75))
+	for z: float in [0.22, 1.28]:
+		room.box(Vector3(half * 2.0, 0.022, 0.05), Figures.GOLD, Vector3(0, 0.052, z))
+	for i in 9:
+		room.box(Vector3(0.2, 0.022, 0.2), Figures.GOLD, Vector3((i - 4) * 1.02, 0.053, 0.75), Vector3(0, 45, 0))
+	room.box(Vector3(half * 2.0, 1.4, 0.04), wood, Vector3(0, 0.72, -1.5))
+	room.box(Vector3(half * 2.0, 0.07, 0.08), Figures.GOLD, Vector3(0, 1.44, -1.49), Vector3.ZERO, TinMesh.Finish.METAL)
+	for side: float in [-1.0, 1.0]:
+		room.box(Vector3(0.04, 1.4, 3.0), wood, Vector3(side * half, 0.72, 0))
+	room.box(Vector3(0.05, 1.95, 0.95), wood.darkened(0.4), Vector3(half - 0.02, 1.0, 0.75))
+	room.sphere(0.05, Figures.GOLD, Vector3(half - 0.07, 0.95, 0.42), Vector3.ONE, Vector3.ZERO, TinMesh.Finish.METAL)
+	room.build(interior)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 4.2, 2.2)
+	lamp.light_color = Color(1.0, 0.86, 0.66)
+	lamp.light_energy = 0.4
+	lamp.light_specular = 0.2
+	lamp.omni_range = 3.2
+	lamp.omni_attenuation = 0.8
+	interior.add_child(lamp)
+	return interior
+
+
+func _open(value: float) -> void:
+	if value == _openness:
+		return
+	_openness = value
+	stage.interior.visible = value > 0.0
+	_roof.visible = value < 1.0
+	_front.visible = value < 1.0
+	for pane in _panes:
+		pane.visible = value < 1.0
+	for material in _fading:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED if value <= 0.0 else BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color.a = 1.0 - value
+	for part: Node3D in [_roof, _front]:
+		for mesh: MeshInstance3D in part.get_children():
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if value <= 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _add_axle(parent: Node3D, position: Vector3, wheel_material: Material) -> void:
