@@ -6,8 +6,8 @@ extends ModuleView
 const BACK_Z := -9.0
 const LEFT_X := -11.6
 const EXTENT := 29.0
-const STOVE := Vector3(4.6, 0, -7.4)
-const LAMP := Vector3(3.0, 0, 0.35)
+const STOVE := Vector3(2.7, 0, -0.9)
+const LAMP := Vector3(5.1, 0, 0.9)
 
 const WOOD := Color(0.36, 0.26, 0.2)
 const BEAM := Color(0.24, 0.165, 0.125)
@@ -31,7 +31,7 @@ func setup(_sim: SimModule) -> void:
 	for i in 4:
 		puffs.append([Vector3(-6.0 + i * 4.2, 5.4 + 0.6 * sin(i * 2.0), -5.6), 7.5, 0.34])
 	for i in 3:
-		puffs.append([STOVE + Vector3(0.2, 5.4, 0.4), 2.4, 0.8, 0.05])
+		puffs.append([STOVE + Vector3(-0.05, 3.6, -0.1), 1.6, 0.9, 0.07])
 	_haze = Haze.new(puffs, Color(0.42, 0.36, 0.31))
 	add_child(_haze)
 	stage.room_from = Vector3(6.6, 8.0, 15.4)
@@ -82,14 +82,14 @@ func _build_room(room: TinMesh) -> void:
 
 
 ## Drei Halte am Gleis, dazu Kram. Hohes steht nur dort, wo es der Kamera am
-## Waggon nicht im Weg ist: innen im Oval oder mit Abstand dahinter.
+## Waggon nicht im Weg ist: innen im Oval oder mindestens 5 hinter dem Gleis.
 func _build_clutter(room: TinMesh) -> void:
 	room.prop(preload("res://app/props/vintage_suitcase.res"), Vector3(-1.5, 0, 0.7), Vector3(0, 6, 0), 2.6, Color(1.1, 0.85, 0.62))
-	# Alter Ofen: Ziegel darunter, Rohr durchs Dach
-	room.box(Vector3(3.2, 0.16, 2.6), Color(0.34, 0.2, 0.15), STOVE + Vector3(0, 0.08, 0), Vector3(0, -8, 0))
-	room.prop(preload("res://app/props/barrel_stove.res"), STOVE + Vector3(0, 0.16, 0), Vector3(0, -12, 0), 3.4)
-	room.cylinder(0.28, 0.28, 3.4, Color(0.24, 0.21, 0.19), STOVE + Vector3(0, 4.4, -0.3), Vector3(-6, 0, 2))
-	room.cylinder(0.32, 0.32, 0.14, Color(0.45, 0.28, 0.19), STOVE + Vector3(0, 3.7, -0.26), Vector3(-6, 0, 2))
+	# Alter Ofen: Ziegel darunter, krummes Rohr
+	room.box(Vector3(2.4, 0.16, 2.0), Color(0.34, 0.2, 0.15), STOVE + Vector3(0, 0.08, 0), Vector3(0, -8, 0))
+	room.prop(preload("res://app/props/barrel_stove.res"), STOVE + Vector3(0, 0.16, 0), Vector3(0, -12, 0), 2.5)
+	room.cylinder(0.2, 0.2, 1.7, Color(0.24, 0.21, 0.19), STOVE + Vector3(0, 2.6, -0.1), Vector3(-4, 0, 3))
+	room.cylinder(0.34, 0.1, 0.22, Color(0.45, 0.28, 0.19), STOVE + Vector3(-0.05, 3.55, -0.17), Vector3(-4, 0, 3))
 	room.prop(preload("res://app/props/vintage_oil_lamp.res"), LAMP, Vector3(0, 30, 0), 3.0)
 	room.cylinder(0.15, 0.1, 0.42, Color(1.0, 0.62, 0.25), LAMP + Vector3(0, 1.02, 0), Vector3.ZERO, Finish.GLOW, 10)
 	room.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(-1.6, 0.02, -7.5), Vector3(0, -8, 0), 4.2)
@@ -149,7 +149,7 @@ func _build_light() -> void:
 	lamp.shadow_normal_bias = 3.0
 	lamp.light_cull_mask = 1
 	add_child(lamp)
-	_add_glow(STOVE + Vector3(0.3, 1.4, 1.9), Color(1.0, 0.42, 0.13), 3.5, 6.0)
+	_add_glow(STOVE + Vector3(0.2, 1.0, 1.4), Color(1.0, 0.42, 0.13), 3.0, 5.0)
 	_add_glow(LAMP + Vector3(0, 1.3, 0.2), Color(1.0, 0.58, 0.24), 2.6, 5.5)
 	_add_glow(Vector3(LEFT_X + 1.4, 3.0, -1.0), Color(0.45, 0.58, 0.9), 1.7, 9.0)
 	# Mondlicht aus der Dachluke
