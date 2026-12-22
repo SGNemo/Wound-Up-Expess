@@ -15,6 +15,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_main = load("res://app/main.tscn").instantiate()
+	_main.save_path = ""
 	root.add_child(_main)
 	await process_frame
 	_states = _main.window_states
