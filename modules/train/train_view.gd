@@ -50,6 +50,8 @@ var _wear := -1.0
 var _openness: Array[float] = [-1.0, -1.0]
 var _plume: CPUParticles3D
 var _hazes: Array[Haze] = []
+var _dusts: Array[Dust] = []
+var _straps: Array[Node3D] = []  ## Halteschlaufen, schwingen mit dem Zug
 var _drawbars: Array[Node3D] = []
 var _has_back := false
 var _clock := 0.0
@@ -111,6 +113,8 @@ func refresh(delta: float) -> void:
 	for i in 2:
 		if _openness[i] > 0.0:
 			_hazes[i].advance(delta)
+			_dusts[i].advance(delta)
+			_swing(i, delta)
 		var hook := _coupler(i, 1.0)
 		var eye := _coupler(i + 1, -1.0)
 		_drawbars[i].transform = Transform3D(Basis.looking_at(eye - hook).scaled_local(Vector3(1, 1, hook.distance_to(eye))), hook)
@@ -289,6 +293,15 @@ func _build_sign(index: int) -> void:
 	_letters.append(letters)
 
 
+## Die Schlaufen hängen dem Gleisbogen hinterher und zittern, solange der Zug rollt.
+func _swing(wagon: int, delta: float) -> void:
+	var pose := _sim.vehicles[wagon + 1]
+	var turn := pose.rear_direction.angle_to(pose.front_direction)
+	var rolling := 1.0 if _trip.phase == TripSim.Phase.DRIVING else 0.12
+	var goal := clampf(turn * 0.6, -0.35, 0.35) + rolling * 0.045 * sin(_clock * 2.6 + wagon)
+	_straps[wagon].rotation.x = lerpf(_straps[wagon].rotation.x, goal, 1.0 - exp(-delta * 3.0))
+
+
 func _add_part(node: Node3D, from: int, to: int) -> void:
 	_tier_parts.append({"node": node, "from": from, "to": to})
 
@@ -320,6 +333,7 @@ func _build_interior(body: Node3D, index: int) -> Node3D:
 		_furnish(interior, back)
 	else:
 		_furnish_back(interior, back)
+	_decorate(interior, index, half, back)
 	_light_interior(interior, index)
 	return interior
 
@@ -344,6 +358,33 @@ func _furnish(interior: Node3D, back: float) -> void:
 	stove.cylinder(0.085, 0.085, 2.4, IRON, Vector3(5.1, 2.0, back + 0.5), Vector3(0, 0, 1.5), Finish.LACQUER, 12)
 	stove.build(interior)
 	_lay_carpets(interior, back)
+
+
+## Stimmung: Was fest hängt, steckt in einem Mesh. Nur die Halteschlaufen bewegen sich.
+func _decorate(interior: Node3D, index: int, half: float, back: float) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 11 + index
+	var fixed := Decor.end_walls(index, half, random)
+	for part: Array in ([[-7.1, -3.5], [-0.3, 4.3]] if index == 0 else [[-2.7, 2.2], [2.7, 7.0]]):
+		fixed.merge(Decor.rack(part[0], part[1], back, random), Vector3.ZERO)
+	fixed.merge(Decor.foreground(index), Vector3.ZERO)
+	if index == 1:
+		Decor.gramophone(fixed, Vector3(-2.15, 0.02, back + 0.5), 14.0)
+	fixed.build(interior)
+	_add_part(Decor.litter(index).build(interior), 0, 1)
+	var hung := TinMesh.new()
+	for spot: Array in ([[-0.35, 0], [2.4, 1]] if index == 0 else [[-2.6, 2], [0.6, 0], [3.3, 1]]):
+		Decor.picture(hung, Vector3(spot[0], 1.68, back + 0.2), Vector2(0.62, 0.78), Vector3(-6, 0, 0), spot[1], true)
+	_add_part(hung.build(interior), 1, 2)
+	var rich := Decor.drapes(half, back, [Vector2(-3.0, -0.6), Vector2(5.0, 6.4)] if index == 0 else [Vector2(5.4, 7.4)])
+	for x: float in ([-0.35, 2.4, 4.2] if index == 0 else [-2.6, 0.6, 3.3, 5.6]):
+		Decor.sconce(rich, Vector3(x, 2.62, back + 0.14))
+	for x: float in ([-3.4] if index == 0 else [-7.0, 0.6]):
+		Decor.palm(rich, Vector3(x, 0.02, back + 0.5))
+	_add_part(rich.build(interior), 2, 2)
+	var straps := Decor.straps(-6.4, 6.4).build(interior, Vector3(0, 3.3, -1.0))
+	straps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_straps.append(straps)
 
 
 func _lay_carpets(interior: Node3D, back: float) -> void:
@@ -423,14 +464,14 @@ func _light_interior(interior: Node3D, index: int) -> void:
 	key.shadow_bias = 0.03
 	key.light_cull_mask = Patina.INSIDE_LAYER
 	interior.add_child(key)
-	if index == 0:
-		var stove := OmniLight3D.new()
-		stove.position = Vector3(5.1, 0.55, -0.75)
-		stove.light_color = Color(1.0, 0.42, 0.13)
-		stove.light_energy = 1.6
-		stove.omni_range = 0.62
-		stove.light_cull_mask = Patina.INSIDE_LAYER
-		interior.add_child(stove)
+	# Glut des Ofens, hinten ein Schein über dem Fundbüro
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(5.1, 0.55, -0.75) if index == 0 else Vector3(5.9, 1.9, -0.5)
+	glow.light_color = Color(1.0, 0.42, 0.13) if index == 0 else Color(1.0, 0.58, 0.26)
+	glow.light_energy = 1.6 if index == 0 else 1.0
+	glow.omni_range = 0.62 if index == 0 else 0.8
+	glow.light_cull_mask = Patina.INSIDE_LAYER
+	interior.add_child(glow)
 	var puffs := []
 	for i in 9:
 		puffs.append([Vector3(-6.0 + i * 1.5, 2.55 + 0.25 * sin(i * 2.4), -0.9 + 0.3 * sin(i * 1.7)), 2.9 + 0.5 * sin(i * 3.1), 0.75])
@@ -439,6 +480,12 @@ func _light_interior(interior: Node3D, index: int) -> void:
 	var haze := Haze.new(puffs)
 	interior.add_child(haze)
 	_hazes.append(haze)
+	var motes := []
+	for x: float in LAMPS[index]:
+		motes.append([Vector3(x, 1.75, 0.2), Vector3(0.95, 1.1, 0.8), 18, 0.6])
+	var dust := Dust.new(motes, 0.05, 0.28)
+	interior.add_child(dust)
+	_dusts.append(dust)
 
 
 func _add_chandelier(tin: TinMesh, at: Vector3) -> void:
