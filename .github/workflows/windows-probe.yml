@@ -16,9 +16,9 @@ jobs:
           b=https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
           curl -sSfL -o ed.zip ${b}_win64.exe.zip & curl -sSfL -o t.tpz ${b}_export_templates.tpz & wait
           mkdir -p /c/godot "$APPDATA/Godot/export_templates/4.8.stable"
-          unzip -q ed.zip -d /c/godot && mv /c/godot/*_console.exe /c/godot/godot_console.exe
+          7z x -y -o'C:/godot' ed.zip >/dev/null && mv /c/godot/*_console.exe /c/godot/godot_console.exe
           mv /c/godot/Godot*win64.exe /c/godot/godot.exe
-          unzip -qjo t.tpz 'templates/windows_release_x86_64*' -d "$APPDATA/Godot/export_templates/4.8.stable"
+          7z e -y -tzip -o"$APPDATA/Godot/export_templates/4.8.stable" t.tpz 'templates/windows_release_x86_64*' >/dev/null
           rm ed.zip t.tpz
       - name: Test und Export
         shell: bash

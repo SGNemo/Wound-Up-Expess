@@ -32,7 +32,7 @@ var _dragging := false
 
 func start(initial: State) -> void:
 	if initial == State.SMALL:
-		toggle_small()
+		_enter_small()
 	elif initial == State.MINIMIZED:
 		minimize()
 	_apply(initial)
