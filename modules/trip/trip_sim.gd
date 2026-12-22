@@ -1,7 +1,8 @@
 class_name TripSim
 extends SimModule
 ## Eine Fahrt: abfahren, an Halten Gäste tauschen, am Ende abrechnen. Danach
-## wartet der Zug, bis ihn wieder jemand aufzieht. Ereignis ist nur das Ende der Fahrt. Die Halte
+## wartet der Zug, bis ihn wieder jemand aufzieht: der Spieler, oder nach WIND_SECONDS der Aufzieher,
+## wenn er eingestellt ist. Ereignis ist nur das Ende der Fahrt. Die Halte
 ## dazwischen berühren sonst niemanden und werden nachgeholt, sobald jemand hinsieht.
 ##
 ## Der Platz ist knapp: Jeder Stellplatz trägt ein Spiel und SEATS Plätze. Wer dort sein
@@ -20,6 +21,7 @@ const MAX_SPOTS := 5
 const GRUMBLE := 0.08  ## so viel langsamer spielen alle je gelangweiltem Gast
 const WORST_MOOD := 0.5
 const RUSH := 1.5  ## mehr Wartende auf der Strecke mit Andrang
+const WIND_SECONDS := 30  ## so lange braucht der Aufzieher am Schlüssel
 
 ## Spiel je Stellplatz, auch für die, die noch fehlen.
 var tables: Array[StringName] = [&"slot", &"slot", &"curve_roulette", &"slot", &"slot"]
@@ -43,6 +45,19 @@ var records: Dictionary[StringName, int] = {}  ## Ertrag der letzten Fahrt je St
 var missed: Dictionary[StringName, int] = {}  ## Spiel -> Gäste, die dort keinen Platz fanden
 var unlocked := false  ## erste Abfahrt bezahlt
 
+var auto := true  ## der Aufzieher zieht nach jeder Fahrt wieder auf; ohne ihn ohne Wirkung
+## Was der Aufzieher am Ziel umstellt, leer = alles bleibt.
+var planned_route := &""
+var planned_tables: Array[StringName] = []
+
+var boni: Array[StringName] = []  ## fahren bis zum Ziel mit
+var offer: Array[StringName] = []  ## stehen gerade zur Wahl, bis zum nächsten Halt
+## Vorgabe: Sagt niemand etwas, kommt das Angebot mit, das hier am weitesten vorn steht.
+var wishes: Array[StringName] = Boni.ALL.keys()
+var carried: Dictionary[StringName, int] = {}  ## Gäste dieser Fahrt je Sorte
+var departed_usec := 0
+var report := TripReport.new()
+
 var _taken := 0  ## ein Bit je besetztem Platz
 var _bored := 0  ## so viele Gelangweilte sitzen im Zug
 var _types: Dictionary[StringName, Region.GuestType] = {}
@@ -51,6 +66,13 @@ var _crowd := 1.0
 var _next_exit := 0  ## Halt, an dem frühestens jemand aussteigt
 var _stops: Array[Region.Stop] = []
 var _stops_of := &""  ## Strecke, zu der _stops gehört
+
+# Was die Boni gerade ausmachen.
+var _pace := 1.0
+var _grumble := GRUMBLE
+var _awake := 1.0
+var _tip := 0
+var _bolder: Dictionary[StringName, float] = {}  ## je Spiel
 
 
 func can_depart(simulation: Simulation) -> bool:
@@ -74,31 +96,94 @@ func games(simulation: Simulation) -> Array[StringName]:
 	return simulation.games.keys()
 
 
+func has_winder(simulation: Simulation) -> bool:
+	return UpgradeSim.level_of(simulation, &"winder") > 0
+
+
+## Umbauen geht nur im Stand. Der Aufzieher merkt sich Wünsche und erledigt sie am Ziel.
+func can_plan(simulation: Simulation) -> bool:
+	return phase == Phase.WAITING or has_winder(simulation)
+
+
+## Strecke und Tische, mit denen die nächste Fahrt beginnt.
+func next_route() -> StringName:
+	return route if planned_route == &"" else planned_route
+
+
+func next_tables() -> Array[StringName]:
+	return tables if planned_tables.is_empty() else planned_tables
+
+
 ## "depart": Zug aufziehen und losfahren. "route" mit {"id"} und "place" mit {"spot", "game"}
-## gehen nur, solange er steht. "rule" mit {"only_fitting"} geht immer.
+## gelten sofort, wenn er steht, sonst ab der nächsten Fahrt (siehe can_plan).
+## "rule" mit {"only_fitting"}, "auto" mit {"on"}: ob der Aufzieher weitermacht, "bonus" mit {"id"}:
+## eins aus offer, "wish" mit {"id"}: setzt einen Bonus an die Spitze der Vorgabe,
+## "report_read": Bericht gelesen.
 func handle(simulation: Simulation, action: StringName, args: Dictionary) -> bool:
 	match action:
 		&"depart":
 			return _depart(simulation)
 		&"route":
 			var id := StringName(str(args.get("id")))
-			if phase != Phase.WAITING or not unlocked or _region(simulation).route(id) == null:
+			if not can_plan(simulation) or not unlocked or _region(simulation).route(id) == null:
 				return false
-			route = id
+			if phase == Phase.WAITING:
+				route = id
+			else:
+				planned_route = id if id != route else &""
 			return true
 		&"place":
 			var spot: Variant = args.get("spot")
 			var game := StringName(str(args.get("game")))
-			if phase != Phase.WAITING or not spot is int or spot < 0 or spot >= spots(simulation) or not games(simulation).has(game):
+			if not can_plan(simulation) or not spot is int or spot < 0 or spot >= spots(simulation) or not games(simulation).has(game):
 				return false
-			tables[spot] = game
+			if phase == Phase.WAITING:
+				tables[spot] = game
+				return true
+			var wanted := next_tables().duplicate()
+			wanted[spot] = game
+			planned_tables = wanted if wanted != tables else ([] as Array[StringName])
 			return true
 		&"rule":
 			if not args.get("only_fitting") is bool:
 				return false
 			only_fitting = args["only_fitting"]
 			return true
+		&"auto":
+			if not args.get("on") is bool or not has_winder(simulation):
+				return false
+			auto = args["on"]
+			start_winding(simulation)
+			return true
+		&"bonus":
+			var id := StringName(str(args.get("id")))
+			if not offer.has(id):
+				return false
+			_take(id)
+			return true
+		&"wish":
+			var id := StringName(str(args.get("id")))
+			if not wishes.has(id):
+				return false
+			wishes.erase(id)
+			wishes.push_front(id)
+			return true
+		&"report_read":
+			if report.seen:
+				return false
+			report.seen = true
+			return true
 	return false
+
+
+## Nach dem Einstellen und nach jedem "auto": Steht der Zug, fängt der Aufzieher jetzt an oder hört auf.
+func start_winding(simulation: Simulation) -> void:
+	if phase != Phase.WAITING:
+		return
+	phase_end_usec = NEVER
+	if auto and unlocked and has_winder(simulation):
+		phase_end_usec = simulation.now_usec + WIND_SECONDS * 1_000_000
+	_set_next_event(simulation)
 
 
 func _depart(simulation: Simulation) -> bool:
@@ -107,19 +192,26 @@ func _depart(simulation: Simulation) -> bool:
 	if not unlocked:
 		simulation.buttons -= FIRST_DEPARTURE_PRICE
 		unlocked = true
+	phase_end_usec = simulation.now_usec
+	_set_off(simulation)
+	_set_next_event(simulation)
+	return true
+
+
+## Los geht es genau zu phase_end_usec.
+func _set_off(simulation: Simulation) -> void:
+	departed_usec = phase_end_usec
 	stop_index = 0
 	till = 0
 	ridden = 0.0
 	played = 0.0
 	guests_carried = 0
 	missed.clear()
+	carried.clear()
 	_look_up(simulation)
 	_gather(0)
 	_board()
-	phase_end_usec = simulation.now_usec
 	_leave_stop()
-	next_event_usec = _trip_end(simulation)
-	return true
 
 
 func on_event(simulation: Simulation) -> void:
@@ -137,26 +229,32 @@ func catch_up(simulation: Simulation) -> void:
 	_look_up(simulation)
 	var now := simulation.now_usec
 	while phase_end_usec <= now:
-		if phase == Phase.AT_STOP:
+		if phase == Phase.DRIVING:
+			_arrive(simulation)
+		elif phase == Phase.AT_STOP:
 			_leave_stop()
 		else:
-			_arrive(simulation)
+			_set_off(simulation)
 	simulation.revision += 1
 
 
-## Was sich beim Nachholen nicht ändert, einmal nachschlagen: Umbauten sind Befehle, und die
-## kommen erst, wenn alles nachgeholt ist.
+## Was sich während einer Fahrt nicht ändert, einmal nachschlagen: Umgebaut wird nur im Stand, und
+## Befehle kommen erst, wenn alles nachgeholt ist.
 func _look_up(simulation: Simulation) -> void:
 	_types = _region(simulation).guest_types
 	_open = spots(simulation)
-	_crowd = waiting_factor(simulation, route)
+	_crowd = waiting_factor(simulation, route) * (Boni.CROWD if boni.has(&"whistle") else 1.0)
 	stops(simulation)
 
 
-## Wann die laufende Fahrt endet.
+## Das Ende der laufenden Fahrt, oder der nächsten, wenn der Aufzieher schon am Schlüssel dreht.
+func _set_next_event(simulation: Simulation) -> void:
+	next_event_usec = NEVER if phase_end_usec == NEVER else _trip_end(simulation)
+
+
 func _trip_end(simulation: Simulation) -> int:
 	var here := stops(simulation)
-	var seconds := here[stop_index].leg_seconds if phase == Phase.AT_STOP else 0
+	var seconds := 0 if phase == Phase.DRIVING else here[stop_index].leg_seconds
 	for i in range(stop_index + 1, here.size()):
 		seconds += here[i].dwell_seconds + here[i].leg_seconds
 	return phase_end_usec + seconds * 1_000_000
@@ -179,7 +277,38 @@ func _arrive(simulation: Simulation) -> void:
 	if _next_exit <= stop_index:
 		_let_out(simulation, false)
 	_board()
+	if not offer.is_empty():
+		_take(default_bonus())
+	if stop_index % Boni.EVERY == 1:
+		offer = Boni.draw(boni, tables.slice(0, _open), rng)
 	_enter(Phase.AT_STOP, _stops[stop_index].dwell_seconds)
+
+
+## Was die Vorgabe aus dem Angebot nimmt.
+func default_bonus() -> StringName:
+	for id in wishes:
+		if offer.has(id):
+			return id
+	return offer[0]
+
+
+func _take(id: StringName) -> void:
+	boni.append(id)
+	offer.clear()
+	if id == &"whistle":
+		_crowd *= Boni.CROWD
+	_weigh_boni()
+
+
+func _weigh_boni() -> void:
+	_pace = Boni.FASTER if boni.has(&"schnapps") else 1.0
+	_grumble = GRUMBLE * (Boni.CHEERED if boni.has(&"gramophone") else 1.0)
+	_awake = Boni.AWAKE if boni.has(&"gramophone") else 1.0
+	_tip = Boni.TIP if boni.has(&"tips") else 0
+	_bolder.clear()
+	for id: StringName in [&"grease", &"ball"]:
+		if boni.has(id):
+			_bolder[Boni.ALL[id]["game"]] = Boni.BOLDER
 
 
 ## Eine Fahrt kostet nie Knöpfe, auch wenn die Gäste Glück hatten.
@@ -187,14 +316,36 @@ func _finish(simulation: Simulation) -> void:
 	last_income = roundi(maxi(till, 0) * (1.0 + SEAT_BONUS * UpgradeSim.level_of(simulation, &"seats")))
 	simulation.buttons += last_income
 	records[route] = last_income
+	_write_report()
 	_move_rush(simulation)
 	trips_done += 1
 	guests.clear()
+	boni.clear()
+	offer.clear()
+	_weigh_boni()
 	till = 0
+	if planned_route != &"":
+		route = planned_route
+		planned_route = &""
+	if not planned_tables.is_empty():
+		tables = planned_tables
+		planned_tables = []
 	phase = Phase.WAITING
 	phase_start_usec = phase_end_usec
-	phase_end_usec = NEVER
-	next_event_usec = NEVER
+	phase_end_usec = phase_end_usec + WIND_SECONDS * 1_000_000 if auto and has_winder(simulation) else NEVER
+	_set_next_event(simulation)
+
+
+func _write_report() -> void:
+	if report.seen:
+		report = TripReport.new()
+		report.seen = false
+		report.since_usec = departed_usec
+	report.add(route, last_income, phase_end_usec)
+	TripReport.count(report.guests, carried)
+	TripReport.count(report.missed, missed)
+	for id in boni:
+		report.boni[id] = report.boni.get(id, 0) + 1
 
 
 ## Der Andrang zieht nach jeder Fahrt auf eine andere Strecke.
@@ -249,6 +400,7 @@ func _board() -> void:
 		_next_exit = mini(_next_exit, guest.leaves_at) if not guests.is_empty() else guest.leaves_at
 		guests.append(guest)
 		guests_carried += 1
+		carried[id] = carried.get(id, 0) + 1
 	waiting.clear()
 
 
@@ -268,7 +420,7 @@ func waiting_factor(simulation: Simulation, on_route: StringName) -> float:
 
 func _ride(seconds: int) -> void:
 	ridden += seconds
-	played += seconds * maxf(1.0 - GRUMBLE * _bored, WORST_MOOD)
+	played += seconds * maxf(1.0 - _grumble * _bored, WORST_MOOD) * _pace
 
 
 ## Wer lange genug mitgefahren ist, rechnet ab und steigt aus: alle Runden seit dem Einsteigen in
@@ -285,9 +437,11 @@ func _let_out(simulation: Simulation, everyone: bool) -> void:
 			continue
 		_taken &= ~(1 << guest.seat)
 		var type := guest.kind
-		var seconds := played - guest.since if guest.happy else (ridden - guest.since) * type.bored_pace
-		var odds: PayTable = simulation.games[tables[guest.seat / SEATS]].guest_table
-		till -= maxi(odds.net_of_rounds(int(seconds / type.round_seconds), type.stake, rng), -guest.purse)
+		var seconds := played - guest.since if guest.happy else (ridden - guest.since) * type.bored_pace * _awake * _pace
+		var game := tables[guest.seat / SEATS]
+		var odds: PayTable = simulation.games[game].guest_table
+		var stake := roundi(type.stake * _bolder.get(game, 1.0))
+		till -= maxi(odds.net_of_rounds(int(seconds / type.round_seconds), stake, rng), -guest.purse) - _tip
 	guests = staying
 
 
@@ -314,7 +468,7 @@ func save_state() -> Dictionary:
 		"phase_start_usec": phase_start_usec,
 		"phase_end_usec": -1 if phase_end_usec == NEVER else phase_end_usec,
 		"guests": saved_guests,
-		"waiting": waiting.map(func(id: StringName) -> String: return String(id)),
+		"waiting": _names(waiting),
 		"ridden": ridden,
 		"played": played,
 		"till": till,
@@ -323,25 +477,46 @@ func save_state() -> Dictionary:
 		"last_income": last_income,
 		"unlocked": unlocked,
 	})
+	state.merge(solo_state())
 	return state
 
 
 ## Der Teil des Standes, der mit Strecken und Stellplätzen dazukam.
 func setup_state() -> Dictionary:
 	return {
-		"tables": tables.map(func(game: StringName) -> String: return String(game)),
+		"tables": _names(tables),
 		"route": String(route),
 		"only_fitting": only_fitting,
 		"rush": String(rush),
-		"records": _as_text(records),
-		"missed": _as_text(missed),
+		"records": TripReport.to_text(records),
+		"missed": TripReport.to_text(missed),
 	}
 
 
-static func _as_text(counts: Dictionary[StringName, int]) -> Dictionary:
-	var result := {}
-	for id in counts:
-		result[String(id)] = counts[id]
+## Der Teil, der mit Aufzieher, Boni und Bericht dazukam.
+func solo_state() -> Dictionary:
+	return {
+		"auto": auto,
+		"planned_route": String(planned_route),
+		"planned_tables": _names(planned_tables),
+		"boni": _names(boni),
+		"offer": _names(offer),
+		"wishes": _names(wishes),
+		"carried": TripReport.to_text(carried),
+		"departed_usec": departed_usec,
+		"report": report.save_state(),
+	}
+
+
+static func _names(ids: Array[StringName]) -> Array:
+	return ids.map(func(id: StringName) -> String: return String(id))
+
+
+static func _known(names: Array, ids: Array) -> Array[StringName]:
+	var result: Array[StringName] = []
+	for name: String in names:
+		if ids.has(StringName(name)):
+			result.append(StringName(name))
 	return result
 
 
@@ -349,7 +524,9 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 	phase = int(data["phase"]) as Phase
 	stop_index = int(data["stop_index"])
 	phase_start_usec = int(data["phase_start_usec"])
-	phase_end_usec = NEVER if phase == Phase.WAITING else int(data["phase_end_usec"])
+	phase_end_usec = int(data["phase_end_usec"])
+	if phase_end_usec < 0:
+		phase_end_usec = NEVER
 	ridden = data["ridden"]
 	played = data["played"]
 	till = int(data["till"])
@@ -364,12 +541,9 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 		route = StringName(data["route"])
 	only_fitting = data["only_fitting"]
 	rush = StringName(data["rush"])
-	records.clear()
-	for id: String in data["records"]:
-		records[StringName(id)] = int(data["records"][id])
-	missed.clear()
-	for id: String in data["missed"]:
-		missed[StringName(id)] = int(data["missed"][id])
+	records = TripReport.from_text(data["records"])
+	missed = TripReport.from_text(data["missed"])
+	_load_solo(data, simulation)
 	_bored = 0
 	_taken = 0
 	waiting.clear()
@@ -387,7 +561,29 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 		_taken |= 1 << seat
 		guests.append(guest)
 	_next_exit = 0
-	next_event_usec = NEVER if phase == Phase.WAITING else _trip_end(simulation)
+	_set_next_event(simulation)
+
+
+func _load_solo(data: Dictionary, simulation: Simulation) -> void:
+	auto = data["auto"]
+	planned_route = StringName(data["planned_route"])
+	if _region(simulation).route(planned_route) == null:
+		planned_route = &""
+	planned_tables = _known(data["planned_tables"], simulation.games.keys())
+	if planned_tables.size() != MAX_SPOTS:
+		planned_tables = []
+	boni = _known(data["boni"], Boni.ALL.keys())
+	offer = _known(data["offer"], Boni.ALL.keys())
+	# Neue Boni stehen hinten an, bis jemand sie nach vorn holt.
+	wishes = _known(data["wishes"], Boni.ALL.keys())
+	for id in Boni.ALL:
+		if not wishes.has(id):
+			wishes.append(id)
+	carried = TripReport.from_text(data["carried"])
+	departed_usec = int(data["departed_usec"])
+	report = TripReport.new()
+	report.load_state(data["report"])
+	_weigh_boni()
 
 
 class Guest:

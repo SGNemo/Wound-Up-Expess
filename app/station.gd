@@ -19,5 +19,9 @@ func _init(values: Dictionary) -> void:
 		set(key, values[key])
 
 
+func width() -> float:
+	return range_x.y - range_x.x
+
+
 func contains(x: float) -> bool:
 	return x >= range_x.x and x <= range_x.y

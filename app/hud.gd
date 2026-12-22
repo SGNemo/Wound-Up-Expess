@@ -31,6 +31,7 @@ var corner := VBoxContainer.new()  ## Platz oben rechts, für Ziel und Fahrplan
 
 var _hidden: Dictionary[StringName, int] = {}  ## je Spiel
 var _large := _layer()
+var _shade := ColorRect.new()  ## verdunkelt alles hinter einem Blatt
 var _small := _layer()
 var _count := label("0", 38, GOLD, true)
 var _small_count := label("0", 54, GOLD, true)
@@ -85,6 +86,10 @@ func _init() -> void:
 	_large.add_child(_hint)
 
 	_build_story()
+	_shade.color = Color(0.02, 0.012, 0.008, 0.62)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.visible = false
+	_large.add_child(_shade)
 	_build_small()
 
 
@@ -224,6 +229,34 @@ func tell(speaker: String, text: String, next: Callable, next_text: String) -> v
 	for connection in _story_next.pressed.get_connections():
 		_story_next.pressed.disconnect(connection["callable"])
 	_story_next.pressed.connect(next)
+
+
+## Ein Blatt über allem, das man erst weglegen muss.
+func show_sheet(sheet: Control) -> void:
+	if sheet.get_parent() == null:
+		var middle := CenterContainer.new()
+		middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+		middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		middle.add_child(sheet)
+		_large.add_child(middle)
+	_shade.visible = true
+	corner.visible = false
+	sheet.visible = true
+	_message_left = 0.0
+	_message.modulate.a = 0.0
+
+
+func close_sheet(sheet: Control) -> void:
+	_shade.visible = false
+	corner.visible = true
+	sheet.visible = false
+
+
+## Kleine Tasten unter dem Geldbeutel.
+func add_menu(menu: Control) -> void:
+	menu.position = Vector2(18, 92)
+	_large.add_child(menu)
+	_large.move_child(menu, _shade.get_index())
 
 
 func end_story() -> void:

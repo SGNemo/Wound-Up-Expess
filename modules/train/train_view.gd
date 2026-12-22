@@ -97,9 +97,11 @@ func refresh(delta: float) -> void:
 	var crank := _axles[0].rotation.x
 	_rods.position = Vector3(0, Works.DRIVER + cos(crank) * Works.DRIVER * 0.46, Works.DRIVERS[1] + sin(crank) * Works.DRIVER * 0.46)
 	_key.visible = _trip.unlocked
-	var elapsed := (simulation.now_usec - _trip.phase_start_usec) / 1e6 if _trip.phase == TripSim.Phase.DRIVING and _trip.stop_index == 0 else INF
+	# Hat der Aufzieher schon gedreht, zieht sich der Schlüssel beim Anfahren nicht noch einmal auf.
+	var by_hand := not (_trip.auto and _trip.has_winder(simulation))
+	var elapsed := (simulation.now_usec - _trip.phase_start_usec) / 1e6 if by_hand and _trip.phase == TripSim.Phase.DRIVING and _trip.stop_index == 0 else INF
 	var windup := ease(clampf(elapsed / TrainSim.BOARDING_SECONDS, 0.0, 1.0), -1.8) * WINDUP_TURNS * TAU
-	_key.rotation.y = windup - _sim.key_angle
+	_key.rotation.y = lerp_angle(windup - _sim.key_angle, stage.key_turn, stage.key_grip) if stage.key_grip > 0.0 else windup - _sim.key_angle
 	# Im Waggon sieht man die Lok nicht, also raucht sie dort auch nicht.
 	_plume.emitting = maxf(stage.openness, stage.back_openness) < 1.0
 	_plume.visible = _plume.emitting

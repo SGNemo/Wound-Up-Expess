@@ -27,6 +27,8 @@ func _init() -> void:
 		for spots: int in ([0, 2] if wagon else [0]):
 			for only_fitting: bool in [false, true]:
 				_compare_routes(wagon, spots, only_fitting)
+	_compare_boni()
+	_compare_nights()
 	_compare_players()
 	quit()
 
@@ -56,6 +58,53 @@ func _compare_routes(wagon: int, spots: int, only_fitting: bool) -> void:
 					sum += trip.last_income
 				line += "  %s%s %5d" % [route, "+" if rush else " ", sum / 200]
 		print(line)
+
+
+## Was bringt jeder Bonus, wenn er von der Abfahrt an und als einziger mitfährt?
+func _compare_boni() -> void:
+	print("\nKnöpfe pro Fahrt mit nur einem Bonus, von Anfang an. Dahinter: normale Fahrt mit Vorgabe")
+	for setup: Array in [["kleiner Zug, Ofenrunde", 0, 0, &"stove", 0], ["voller Zug, Ofenrunde", 1, 2, &"stove", 0], ["voller Zug, Große Runde", 1, 2, &"grand", 2], ["voller Zug, Mondscheinrunde", 1, 2, &"moon", 4], ["falsche Tische, Mondscheinrunde", 1, 2, &"moon", 0]]:
+		var line := "  %-32s" % setup[0]
+		for bonus: StringName in [&""] + Boni.ALL.keys() + [&"alle"]:
+			var simulation := _train(setup)
+			var trip: TripSim = simulation.get_module(&"trip")
+			var before := simulation.buttons
+			for i in 150:
+				simulation.submit(&"trip", &"depart")
+				if Boni.ALL.has(bonus):
+					trip._take(bonus)
+				var end := simulation.now_usec + 1_200_000_000
+				while bonus != &"alle" and simulation.now_usec < end:
+					simulation.advance_to(mini(end, trip.phase_end_usec))
+					trip.offer.clear()
+				simulation.advance_to(end)
+			line += " %s %d " % ["ohne" if bonus == &"" else String(bonus), (simulation.buttons - before) / 150]
+		print(line)
+
+
+## setup: Name, zweiter Waggon, Stellplätze dazu, Strecke, Roulettetische.
+func _train(setup: Array) -> Simulation:
+	var simulation := ModuleRegistry.create_simulation(1)
+	var trip: TripSim = simulation.get_module(&"trip")
+	var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
+	upgrades.levels[&"wagon"] = setup[1]
+	upgrades.levels[&"spots"] = setup[2]
+	trip.unlocked = true
+	trip.route = setup[3]
+	for i in trip.tables.size():
+		trip.tables[i] = &"curve_roulette" if i < setup[4] else &"slot"
+	return simulation
+
+
+## Was liegt morgens in der Kasse?
+func _compare_nights() -> void:
+	print("\n8 Stunden allein unterwegs:")
+	for setup: Array in [["kleiner Zug", 0, 0, &"stove", 0], ["voller Zug", 1, 2, &"grand", 2]]:
+		var simulation := _train(setup)
+		simulation.buttons = UpgradeSim.ALL[&"winder"]["price"]
+		simulation.submit(&"upgrades", &"buy", {"id": "winder"})
+		simulation.advance_to(8 * 3_600_000_000)
+		print("  %-12s %d Fahrten, %d Knöpfe" % [setup[0], (simulation.get_module(&"trip") as TripSim).trips_done, simulation.buttons])
 
 
 ## Was bringt das Selbstspielen am Roulette? Einsatz zurück in Prozent.

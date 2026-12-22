@@ -21,7 +21,7 @@ func setup(_sim: SimModule) -> void:
 
 
 func refresh(_delta: float) -> void:
-	if not stage.scripted or stage.small:
+	if not stage.scripted or stage.small or _line < 0 or _line >= _lines.size():
 		return
 	var down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)
 	if down and not _key_was_down:

@@ -3,6 +3,7 @@ extends SimModule
 ## Dauerhafte Verbesserungen gegen Knöpfe. Hier hilft kein Glück und schadet kein Pech.
 
 ## price: erste Stufe, growth: Faktor je Stufe, needs: muss vorher da sein. Die Wirkung steht im jeweiligen Modul.
+## staff: Personal, das erst nach der ersten Abfahrt zu haben ist und den Zug nicht glänzender macht.
 const ALL: Dictionary[StringName, Dictionary] = {
 	&"mouse": {"name": "Flinke Ratte", "levels": 8, "price": 150, "growth": 1.75},
 	&"speed": {"name": "Geölte Walzen", "levels": 4, "price": 300, "growth": 2.4},
@@ -13,6 +14,7 @@ const ALL: Dictionary[StringName, Dictionary] = {
 	&"wagon": {"name": "Zweiter Waggon", "levels": 1, "price": 3000, "growth": 1.0},
 	&"spots": {"name": "Mehr Stellplätze", "levels": 2, "price": 2500, "growth": 2.0, "needs": &"wagon"},
 	&"chips": {"name": "Größere Chips", "levels": 2, "price": 1500, "growth": 2.4, "needs": &"wagon"},
+	&"winder": {"name": "Aufzieher", "levels": 1, "price": 1500, "growth": 1.0, "staff": true},
 }
 
 ## So viele Stufen machen aus der Bruchbude den Luxuszug, egal welche.
@@ -30,7 +32,8 @@ static func level_of(simulation: Simulation, id: StringName) -> int:
 func progress() -> float:
 	var bought := 0
 	for id in ALL:
-		bought += levels.get(id, 0)
+		if not ALL[id].has("staff"):
+			bought += levels.get(id, 0)
 	return minf(1.0, float(bought) / FULL_SHINE)
 
 
@@ -48,6 +51,8 @@ func is_open(id: StringName) -> bool:
 
 
 func can_buy(simulation: Simulation, id: StringName) -> bool:
+	if ALL.has(id) and ALL[id].has("staff") and not (simulation.get_module(&"trip") as TripSim).unlocked:
+		return false
 	return ALL.has(id) and is_open(id) and not is_full(id) and simulation.buttons >= price(id)
 
 
@@ -61,6 +66,8 @@ func handle(simulation: Simulation, action: StringName, args: Dictionary) -> boo
 		(simulation.get_module(&"mouse") as MouseSim).settle(simulation)
 	simulation.buttons -= price(id)
 	levels[id] = levels.get(id, 0) + 1
+	if id == &"winder":
+		(simulation.get_module(&"trip") as TripSim).start_winding(simulation)
 	return true
 
 
