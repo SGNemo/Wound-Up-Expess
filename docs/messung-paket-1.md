@@ -1,6 +1,6 @@
 # Messung Paket 1
 
-**Stand: Die Messungen auf dem Ziel-PC sind offen.** Entwickelt wurde in einem Linux-Container ohne Grafikkarte, von dort aus ist kein Windows-PC erreichbar. Hier stehen darum keine geschätzten Zahlen.
+**Stand:** Der Renderer-Vergleich auf dem Ziel-PC ist gemessen. Die drei Zustände je 10 Minuten sind noch offen.
 
 ## Messen
 
@@ -15,15 +15,27 @@ Der erste Befehl dauert rund 5 Minuten, der zweite rund 31. Mit `-Renderer forwa
 
 ## PC-Daten
 <!-- pc -->
-offen
+- Gemessen: 2026-12-22 12:53
+- CPU: AMD Ryzen 5 7600X 6-Core Processor, 12 logische Prozessoren
+- RAM: 31,1 GB
+- Grafik: AMD Radeon RX 9070 (Treiber 32.0.32031.5009, 2560x1440 bei 143 Hz); AMD Radeon(TM) Graphics (Treiber 32.0.21045.35002, 1920x1080 bei 144 Hz)
+- Windows: Microsoft Windows 11 Pro 10.0.26300
+- Vom Spiel gemeldet: renderer=gl_compatibility treiber=opengl3 grafik=AMD Radeon RX 9070; renderer=forward_plus treiber=vulkan grafik=AMD Radeon RX 9070
 <!-- /pc -->
 
 ## Renderer-Vergleich: klein, je 2 Minuten
 <!-- vergleich -->
-offen
+| Zustand | Renderer | Dauer | CPU gesamt | RAM Mittel / Max | Arbeitssatz | GPU | Bilder/s | Fehler/Warnungen |
+|---|---|---|---|---|---|---|---|---|
+| klein | gl_compatibility | 120 s | 0,40 % | 170 / 188 MB | 254 MB | 0,77 % | 14,7 | 0 |
+| klein | forward_plus | 120 s | 0,33 % | 731 / 731 MB | 849 MB | 0,99 % | 14,9 | 0 |
+
+| Compatibility | Forward+ |
+|---|---|
+| ![Compatibility](messung/klein-gl_compatibility.png) | ![Forward+](messung/klein-forward_plus.png) |
 <!-- /vergleich -->
 
-**Renderer-Wahl: offen.** Voreingestellt ist vorläufig Compatibility, ohne Messwert dahinter. Nach dem Vergleich in `project.godot` unter `renderer/rendering_method` festlegen.
+**Renderer-Wahl: Compatibility.** Forward+ belegt 731 MB und verfehlt damit das RAM-Ziel von 500 MB, Compatibility kommt mit 170 MB aus und braucht etwas weniger GPU. Bei der CPU liegt Forward+ knapp vorn (0,33 % gegen 0,40 %), beide weit unter dem Ziel von 5 %. Das Blech sieht in Compatibility nicht deutlich schlechter aus: Der Lack wirkt kräftiger, nur das Messing ist dunkler.
 
 ## Drei Zustände, je 10 Minuten
 <!-- zustaende -->
