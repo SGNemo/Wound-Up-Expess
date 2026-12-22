@@ -379,7 +379,12 @@ func _write_panel() -> void:
 	var full := _sim.pressure_full(simulation)
 	_kettle.max_value = full
 	_kettle.value = _shown_pressure
-	var text := "Noch %d Nieten im Kessel, dann sicher Freispiele." % (full - _shown_pressure)
+	var left := full - _shown_pressure
+	var text := "Noch %d Nieten im Kessel, dann sicher Freispiele." % left
+	if left == 1:
+		text = "Noch eine Niete im Kessel, dann sicher Freispiele."
+	elif left < 1:  # „Heißer Kessel“ gekauft, als er fast voll war
+		text = "Der Kessel ist voll, der nächste Dreh bringt Freispiele."
 	if _sim.is_lucky():
 		text += " Er klemmt und zahlt zu viel!"
 	_set_text(_kettle_label, text)
