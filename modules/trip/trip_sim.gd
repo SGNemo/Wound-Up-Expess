@@ -53,6 +53,7 @@ var till := 0  ## Fahrtkasse, kann unterwegs im Minus sein. Jeder Gast zahlt bei
 var guests_carried := 0  ## Gäste auf dieser oder der letzten Fahrt
 var trips_done := 0
 var last_income := 0
+var last_sales := 0  ## der Teil davon, den die Vorräte gebracht haben
 var records: Dictionary[StringName, int] = {}  ## Ertrag der letzten Fahrt je Strecke
 var missed: Dictionary[StringName, int] = {}  ## Spiel -> Gäste, die dort keinen Platz fanden
 var unlocked := false  ## erste Abfahrt bezahlt
@@ -76,6 +77,8 @@ var _bored := 0  ## so viele Gelangweilte sitzen im Zug
 var _types: Dictionary[StringName, Region.GuestType] = {}
 var _open := FRONT_SPOTS
 var _crowd := 1.0
+var _wants: Array = []  ## je Halt die Gäste, die beim Losfahren etwas kaufen wollen, nach Platz sortiert
+var _pantry: PantrySim
 var _next_exit := 0  ## Halt, an dem frühestens jemand aussteigt
 var _stops: Array[Region.Stop] = []
 var _stops_of := &""  ## Strecke, zu der _stops gehört
@@ -249,6 +252,8 @@ func _set_off(simulation: Simulation) -> void:
 	missed.clear()
 	carried.clear()
 	_look_up(simulation)
+	_pantry.start_trip()
+	_clear_wants()
 	_gather(0)
 	_board()
 	_leave_stop()
@@ -282,6 +287,7 @@ func catch_up(simulation: Simulation) -> void:
 ## Befehle kommen erst, wenn alles nachgeholt ist.
 func _look_up(simulation: Simulation) -> void:
 	_types = _region(simulation).guest_types
+	_pantry = simulation.get_module(&"pantry")
 	_open = spots(simulation)
 	_crowd = waiting_factor(simulation, route) * (Boni.CROWD if boni.has(&"whistle") else 1.0)
 	stops(simulation)
@@ -301,6 +307,8 @@ func _trip_end(simulation: Simulation) -> int:
 
 
 func _leave_stop() -> void:
+	for guest: Guest in _wants[stop_index]:
+		_plan_want(guest, stop_index + _pantry.serve(guest, stop_index))
 	if stop_index + 1 < _stops.size():
 		_gather(stop_index + 1)
 	_enter(Phase.DRIVING, _stops[stop_index].leg_seconds)
@@ -351,10 +359,16 @@ func _weigh_boni() -> void:
 			_bolder[Boni.ALL[id]["game"]] = Boni.BOLDER
 
 
+## Was am Ziel aus einem Knopf in der Fahrtkasse wird.
+static func share(simulation: Simulation) -> float:
+	return (1.0 + SEAT_BONUS * UpgradeSim.level_of(simulation, &"seats")) * DebtSim.income_factor(simulation) * LuggageSim.income_factor(simulation)
+
+
 ## Eine Fahrt kostet nie Knöpfe, auch wenn die Gäste Glück hatten.
 func _finish(simulation: Simulation) -> void:
-	var share := 1.0 + SEAT_BONUS * UpgradeSim.level_of(simulation, &"seats")
-	last_income = roundi(maxi(till, 0) * share * DebtSim.income_factor(simulation) * LuggageSim.income_factor(simulation))
+	var factor := share(simulation)
+	last_sales = roundi(_pantry.takings * factor)
+	last_income = roundi(maxi(till, 0) * factor) + last_sales
 	simulation.buttons += last_income
 	records[route] = last_income
 	_write_report()
@@ -389,6 +403,9 @@ func _write_report() -> void:
 		report.seen = false
 		report.since_usec = departed_usec
 	report.add(route, last_income, phase_end_usec)
+	report.sales += last_sales
+	TripReport.count(report.sold, _pantry.sold)
+	TripReport.count(report.short, _pantry.short)
 	TripReport.count(report.guests, carried)
 	TripReport.count(report.missed, missed)
 	for id in boni:
@@ -446,9 +463,29 @@ func _board() -> void:
 		_bored += int(not happy)
 		_next_exit = mini(_next_exit, guest.leaves_at) if not guests.is_empty() else guest.leaves_at
 		guests.append(guest)
+		_plan_want(guest, stop_index + _pantry.first_want())
 		guests_carried += 1
 		carried[id] = carried.get(id, 0) + 1
 	waiting.clear()
+
+
+## Merkt vor, an welchem Halt dieser Gast das nächste Mal etwas will. Wer vorher aussteigt, will nichts mehr.
+func _plan_want(guest: Guest, stop: int) -> void:
+	guest.next_want = stop
+	if stop >= guest.leaves_at or stop >= _wants.size():
+		return
+	# Nach Platz sortiert, damit ein geladener Stand in derselben Reihenfolge verkauft.
+	var others: Array = _wants[stop]
+	var at := others.size()
+	while at > 0 and others[at - 1].seat > guest.seat:
+		at -= 1
+	others.insert(at, guest)
+
+
+func _clear_wants() -> void:
+	_wants.clear()
+	for i in _stops.size():
+		_wants.append([])
 
 
 ## Erster freier Platz an diesem Spiel, bei &"" an irgendeinem. -1 = keiner.
@@ -508,7 +545,7 @@ func _region(simulation: Simulation) -> Region:
 func save_state() -> Dictionary:
 	var saved_guests := []
 	for guest in guests:
-		saved_guests.append([String(guest.type), guest.purse, guest.leaves_at, guest.seat, guest.since])
+		saved_guests.append([String(guest.type), guest.purse, guest.leaves_at, guest.seat, guest.since, guest.next_want, String(guest.treat), guest.treat_stop, guest.served])
 	var state := setup_state()
 	state.merge({
 		"phase": phase,
@@ -523,6 +560,7 @@ func save_state() -> Dictionary:
 		"guests_carried": guests_carried,
 		"trips_done": trips_done,
 		"last_income": last_income,
+		"last_sales": last_sales,
 		"unlocked": unlocked,
 	})
 	state.merge(solo_state())
@@ -587,6 +625,7 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 	guests_carried = int(data["guests_carried"])
 	trips_done = int(data["trips_done"])
 	last_income = int(data["last_income"])
+	last_sales = int(data["last_sales"])
 	unlocked = data["unlocked"]
 	for i in tables.size():
 		if simulation.games.has(StringName(data["tables"][i])):
@@ -602,6 +641,8 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 	planned_edges = _levels(data["planned_edges"]) if not data["planned_edges"].is_empty() else ([] as Array[int])
 	_bored = 0
 	_taken = 0
+	stops(simulation)
+	_clear_wants()
 	waiting.clear()
 	for id: String in data["waiting"]:
 		waiting.append(StringName(id))
@@ -613,6 +654,10 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 		var fits := tables[seat / SEATS] == kind.favorite
 		var guest := Guest.new(type, kind, int(entry[1]), int(entry[2]), seat, fits)
 		guest.since = entry[4]
+		guest.treat = StringName(entry[6])
+		guest.treat_stop = int(entry[7])
+		guest.served = entry[8]
+		_plan_want(guest, int(entry[5]))
 		_bored += int(not fits)
 		_taken |= 1 << seat
 		guests.append(guest)
@@ -657,6 +702,11 @@ class Guest:
 	var leaves_at: int  ## an diesem Halt der Fahrt steigt der Gast aus
 	var since := 0.0  ## Stand von played oder ridden beim Einsteigen
 	var seat: int  ## Platz im Zug, seat / SEATS ist der Stellplatz
+	var next_want := 0  ## an diesem Halt will der Gast etwas kaufen, siehe PantrySim
+	## Der letzte Kaufwunsch, für die Ansicht: Ware, Abschnitt (nach diesem Halt) und ob sie da war.
+	var treat := &""
+	var treat_stop := -1
+	var served := false
 	var happy: bool  ## sitzt am Lieblingsspiel; während der Fahrt wird nicht umgebaut
 
 	func _init(guest_type: StringName, new_kind: Region.GuestType, start_purse: int, exit_stop: int, new_seat: int, fits: bool) -> void:

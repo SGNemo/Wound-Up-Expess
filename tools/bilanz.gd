@@ -5,8 +5,12 @@ extends SceneTree
 const RUNS := 150
 
 
-## Alles, oder mit "-- --nur-schulden" nur den Weg durch die Raten.
+## Alles, mit "-- --nur-schulden" nur den Weg durch die Raten, mit "-- --nur-vorrat" nur die Vorräte.
 func _init() -> void:
+	if "--nur-vorrat" in OS.get_cmdline_user_args():
+		_compare_pantry()
+		quit()
+		return
 	if "--nur-schulden" in OS.get_cmdline_user_args():
 		_follow_debt()
 		quit()
@@ -36,6 +40,7 @@ func _init() -> void:
 	_compare_nights()
 	_compare_players()
 	_compare_edges()
+	_compare_pantry()
 	_follow_debt()
 	quit()
 
@@ -57,6 +62,43 @@ func _compare_edges() -> void:
 					simulation.advance_to(simulation.now_usec + 1_200_000_000)
 				line += "  %s %d" % [TripSim.EDGES[level]["name"], (simulation.buttons - before) / 150]
 			print(line)
+
+
+## Was Vorräte bringen, nach Abzug des Einkaufs: ohne, mit gleichmäßigem und mit passendem Zettel,
+## und welcher Preis sich lohnt, je nachdem, wie oft jemand auffüllt.
+func _compare_pantry() -> void:
+	print("\nVorräte, Knöpfe pro Fahrt nach Abzug des Einkaufs:")
+	for setup: Array in [["kleiner Zug, Ofenrunde", 0, 0, &"stove", 0], ["voller Zug, Ofenrunde", 1, 2, &"stove", 0], ["voller Zug, Große Runde", 1, 2, &"grand", 2], ["voller Zug, Mondscheinrunde", 1, 2, &"moon", 4]]:
+		for level: int in [0, 3]:
+			for hours: int in [1, 4, 12]:
+				var line := "  %-28s Regal %d, alle %2d Std.:  leer %d" % [setup[0], level, hours, _stocked(setup, level, hours, [0, 0, 0], 0)]
+				for mix: Array in [[4, 4, 4], [5, 6, 1], [5, 1, 6]]:
+					line += "  %s" % "/".join(mix)
+					for price in PantrySim.PRICES.size():
+						line += " %d" % _stocked(setup, level, hours, mix, price)
+				print(line)
+
+
+func _stocked(setup: Array, level: int, hours: int, mix: Array, price: int) -> int:
+	var simulation := _train(setup)
+	simulation.buttons = 100_000_000
+	var trip: TripSim = simulation.get_module(&"trip")
+	var pantry: PantrySim = simulation.get_module(&"pantry")
+	trip.unlocked = true
+	(simulation.get_module(&"upgrades") as UpgradeSim).levels[&"pantry"] = level
+	pantry.price_level = price
+	for i in 3:
+		pantry.plan[PantrySim.GOODS.keys()[i]] = mix[i]
+		pantry.stock[PantrySim.GOODS.keys()[i]] = 0
+	var before := simulation.buttons
+	var trips := maxi(72, hours * 3 * 3)
+	for i in trips:
+		if i % (hours * 3) == 0:
+			simulation.submit(&"pantry", &"fill")
+		simulation.submit(&"trip", &"depart")
+		simulation.advance_to(simulation.now_usec + 1_200_000_000)
+	# Was noch im Regal steht, ist nicht verloren.
+	return (simulation.buttons + pantry.bill(simulation, pantry.stock) - before) / trips
 
 
 ## Wer nur zweimal am Tag hineinschaut: Wann ist welche Rate bezahlt, wann die Sammlung voll?

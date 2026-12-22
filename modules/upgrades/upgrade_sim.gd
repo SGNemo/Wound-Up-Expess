@@ -3,6 +3,7 @@ extends SimModule
 ## Dauerhafte Verbesserungen gegen Knöpfe. Hier hilft kein Glück und schadet kein Pech.
 
 ## price: erste Stufe, growth: Faktor je Stufe, needs: muss vorher da sein. Die Wirkung steht im jeweiligen Modul.
+## at_shelf: gibt es am Vorratsregal statt an der Bar, zählt nicht zum Glanz.
 ## staff: Personal, das erst nach der ersten Abfahrt zu haben ist und den Zug nicht glänzender macht.
 const ALL: Dictionary[StringName, Dictionary] = {
 	&"mouse": {"name": "Flinke Ratte", "levels": 8, "price": 150, "growth": 1.75},
@@ -14,6 +15,7 @@ const ALL: Dictionary[StringName, Dictionary] = {
 	&"wagon": {"name": "Zweiter Waggon", "levels": 1, "price": 3000, "growth": 1.0},
 	&"spots": {"name": "Mehr Stellplätze", "levels": 2, "price": 2500, "growth": 2.0, "needs": &"wagon"},
 	&"chips": {"name": "Größere Chips", "levels": 2, "price": 1500, "growth": 2.4, "needs": &"wagon"},
+	&"pantry": {"name": "Tiefes Regal", "levels": 3, "price": 1200, "growth": 2.5, "at_shelf": true},
 	&"winder": {"name": "Aufzieher", "levels": 1, "price": 1500, "growth": 1.0, "staff": true},
 }
 
@@ -32,7 +34,7 @@ static func level_of(simulation: Simulation, id: StringName) -> int:
 func progress() -> float:
 	var bought := 0
 	for id in ALL:
-		if not ALL[id].has("staff"):
+		if not ALL[id].has("staff") and not ALL[id].has("at_shelf"):
 			bought += levels.get(id, 0)
 	return minf(1.0, float(bought) / FULL_SHINE)
 
