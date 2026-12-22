@@ -4,6 +4,8 @@ extends Node3D
 ## und seine Plätze. Herumlaufen und Zoomen sind reine Darstellung und ändern im
 ## Spiel nichts, darum laufen sie nicht als Befehl durch die Simulation.
 
+signal stirred(place: Vector3, back: bool)  ## etwas Großes ist passiert, alle schauen hin
+
 const WALK_SPEED := 3.2
 const WALK_X := 6.4
 const DOOR_X := 6.9  ## Durchgang zwischen den Waggons
@@ -39,15 +41,14 @@ var _shot_seconds := 0.0
 var _shot_from: Vector3
 var _shot_of: Node3D
 var _camera := Camera3D.new()
-var _conductor: Node3D
+var stoker: Figure  ## der Spieler
 var _position := Vector2(1.6, 1.1)
 var _target := Vector2(1.6, 1.1)
 var _goal_station: Station
 var _in_back := false
 var _target_in_back := false
 var _between := 0.0  ## Kamera: 0 = erster Waggon, 1 = zweiter
-var _facing := 0.0
-var _steps := 0.0
+var _pace := 0.0
 var _key_free := false  ## erst wieder loslassen, sonst löst das letzte „Weiter“ gleich etwas aus
 
 
@@ -61,9 +62,10 @@ func _init(new_hud: Hud) -> void:
 
 ## Nach dem Aufbau aller Ansichten.
 func start() -> void:
-	_conductor = Node3D.new()
-	interior.add_child(_conductor)
-	TinMesh.place_mesh(_conductor, Figures.stoker())
+	stoker = Figure.new(&"stoker")
+	stoker.position = Vector3(_position.x, 0, _position.y)
+	interior.add_child(stoker)
+	stoker.settle()
 	for station in stations:
 		hud.add_station(station, walk_to.bind(station))
 	refresh(0.0)
@@ -156,14 +158,15 @@ func _walk(delta: float) -> void:
 			_change_wagon()
 			goal = _target
 	var way := goal - _position
-	var step := WALK_SPEED * delta
-	var walking := way.length() > 0.01
-	if walking:
-		_position = _position.move_toward(goal, step)
-		_facing = lerp_angle(_facing, atan2(way.x, way.y), 1.0 - exp(-12.0 * delta))
-		_steps += step
-	elif active and active == _goal_station:
-		_facing = lerp_angle(_facing, deg_to_rad(active.facing), 1.0 - exp(-10.0 * delta))
+	# Zügig los, am Ziel kurz abbremsen.
+	_pace = move_toward(_pace, minf(WALK_SPEED, 0.6 + 7.0 * way.length()), delta * 14.0)
+	if way.length() > 0.01:
+		_position = _position.move_toward(goal, _pace * delta)
+		stoker.heading = rad_to_deg(atan2(way.x, way.y))
+	else:
+		_pace = 0.0
+		if active and active == _goal_station:
+			stoker.heading = active.facing
 	active = null
 	for station in stations:
 		hud.set_station_open(station, station.open)
@@ -171,15 +174,24 @@ func _walk(delta: float) -> void:
 			active = station
 	if maxf(openness, back_openness) <= 0.0:
 		return
-	# Aufziehfiguren watscheln.
-	var sway := sin(_steps * 9.0) * 0.09 if walking else 0.0
-	_conductor.transform = Transform3D(Basis.from_euler(Vector3(0, _facing, sway)), Vector3(_position.x, absf(sway) * 0.5, _position.y))
+	stoker.position = Vector3(_position.x, 0, _position.y)
+	stoker.advance(delta)
+
+
+## Wie der Heizer einen Gewinn (bis 1) oder Verlust (bis -1) aufnimmt. Bei großen Gewinnen
+## schaut der ganze Waggon hin.
+func react(strength: float, place: Vector3) -> void:
+	if maxf(openness, back_openness) <= 0.0:
+		return
+	stoker.react(strength)
+	if strength >= 0.8:
+		stirred.emit(place, _in_back)
 
 
 func _change_wagon() -> void:
 	_in_back = not _in_back
 	_position.x = -_position.x
-	_conductor.reparent(back_interior if _in_back else interior, false)
+	stoker.reparent(back_interior if _in_back else interior, false)
 
 
 static func _axis(minus: Key, minus_too: Key, plus: Key, plus_too: Key) -> float:

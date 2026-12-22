@@ -11,6 +11,9 @@ uniform float relief = 1.0;
 varying vec3 place;
 varying vec3 up_is;
 varying flat vec2 kind;
+#ifdef SKINNED
+varying vec3 now_up;
+#endif
 
 // Sorten: Lack, Metall, Holz, Stoff, Leder, Samt, Glut, glatt
 const float LAYER[8] = float[](0.0, 0.0, 2.0, 3.0, 4.0, 5.0, 0.0, 2.0);
@@ -33,6 +36,12 @@ void look(float layer, vec2 at, vec2 dx, vec2 dy, float weight, vec3 right, vec3
 void vertex() {
 	place = VERTEX;
 	up_is = NORMAL;
+#ifdef SKINNED
+	// Struktur und Rost hängen an der Lage in Ruhe, sonst schwimmen sie über den bewegten Körper.
+	now_up = NORMAL;
+	place = CUSTOM2.xyz;
+	up_is = CUSTOM3.xyz;
+#endif
 	kind = UV;
 	COLOR.rgb = to_linear(COLOR.rgb);
 }
@@ -77,6 +86,9 @@ void fragment() {
 		METALLIC = METAL[sort] * (1.0 - rusty) * (1.0 - 0.4 * wear);
 		ROUGHNESS = mix(ROUGH[sort] + 0.25 * wear * (1.0 - ROUGH[sort]), 0.9, rusty);
 		SPECULAR = 0.4;
+#ifdef SKINNED
+		n = normalize(now_up);
+#endif
 		vec3 bent = normalize(n + bump * relief * mix(0.35, 1.0, wear));
 		NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * bent, 0.0)).xyz);
 	}
