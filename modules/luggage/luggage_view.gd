@@ -55,7 +55,7 @@ func setup(sim: SimModule) -> void:
 	junk.build(_junk)
 	_furnish()
 	_station = Station.new({
-		"title": "Fundbüro", "back": true, "range_x": Vector2(5.55, 6.8), "stand": Vector2(5.62, 0.45), "facing": 135.0,
+		"title": "Fundbüro", "icon": Hud.Icon.CASE, "back": true, "range_x": Vector2(5.55, 6.8), "stand": Vector2(5.62, 0.45), "facing": 135.0,
 		"camera_from": Vector3(6.35, 2.6, 3.7), "camera_at": Vector3(6.3, 0.98, -0.7),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": LuggageSim.is_open(simulation),
 	})
@@ -97,20 +97,21 @@ func _furnish() -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Fundbüro")
 	var halves := HBoxContainer.new()
-	halves.add_theme_constant_override("separation", 18)
+	halves.add_theme_constant_override("separation", 12)
 	panel.add_child(halves)
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 500
+	rows.custom_minimum_size.x = 470
 	rows.add_theme_constant_override("separation", 8)
 	halves.add_child(rows)
 	for line: Label in [_title, _hint]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # sonst schiebt langer Text die Tafel unter die Wegweiser
 	rows.add_child(_title)
 	_case_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	_bid_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bid_row.add_theme_constant_override("separation", 8)
+	_bid_row.add_theme_constant_override("separation", 6)
 	rows.add_child(_case_row)
 	var group := ButtonGroup.new()
 	for i in LuggageSim.SHELF + LuggageSim.MORE_SHELF:
@@ -124,20 +125,20 @@ func _build_panel() -> Control:
 	for level in LuggageGame.BIDS.size():
 		var button := Hud.button("", false)
 		button.name = "gebot%d" % level
-		button.custom_minimum_size.x = 119
+		button.custom_minimum_size.x = 108
 		button.pressed.connect(func() -> void: submitted.emit(&"luggage", &"bid", {"case": _picked, "level": level}))
 		_bids.append(button)
 		_bid_row.add_child(button)
 	rows.add_child(_bid_row)
 	var sets := GridContainer.new()
 	sets.columns = 2
-	sets.add_theme_constant_override("h_separation", 12)
+	sets.add_theme_constant_override("h_separation", 8)
 	sets.add_theme_constant_override("v_separation", 2)
 	for id in LuggageSim.SETS:
 		var icons := HBoxContainer.new()
 		icons.add_theme_constant_override("separation", 2)
 		for piece: StringName in LuggageSim.SETS[id]["pieces"]:
-			_icons[piece] = PieceIcon.new(38)
+			_icons[piece] = PieceIcon.new(34)
 			icons.add_child(_icons[piece])
 		sets.add_child(icons)
 		_set_lines[id] = Hud.label("%s\n%s" % [LuggageSim.SETS[id]["name"], LuggageSim.SETS[id]["effect"]], 16, Hud.DIM)

@@ -9,12 +9,13 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Test (gut 1 Minute): `godot --headless --script res://tests/run_tests.gd`, nur einzelne mit `-- --nur=winder,boni`
 - Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`, nur der Weg durch die Raten mit `-- --nur-schulden`
 - Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`, nur ein Teil mit `--nur-waggon`, `--nur-kurt` oder `--nur-koffer`
+- Bilder aller Tafeln, in etwa einer Minute: `godot --script res://tools/tafeln.gd -- --bilder=ORDNER --nur=bar,menue`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
 - Export: `godot --headless --export-release "Windows" build/windows/wound-up-express.exe` (Ordner muss existieren)
 - Messen (Windows, nur Release-Export): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
 - Nach frischem Klon oder neuem `class_name` einmal: `godot --headless --import`
 
-Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
+Tasten: WASD oder Klick laufen, 1 bis 9 zum Platz, Esc Menü, Leertaste Hauptaktion am Platz, Mausrad Zoom, Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
 
 ## Regeln
 - Nach jedem `git pull` muss `SPIELEN.cmd` das Spiel ohne weiteren Handgriff starten. Das gilt für jedes Paket und wird im Workflow `windows.yml` geprüft. Vor dem Mergen muss er grün sein. Neue Hauptordner mit Spieldateien in `tools/starten.ps1` (`Lies-Stand`) eintragen, neue Godot-Version samt Prüfsumme ebenda.
@@ -35,6 +36,8 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `roulette_game.gd`, `roulette_sim.gd`, `trip_sim.gd`, `boni.gd`, `debt_sim.gd`, `luggage_game.gd`, `luggage_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
 - Es muss immer auch ohne Glück vorangehen: Die Ratte (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
 - Look: verrostete Bruchbude voller Qualm, die durch Upgrades zum Luxuszug wird. Der kleine Zug fährt durch ein riesiges Haus. Gäste tragen Mantel und eine Tiermaske aus Blech, je Sorte ein eigenes Tier; nur der Heizer (Spieler) trägt Gasmaske. Nichts Glattes, Buntes, Niedliches. Anzeigen „Glut“: dunkle Tafeln, glimmende Zahlen, Farben aus `hud.gd`.
+- Oberfläche: Tafeln, Tasten und Balken nur über die Bausteine in `hud.gd` (`panel`, `button`, `toggle`, `bar`, `rule`, `icon`, `label`) und `TinCard`, nie eigene StyleBoxen. Das Aussehen steckt in `app/textures/plates.webp`, gemalt von `tools/plates.py`, gezeichnet von `Plate`; der Rahmen altert mit dem Zug (`Plate.set_tier`). Neues Zeichen = Gruppe unten in `app/icons.svg` plus Eintrag in `Hud.Icon`.
+- Je Tafel glüht nur eine Taste (`big`). Was ruft, bekommt die Lampe am Wegweiser (`Hud.set_calling`). Schrift mindestens 16 (bei 1280 x 720), Tafeln unten höchstens 876 breit, sonst verdecken sie die Wegweiser.
 - Geschichte „Schrottgewinn“: Zug beim Kartenspielen gewonnen, Schulden beim Sparschwein, keiner traut dir den Luxuszug zu. Vorbesitzer ist Herr Marder, er schreibt nur Briefe. Kapitel: Bedingung und Reihenfolge in `story_sim.gd`, Texte in `story_view.gd`. Sie kommen von selbst, wenn im Waggon Ruhe ist.
 - Schuldschein (`debt_sim.gd`): fünf Raten ohne Frist, jede schaltet etwas frei (Hausvorteil, Fundbüro, größere Koffer, Zugbrief). Neues, das man sich verdienen soll, gehört hier oder in die Bar.
 - Hausvorteil je Stellplatz (`TripSim.EDGES`, `edges`, vorgemerkt `planned_edges`): höher bringt mehr je Runde, aber Gäste bleiben kürzer. Keine Stufe darf immer die beste sein (Test prüft das).
@@ -60,4 +63,4 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Automat: Ketten ab 3 auf Nachbarwalzen zahlen überall. In den Freispielen füllt das gezogene Glutzeichen seine Walzen, sobald es auf 3 davon liegt. Zeiten stehen in `slot_sim.gd`, `slot_view.gd` zeigt sie nur.
 - Gewinnchancen: `slot_odds.gd` rechnet sie aus den Regeln aus, `slot_board.gd` zeigt sie (rechnet nebenher in einem Thread). Wer Gewichte oder Gewinne des Automaten ändert, erneuert dort `MEASURED` und `FREE_SPIN`; der Test vergleicht die Tafel mit echten Drehs.
 - Ein weiterer Automat ist ein eigenes Modul mit eigenem Spiel, eigener Simulation und Ansicht. Das Walzenbild (5x3) dafür ist `app/reel_screen.gd`, es kennt keine Regeln.
-- Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts. Sichern und Laden als Datei: `SaveFile.export_to`/`import_from`, Menü `app/save_menu.gd`. Der ersetzte Stand bleibt als `.vorher`.
+- Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts. Sichern und Laden als Datei: `SaveFile.export_to`/`import_from`, Menü `app/game_menu.gd`. Der ersetzte Stand bleibt als `.vorher`.

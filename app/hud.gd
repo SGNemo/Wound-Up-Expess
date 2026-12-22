@@ -1,24 +1,34 @@
 class_name Hud
 extends CanvasLayer
 ## Alles Flache auf dem Bildschirm. Maße gelten für 1280 x 720, Godot skaliert mit.
-## Regel: Es gibt immer nur eine große Meldung.
+## Regel: Es gibt immer nur eine große Meldung und je Tafel nur eine glühende Taste.
+## Bausteine für alle Tafeln: panel, button, toggle, bar, rule, label, icon, dazu TinCard.
+
+## Einfarbige Zeichen, gleiche Reihenfolge wie in app/icons.svg.
+enum Icon {
+	SLOT, WHEEL, PIGGY, BAR, TABLES, KEY, RAT, OIL, GAUGE, STAKE,
+	TICKET, SEAT, WAGON, SPOTS, CHIP, MENU,
+	GUEST, CLOCK, CASE, HOUSE, PAPER, SAVE, LOAD, SMALL, DOOR, HELP,
+}
 
 const FONT := preload("res://app/fonts/Limelight.woff2")  ## Überschriften und Zahlen
 const TEXT_FONT := preload("res://app/fonts/JosefinSans-SemiBold.woff2")
 const SYMBOLS := preload("res://modules/slot/symbols.svg")
+const ICONS := preload("res://app/icons.svg")
 const BUTTON := 10  ## Platz des Knopfs in symbols.svg
 const LOCOMOTIVE := 11
 const GOLD := Color(1.0, 0.6, 0.24)  ## glimmende Zahlen
 const CREAM := Color(0.95, 0.85, 0.71)
 const DIM := Color(0.69, 0.57, 0.47)
+const HOT := Color(1.0, 0.82, 0.55)  ## Schrift auf gewählten Tasten
+const FAINT := Color(0.5, 0.41, 0.33)  ## nur für Beiwerk wie Zifferntasten
 const EDGE := Color(0.42, 0.29, 0.2)
-const RED := Color(0.72, 0.24, 0.05)  ## Glut hinter der wichtigsten Taste
+const RED := Color(0.72, 0.24, 0.05)  ## Glut, zum Beispiel auf Chips
 const GLOW := Color(0.92, 0.38, 0.08)  ## gefüllte Balken
-const PLUM := Color(0.105, 0.085, 0.075)  ## übrige Tasten
-const DARK := Color(0.055, 0.045, 0.04, 0.93)
-const RUST := Color(0.5, 0.35, 0.23)  ## Rahmen der Tafeln
+const RUST := Color(0.5, 0.35, 0.23)
 const SHADE := Color(0.05, 0.025, 0.015)
 const MESSAGE_SECONDS := 4.5
+const HINT_SECONDS := 45.0  ## so lange stehen die Tasten rechts unten, danach nur noch im Menü
 
 ## Knöpfe, die schon gewonnen, aber noch nicht gezeigt sind (Walzen laufen, Kugel rollt).
 var hidden_buttons: int:
@@ -28,6 +38,7 @@ var hidden_buttons: int:
 			sum += amount
 		return sum
 var corner := VBoxContainer.new()  ## Platz oben rechts, für Ziel und Fahrplan
+var corner_taken := false  ## dort steht ein Angebot, alles andere wartet so lange
 
 var _hidden: Dictionary[StringName, int] = {}  ## je Spiel
 var _large := _layer()
@@ -36,49 +47,54 @@ var _small := _layer()
 var _count := label("0", 38, GOLD, true)
 var _small_count := label("0", 54, GOLD, true)
 var _small_status := label("", 46, CREAM)
+var _strip := Strip.new()
 var _purse: PanelContainer
 var _shown := -1.0
 var _written := -1
 var _bottom := CenterContainer.new()
 var _station: Station
 var _wayfinder := VBoxContainer.new()
-var _way_buttons: Dictionary[Station, Button] = {}
-var _message := VBoxContainer.new()
-var _message_title := label("", 60, GOLD, true)
-var _message_text := label("", 26, CREAM)
+var _signs: Dictionary[Station, WaySign] = {}
+var _message := PanelContainer.new()
+var _message_title := label("", 50, GOLD, true)
+var _message_text := label("", 23, CREAM)
 var _message_left := 0.0
 var _message_seconds := MESSAGE_SECONDS
 var _hint: Label
-var _story: PanelContainer
-var _story_speaker := label("", 24, GOLD, true)
+var _hint_left := HINT_SECONDS
+var _menu: Control
+var _story: TinPanel
 var _story_text := label("", 25, CREAM)
 var _story_next: Button
 
 
 func _init() -> void:
+	var theme := ThemeDB.get_default_theme()
+	theme.set_stylebox("panel", "TooltipPanel", Plate.of(Plate.Kind.BUTTON, Vector2(12, 8)))
+	theme.set_font("font", "TooltipLabel", TEXT_FONT)
+	theme.set_font_size("font_size", "TooltipLabel", 16)
+	theme.set_color("font_color", "TooltipLabel", CREAM)
 	_build_vignette()
 	_build_purse()
 	_place(corner, Control.PRESET_TOP_RIGHT, Vector2(-18, 14))
 	_large.add_child(corner)
 
-	_message.alignment = BoxContainer.ALIGNMENT_CENTER
-	for line: Label in [_message_title, _message_text]:
-		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		line.add_theme_constant_override("outline_size", 14)
-		line.add_theme_color_override("font_outline_color", SHADE)
-		_message.add_child(line)
-	_place(_message, Control.PRESET_CENTER_TOP, Vector2(0, 96))
-	_message.modulate.a = 0.0
-	_large.add_child(_message)
-
-	_place(_bottom, Control.PRESET_CENTER_BOTTOM, Vector2(0, -18))
-	_large.add_child(_bottom)
+	# Meldung und Tafel stehen übereinander, so verdeckt die Meldung weder Walzen noch Gesichter.
+	var lower := VBoxContainer.new()
+	lower.alignment = BoxContainer.ALIGNMENT_END
+	lower.add_theme_constant_override("separation", 20)
+	_build_message()
+	lower.add_child(_message)
+	lower.add_child(_bottom)
+	_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(lower, Control.PRESET_CENTER_BOTTOM, Vector2(0, -18))
+	_large.add_child(lower)
 
 	_wayfinder.add_theme_constant_override("separation", 8)
 	_place(_wayfinder, Control.PRESET_BOTTOM_LEFT, Vector2(18, -18))
 	_large.add_child(_wayfinder)
 
-	_hint = label("Klick oder WASD  laufen\nMausrad  Zoom\nTab  kleines Fenster", 15, DIM)
+	_hint = label("Klick oder WASD  laufen\nMausrad  Zoom\nEsc  Menü und alle Tasten", 16, DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.add_theme_constant_override("outline_size", 6)
 	_hint.add_theme_color_override("font_outline_color", SHADE)
@@ -114,6 +130,35 @@ func _build_vignette() -> void:
 	_large.add_child(shade)
 
 
+## Dunkles Band hinter der Meldung, damit sie auf jedem Bild zu lesen ist.
+func _build_message() -> void:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(0.03, 0.015, 0.01, 0.0))
+	gradient.set_color(1, Color(0.03, 0.015, 0.01, 0.0))
+	gradient.add_point(0.17, Color(0.03, 0.015, 0.01, 0.86))
+	gradient.add_point(0.83, Color(0.03, 0.015, 0.01, 0.86))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 128
+	texture.height = 4
+	var band := StyleBoxTexture.new()
+	band.texture = texture
+	band.set_content_margin_all(10)
+	band.content_margin_left = 150
+	band.content_margin_right = 150
+	_message.add_theme_stylebox_override("panel", band)
+	_message.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_message.modulate.a = 0.0
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 0)
+	_message.add_child(rows)
+	for line: Label in [_message_title, _message_text]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rows.add_child(line)
+
+
 func _build_purse() -> void:
 	_purse = panel()
 	var row := HBoxContainer.new()
@@ -125,19 +170,24 @@ func _build_purse() -> void:
 	_large.add_child(_purse)
 
 
+## Das kleine Fenster ist 480 x 270, hier wird also alles mehr als halbiert.
 func _build_small() -> void:
+	_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_strip.offset_top = -Strip.TALL
+	_small.add_child(_strip)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	row.add_child(symbol(BUTTON, 58))
 	row.add_child(_small_count)
-	var gap := Control.new()
-	gap.custom_minimum_size.x = 26
-	row.add_child(gap)
+	_small_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_small_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(_small_status)
-	for line: Label in [_small_count, _small_status]:
-		line.add_theme_constant_override("outline_size", 18)
-		line.add_theme_color_override("font_outline_color", SHADE)
-	_place(row, Control.PRESET_BOTTOM_LEFT, Vector2(26, -14))
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.offset_left = 30
+	row.offset_right = -30
+	row.offset_bottom = -22
+	row.offset_top = -22
 	_small.add_child(row)
 	_small.visible = false
 	_ignore_mouse(_small)
@@ -149,9 +199,8 @@ func _build_story() -> void:
 	box.add_theme_constant_override("separation", 10)
 	_story_text.custom_minimum_size = Vector2(760, 0)
 	_story_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_story_next = button("Weiter", false)
+	_story_next = button("Weiter", true)
 	_story_next.size_flags_horizontal = Control.SIZE_SHRINK_END
-	box.add_child(_story_speaker)
 	box.add_child(_story_text)
 	box.add_child(_story_next)
 	_story.add_child(box)
@@ -168,26 +217,44 @@ func set_small(value: bool) -> void:
 func add_station(station: Station, go: Callable) -> void:
 	station.panel.visible = false
 	_bottom.add_child(station.panel)
-	var sign := button(station.title, false)
-	sign.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var sign := WaySign.new(station.title, station.icon)
 	sign.pressed.connect(go)
+	sign.visible = station.open
 	_wayfinder.add_child(sign)
-	_way_buttons[station] = sign
+	_signs[station] = sign
+	_count_signs()
 
 
 func set_station_open(station: Station, open: bool) -> void:
-	_way_buttons[station].visible = open
+	if _signs[station].visible != open:
+		_signs[station].visible = open
+		_count_signs()
+
+
+## Der wievielte sichtbare Platz, ab 1. null, wenn es ihn nicht gibt.
+func station_at(digit: int) -> Station:
+	for station in _signs:
+		if _signs[station].visible and _signs[station].digit == digit:
+			return station
+	return null
+
+
+func _count_signs() -> void:
+	var digit := 0
+	for sign: WaySign in _signs.values():
+		if sign.visible:
+			digit += 1
+			sign.digit = digit
 
 
 func hide_buttons(game: StringName, amount: int) -> void:
 	_hidden[game] = amount
 
 
-## Hebt den Wegweiser hervor, wenn es dort etwas zu tun gibt.
+## Lässt am Wegweiser die Lampe glimmen, wenn es dort etwas zu tun gibt.
 func set_calling(station: Station, calling: bool) -> void:
-	if _way_buttons.has(station):
-
-		_paint(_way_buttons[station], RED if calling else PLUM, GOLD if calling else EDGE)
+	if _signs.has(station):
+		_signs[station].calling = calling
 
 
 func set_wayfinder_visible(value: bool) -> void:
@@ -199,10 +266,11 @@ func show_station(station: Station) -> void:
 		return
 	if _station:
 		_station.panel.visible = false
+		_signs[_station].here = false
 	_station = station
-	_hint.visible = station == null
 	if _station:
 		_station.panel.visible = true
+		_signs[_station].here = true
 
 
 ## Die eine große Meldung. Eine neue ersetzt die alte.
@@ -217,17 +285,18 @@ func is_announcing() -> bool:
 	return _message_left > 0.0
 
 
-func set_small_status(text: String) -> void:
+## share: wie weit der Zug bis dahin ist, unter 0 = kein Balken. wants: Der Spieler wird gebraucht.
+func set_small_status(text: String, share := -1.0, wants := false) -> void:
 	if _small_status.text != text:
 		_small_status.text = text
+	_small_status.modulate = HOT if wants else Color.WHITE
+	_strip.show_share(share)
 
 
 func tell(speaker: String, text: String, next: Callable, next_text: String) -> void:
 	_story.visible = true
-	_purse.visible = false
-	corner.visible = false
-	_story_speaker.visible = speaker != ""
-	_story_speaker.text = speaker
+	_show_frame(false)
+	_story.title = speaker
 	_story_text.text = text
 	_story_next.text = next_text
 	for connection in _story_next.pressed.get_connections():
@@ -244,7 +313,7 @@ func show_sheet(sheet: Control) -> void:
 		middle.add_child(sheet)
 		_large.add_child(middle)
 	_shade.visible = true
-	corner.visible = false
+	_show_frame(false)
 	sheet.visible = true
 	_message_left = 0.0
 	_message.modulate.a = 0.0
@@ -252,21 +321,30 @@ func show_sheet(sheet: Control) -> void:
 
 func close_sheet(sheet: Control) -> void:
 	_shade.visible = false
-	corner.visible = true
+	_show_frame(true)
 	sheet.visible = false
 
 
-## Kleine Tasten unter dem Geldbeutel.
+## Taste unter dem Geldbeutel.
 func add_menu(menu: Control) -> void:
-	menu.position = Vector2(18, 92)
+	_menu = menu
+	menu.visible = not _story.visible and not _shade.visible
+	menu.position = Vector2(18, 90)
 	_large.add_child(menu)
 	_large.move_child(menu, _shade.get_index())
 
 
 func end_story() -> void:
 	_story.visible = false
-	_purse.visible = true
-	corner.visible = true
+	_show_frame(true)
+
+
+## Geldbeutel, Menü und Fahrplan. Fehlen, solange jemand erzählt oder ein Blatt offen liegt.
+func _show_frame(value: bool) -> void:
+	_purse.visible = value
+	corner.visible = value
+	if _menu:
+		_menu.visible = value
 
 
 func refresh(delta: float, buttons: int) -> void:
@@ -279,6 +357,10 @@ func refresh(delta: float, buttons: int) -> void:
 		_count.text = number(_written)
 		_small_count.text = _count.text
 	_count.modulate = _count.modulate.lerp(Color(1.5, 1.4, 1.1) if goal > _shown else Color.WHITE, 1.0 - exp(-8.0 * delta))
+	if _hint_left > 0.0 and _station == null and _wayfinder.visible:
+		_hint_left -= delta
+		_hint.modulate.a = clampf(_hint_left, 0.0, 1.0)
+	_hint.visible = _station == null and _hint_left > 0.0 and _purse.visible
 	if _message_left > 0.0:
 		_message_left = maxf(0.0, _message_left - delta)
 		_message.modulate.a = minf(1.0, minf((_message_seconds - _message_left) * 5.0, _message_left * 2.0))
@@ -322,40 +404,107 @@ static func write(on: Control, text: String, area: Rect2, size: int, color := CR
 	on.draw_string(TEXT_FONT, Vector2(area.position.x, area.get_center().y + size * 0.34), text, HORIZONTAL_ALIGNMENT_CENTER, area.size.x, size, color)
 
 
-static func panel() -> PanelContainer:
-	var result := PanelContainer.new()
-	result.add_theme_stylebox_override("panel", plate(DARK, RUST, 2, 1, Vector2(20, 12)))
-	return result
+## Wie write, aber linksbündig und auf der Grundlinie. Zu langer Text wird kleiner, bis er passt.
+static func fit(on: Control, text: String, at: Vector2, room: float, size: int, color := CREAM) -> void:
+	while size > 13 and TEXT_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
+		size -= 1
+	on.draw_string(TEXT_FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
-## Blechtaste. Ohne Tastaturfokus, sonst schluckt sie Tab und Leertaste.
-static func button(text: String, big: bool) -> Button:
+## Glimmende Lampe: Hier gibt es etwas zu tun.
+static func lamp(on: Control, at: Vector2) -> void:
+	on.draw_style_box(Plate.of(Plate.Kind.EMBER, Vector2.ZERO), Rect2(at - Vector2(5, 5), Vector2(10, 10)))
+
+
+## Tafel. Mit Titel bekommt sie ein Schild am oberen Rand.
+static func panel(title := "", hot := false) -> TinPanel:
+	return TinPanel.new(title, hot)
+
+
+## Blechtaste. big: die eine glühende Haupttaste der Tafel.
+static func button(text: String, big: bool, symbol := -1) -> Button:
 	var result := Button.new()
 	result.text = text
-	result.focus_mode = Control.FOCUS_NONE
-	result.add_theme_font_override("font", FONT if big else TEXT_FONT)
-	result.add_theme_font_size_override("font_size", 28 if big else 20)
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		result.add_theme_color_override(state, CREAM)
-	result.add_theme_color_override("font_disabled_color", Color(0.5, 0.42, 0.35))
-	_paint(result, RED if big else PLUM, GOLD if big else EDGE)
+	dress(result, big)
+	if symbol >= 0:
+		var atlas := AtlasTexture.new()
+		atlas.atlas = ICONS
+		atlas.region = icon_region(symbol)
+		result.icon = atlas
+		result.expand_icon = false
+		result.add_theme_constant_override("icon_max_width", 22)
+		result.add_theme_constant_override("h_separation", 10)
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			result.add_theme_color_override("icon_%s_color" % state, HOT if big else GOLD)
 	return result
+
+
+## Kleidet eine Taste ein. Ohne Tastaturfokus, sonst schluckt sie Tab und Leertaste.
+static func dress(target: Button, big: bool) -> void:
+	target.focus_mode = Control.FOCUS_NONE
+	target.add_theme_font_override("font", FONT if big else TEXT_FONT)
+	target.add_theme_font_size_override("font_size", 27 if big else 19)
+	target.add_theme_color_override("font_color", Color(1.0, 0.92, 0.8) if big else CREAM)
+	for state: String in ["hover", "pressed", "hover_pressed"]:
+		target.add_theme_color_override("font_%s_color" % state, Color(1.0, 0.95, 0.86))
+	target.add_theme_color_override("font_disabled_color", Color(0.5, 0.42, 0.35))
+	var first := Plate.Kind.MAIN if big else Plate.Kind.BUTTON
+	var margin := Vector2(22, 9) if big else Vector2(15, 9)
+	var states: Array[String] = ["normal", "hover", "pressed", "disabled"]
+	for i in states.size():  # gleiche Reihenfolge wie in Plate.Kind
+		target.add_theme_stylebox_override(states[i], Plate.of(first + i, margin, 1.0 if i == 2 else 0.0))
+	target.add_theme_stylebox_override("hover_pressed", Plate.of(first + 2, margin, 1.0))
 
 
 ## Taste, die gedrückt bleibt.
-static func toggle(text: String) -> Button:
-	var result := button(text, false)
+static func toggle(text: String, symbol := -1) -> Button:
+	var result := button(text, false, symbol)
 	style_toggle(result)
 	return result
 
 
 static func style_toggle(target: Button) -> void:
+	dress(target, false)
 	target.toggle_mode = true
-	_paint(target, PLUM, EDGE)
 	for state: String in ["pressed", "hover_pressed"]:
-		target.add_theme_stylebox_override(state, plate(Color(0.34, 0.12, 0.04), GOLD, 2, 1, Vector2(16, 9)))
-	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
-		target.add_theme_color_override(state, Color(1.0, 0.82, 0.55))
+		target.add_theme_stylebox_override(state, Plate.of(Plate.Kind.CHOSEN, Vector2(15, 9), 1.0))
+		target.add_theme_color_override("font_%s_color" % state, HOT)
+
+
+## Füllbalken aus Glut. Breite und Höhe über custom_minimum_size.
+static func bar(wide: float, tall := 12.0) -> ProgressBar:
+	var result := ProgressBar.new()
+	result.show_percentage = false
+	result.step = 0.0
+	result.custom_minimum_size = Vector2(wide, tall)
+	result.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result.add_theme_stylebox_override("background", Plate.of(Plate.Kind.WELL, Vector2.ZERO))
+	result.add_theme_stylebox_override("fill", Plate.of(Plate.Kind.EMBER, Vector2.ZERO))
+	return result
+
+
+## Trennlinie.
+static func rule() -> Control:
+	var line := ColorRect.new()
+	line.color = Color(EDGE, 0.8)
+	line.custom_minimum_size.y = 1
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return line
+
+
+## Einfarbiges Zeichen aus Hud.Icon.
+static func icon(which: int, size: float, color := DIM) -> TextureRect:
+	var result := symbol(0, size)
+	(result.texture as AtlasTexture).atlas = ICONS
+	(result.texture as AtlasTexture).region = icon_region(which)
+	result.modulate = color
+	return result
+
+
+static func icon_region(which: int) -> Rect2:
+	var side := float(ICONS.get_width())
+	return Rect2(0, which * side, side, side)
 
 
 static func symbol(index: int, size: float) -> TextureRect:
@@ -374,28 +523,6 @@ static func symbol(index: int, size: float) -> TextureRect:
 static func symbol_region(index: int) -> Rect2:
 	var side := float(SYMBOLS.get_width())
 	return Rect2(0, index * side, side, side)
-
-
-static func _paint(target: Button, fill: Color, edge: Color) -> void:
-	var margin := Vector2(16, 9)
-	target.add_theme_stylebox_override("normal", plate(fill, edge, 2, 1, margin))
-	target.add_theme_stylebox_override("hover", plate(fill.lightened(0.12), edge, 2, 1, margin))
-	for state: String in ["pressed", "hover_pressed"]:
-		target.add_theme_stylebox_override(state, plate(fill.darkened(0.25), GOLD, 3, 1, margin))
-	target.add_theme_stylebox_override("disabled", plate(Color(0.07, 0.058, 0.05), Color(0.2, 0.15, 0.12), 2, 1, margin))
-
-
-static func plate(fill: Color, edge: Color, border: int, corner: int, margin: Vector2) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = edge
-	style.set_border_width_all(border)
-	style.set_corner_radius_all(corner)
-	style.content_margin_left = margin.x
-	style.content_margin_right = margin.x
-	style.content_margin_top = margin.y
-	style.content_margin_bottom = margin.y
-	return style
 
 
 func _layer() -> Control:
@@ -423,3 +550,24 @@ static func _ignore_mouse(control: Control) -> void:
 	for child in control.get_children():
 		if child is Control:
 			_ignore_mouse(child)
+
+
+## Dunkler Streifen im kleinen Fenster, unten der Weg bis zum nächsten Halt.
+class Strip:
+	extends Control
+	const TALL := 128.0
+	const LINE := 9.0
+	var _share := -1.0
+
+	func show_share(value: float) -> void:
+		if absf(value - _share) * size.x >= 3.0:  # ein Punkt im kleinen Fenster
+			_share = value
+			queue_redraw()
+
+	func _draw() -> void:
+		var top := Color(0.03, 0.015, 0.01, 0.0)
+		var low := Color(0.03, 0.015, 0.01, 0.9)
+		draw_polygon([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)], [top, top, low, low])
+		if _share >= 0.0:
+			draw_rect(Rect2(0, size.y - LINE, size.x, LINE), SHADE)
+			draw_rect(Rect2(0, size.y - LINE, size.x * _share, LINE), GLOW)

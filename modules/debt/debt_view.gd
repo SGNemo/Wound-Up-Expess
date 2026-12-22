@@ -13,13 +13,14 @@ var _calling := false
 var _seen_revision := -1
 var _speech := Hud.label("", 21, Hud.CREAM)
 var _rows: Array[Dictionary] = []  ## {"mark", "price", "perk"}
+var _saved := Hud.bar(420, 14)  ## wie viel von der nächsten Rate schon da ist
 var _pay := Hud.button("", true)
 
 
 func setup(sim: SimModule) -> void:
 	_debt = sim
 	_station = Station.new({
-		"title": "Schuldschein", "range_x": Vector2(6.0, 6.6), "stand": Vector2(6.1, 0.5), "facing": 170.0,
+		"title": "Schuldschein", "icon": Hud.Icon.PAPER, "range_x": Vector2(6.0, 6.6), "stand": Vector2(6.1, 0.5), "facing": 170.0,
 		"camera_from": Vector3(5.7, 2.7, 4.4), "camera_at": Vector3(6.05, 1.3, -1.0),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": _debt.is_known(simulation),
 	})
@@ -27,7 +28,7 @@ func setup(sim: SimModule) -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Schuldschein")
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 8)
 	panel.add_child(rows)
@@ -47,6 +48,8 @@ func _build_panel() -> Control:
 			grid.add_child(line)
 		_rows.append({"mark": mark, "price": price, "perk": perk})
 	rows.add_child(grid)
+	_saved.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rows.add_child(_saved)
 	_pay.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pay.pressed.connect(func() -> void: submitted.emit(&"debt", &"pay", {}))
 	rows.add_child(_pay)
@@ -61,6 +64,8 @@ func refresh(_delta: float) -> void:
 		_write()
 	var ready := _debt.is_open(simulation) and stage.hud.visible_buttons() >= _debt.price() and _debt.can_pay(simulation)
 	_pay.disabled = not ready
+	if _saved.is_visible_in_tree():
+		_saved.value = 100.0 * minf(1.0, float(stage.hud.visible_buttons()) / _debt.price())
 	if ready != _calling:
 		_calling = ready
 		stage.hud.set_calling(_station, ready)
@@ -73,6 +78,7 @@ func _write() -> void:
 		for part: String in _rows[i]:
 			(_rows[i][part] as Label).modulate = Color(0.62, 0.55, 0.5) if paid else Color(1.0, 0.72, 0.42) if i == _debt.paid else Color.WHITE
 	_pay.visible = not _debt.is_free()
+	_saved.visible = not _debt.is_free()
 	if _debt.is_free():
 		_speech.text = "„Bezahlt ist bezahlt. Der Zug gehört dir, bis zur letzten Niete.“"
 		return

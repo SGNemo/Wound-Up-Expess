@@ -6,10 +6,10 @@ const AWAY_USEC := 120_000_000  ## so lange kein Bild heißt: Fenster war minimi
 
 var _trip: TripSim
 var _region: Region
-var _button := Hud.button("", false)
+var _button := Hud.button("", false, Hud.Icon.PAPER)
 var _sheet := Hud.panel()
-var _date := Hud.label("", 15, Hud.DIM)
-var _headline := Hud.label("", 27, Hud.CREAM)
+var _date := Hud.label("", 16, Hud.DIM)
+var _headline := Hud.label("", 26, Hud.CREAM)
 var _sum := Hud.label("", 50, Hud.GOLD, true)
 var _length := Hud.label("", 18, Hud.DIM)
 var _chart := Chart.new()
@@ -85,7 +85,7 @@ func _build() -> void:
 	for line: Label in [title, _date, _headline, _sum, _length, _advice]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(title)
-	rows.add_child(_rule())
+	rows.add_child(Hud.rule())
 	rows.add_child(_date)
 	_headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(_headline)
@@ -97,27 +97,19 @@ func _build() -> void:
 	rows.add_child(sum)
 	rows.add_child(_length)
 	rows.add_child(_chart)
-	rows.add_child(_rule())
+	rows.add_child(Hud.rule())
 	_facts.add_theme_constant_override("separation", 3)
 	rows.add_child(_facts)
 	_boni.alignment = BoxContainer.ALIGNMENT_CENTER
 	_boni.add_theme_constant_override("separation", 6)
 	rows.add_child(_boni)
-	rows.add_child(_rule())
+	rows.add_child(Hud.rule())
 	_advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(_advice)
 	var done := Hud.button("Weiter geht’s", true)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	done.pressed.connect(_close)
 	rows.add_child(done)
-
-
-static func _rule() -> Control:
-	var line := ColorRect.new()
-	line.color = Hud.RUST
-	line.custom_minimum_size.y = 2
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return line
 
 
 func _write() -> void:
@@ -214,7 +206,10 @@ class Chart:
 			var high := maxf(2.0, TALL * values[i] / most)
 			var bar := Rect2(left + i * (WIDE + GAP), TALL - high, WIDE, high)
 			var best := values[i] == most
-			draw_rect(bar, Hud.GLOW if best else Color(0.4, 0.2, 0.09))
-			draw_rect(Rect2(bar.position, Vector2(WIDE, 2)), Hud.GOLD if best else Hud.RUST)
+			if best:
+				draw_style_box(Plate.of(Plate.Kind.EMBER, Vector2.ZERO), bar)
+			else:
+				draw_rect(bar, Color(0.36, 0.18, 0.085))
+				draw_rect(Rect2(bar.position, Vector2(WIDE, 2)), Hud.RUST)
 			if best or values.size() <= 6:
-				Hud.write(self, Hud.number(values[i]), Rect2(bar.position.x - 20, TALL + 3, WIDE + 40, 18), 14, Hud.GOLD if best else Hud.DIM)
+				Hud.write(self, Hud.number(values[i]), Rect2(bar.position.x - 20, TALL + 3, WIDE + 40, 18), 16, Hud.GOLD if best else Hud.DIM)

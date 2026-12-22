@@ -36,8 +36,8 @@ static func parse(arguments: PackedStringArray) -> LaunchOptions:
 				options.duration = value.to_float()
 			"--screenshot":
 				options.screenshot = argument.trim_prefix("--screenshot=")
-			"--bilder", "--nur-waggon", "--nur-kurt", "--nur-koffer", "--ohne-kurt":
-				pass  # gehört tests/play_test.gd
+			"--bilder", "--nur-waggon", "--nur-kurt", "--nur-koffer", "--ohne-kurt", "--nur", "--scharf":
+				pass  # gehört tests/play_test.gd und tools/tafeln.gd
 			_:
 				push_error("Unbekannter Startparameter: %s" % argument)
 	return options

@@ -49,9 +49,12 @@ var _table_hints: Array[Label] = []
 var _place_buttons: Array[Dictionary] = []  ## {"button", "spot", "game"}
 var _goal_box := VBoxContainer.new()
 var _goal_label := Hud.label("", 20, Hud.CREAM)
-var _goal_bar := ProgressBar.new()
+var _goal_bar := Hud.bar(372, 14)
 var _route: RouteStrip
+var _travel := VBoxContainer.new()
 var _route_label := Hud.label("", 20, Hud.CREAM)
+var _time := Hud.label("", 23, Hud.GOLD, true)
+var _people := Hud.label("", 17, Hud.DIM)
 var _aboard_row := HBoxContainer.new()  ## Boni, die gerade mitfahren
 var _shown_boni: Array[StringName] = []
 var _bonus_panel := BonusPanel.new()
@@ -71,7 +74,7 @@ func setup(sim: SimModule) -> void:
 	_build_piggy()
 	_build_top()
 	_station = Station.new({
-		"title": "Sparschwein", "range_x": Vector2(4.75, 9.0), "stand": Vector2(4.85, 0.7), "facing": 105.0,
+		"title": "Sparschwein", "icon": Hud.Icon.PIGGY, "range_x": Vector2(4.75, 9.0), "stand": Vector2(4.85, 0.7), "facing": 105.0,
 		"camera_from": Vector3(5.3, 2.9, 6.0), "camera_at": Vector3(5.5, 0.85, -0.4),
 		"panel": _build_panel(), "primary": _press_depart,
 	})
@@ -143,7 +146,7 @@ func _build_piggy() -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Sparschwein")
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	panel.add_child(rows)
@@ -177,7 +180,7 @@ func _build_panel() -> Control:
 
 ## Hier wird umgebaut: je Stellplatz im Waggon ein Spiel.
 func _add_table_station(title: String, range_x: Vector2, middle: float, spots: Array) -> void:
-	var panel := Hud.panel()
+	var panel := Hud.panel(title)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	panel.add_child(rows)
@@ -210,7 +213,7 @@ func _add_table_station(title: String, range_x: Vector2, middle: float, spots: A
 		box.add_child(_edge_rows[spot])
 		row.add_child(box)
 	var station := Station.new({
-		"title": title, "back": spots[0] >= TripSim.FRONT_SPOTS, "range_x": range_x, "stand": Vector2(middle if spots[0] < TripSim.FRONT_SPOTS else 0.6, 1.25), "facing": 180.0,
+		"title": title, "icon": Hud.Icon.TABLES, "back": spots[0] >= TripSim.FRONT_SPOTS, "range_x": range_x, "stand": Vector2(middle if spots[0] < TripSim.FRONT_SPOTS else 0.6, 1.25), "facing": 180.0,
 		"camera_from": Vector3(middle, 3.5, 8.6), "camera_at": Vector3(middle, 0.75, -0.5),
 		"panel": panel, "primary": func() -> void: pass,
 	})
@@ -221,26 +224,30 @@ func _add_table_station(title: String, range_x: Vector2, middle: float, spots: A
 func _build_top() -> void:
 	var plate := Hud.panel()
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 330
 	plate.add_child(rows)
 	_goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_goal_bar.show_percentage = false
 	_goal_bar.max_value = TripSim.FIRST_DEPARTURE_PRICE
-	_goal_bar.custom_minimum_size.y = 14
-	_goal_bar.add_theme_stylebox_override("background", Hud.plate(Hud.SHADE, Hud.EDGE, 1, 1, Vector2.ZERO))
-	_goal_bar.add_theme_stylebox_override("fill", Hud.plate(Hud.GLOW, Hud.GOLD, 0, 1, Vector2.ZERO))
 	_goal_box.add_child(_goal_label)
 	_goal_box.add_child(_goal_bar)
 	rows.add_child(_goal_box)
+	rows.add_child(_travel)
+	var top := HBoxContainer.new()
+	_route_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_route_label)
+	top.add_child(_time)
+	_travel.add_child(top)
 	_route = RouteStrip.new()
-	rows.add_child(_route)
-	_route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(_route_label)
-	_aboard_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_aboard_row.add_theme_constant_override("separation", 10)
-	_aboard_row.visible = false
-	rows.add_child(_aboard_row)
-	stage.hud.corner.add_theme_constant_override("separation", 8)
+	_travel.add_child(_route)
+	var below := HBoxContainer.new()
+	below.custom_minimum_size.y = 32
+	below.add_theme_constant_override("separation", 8)
+	below.add_child(Hud.icon(Hud.Icon.GUEST, 20))
+	_people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	below.add_child(_people)
+	_aboard_row.add_theme_constant_override("separation", 6)
+	below.add_child(_aboard_row)
+	_travel.add_child(below)
+	stage.hud.corner.add_theme_constant_override("separation", 20)
 	stage.hud.corner.add_child(plate)
 	stage.hud.corner.add_child(_bonus_panel)
 	_bonus_panel.chosen.connect(func(id: StringName) -> void: submitted.emit(&"trip", &"bonus", {"id": String(id)}))
@@ -310,15 +317,15 @@ func _react() -> void:
 func _show_boni() -> void:
 	var offer := _trip.offer
 	_bonus_panel.show_offer(offer, &"" if offer.is_empty() else _trip.default_bonus(), _trip.stops(simulation)[_trip.stop_index].name)
+	stage.hud.corner_taken = _bonus_panel.visible
 	if _shown_boni == _trip.boni:
 		return
 	_shown_boni = _trip.boni.duplicate()
 	_bonus_props.show_boni(_shown_boni)
-	_aboard_row.visible = not _shown_boni.is_empty()
 	for old in _aboard_row.get_children():
 		old.queue_free()
 	for id in _shown_boni:
-		_aboard_row.add_child(BonusPanel.icon(id, 34))
+		_aboard_row.add_child(BonusPanel.icon(id, 32))
 
 
 ## Bleibt vom Angebot noch übrig, 1 bis 0: Es gilt bis zur Ankunft am nächsten Halt.
@@ -460,39 +467,46 @@ func _update_top() -> void:
 	var route := _region.route(_trip.route)
 	var driving := _trip.phase != TripSim.Phase.WAITING
 	_goal_box.visible = not _trip.unlocked
-	_route.visible = _trip.unlocked
-	_route_label.visible = _trip.unlocked
+	_travel.visible = _trip.unlocked
 	if not _trip.unlocked:
 		var saved := mini(stage.hud.visible_buttons(), TripSim.FIRST_DEPARTURE_PRICE)
 		_goal_bar.value = saved
 		_set_text(_goal_label, "Schlüssel: %s von %s Knöpfen" % [Hud.number(saved), Hud.number(TripSim.FIRST_DEPARTURE_PRICE)])
-		stage.hud.set_small_status("Schlüssel ab %s" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE))
+		stage.hud.set_small_status("Schlüssel ab %s" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE), float(saved) / TripSim.FIRST_DEPARTURE_PRICE, saved == TripSim.FIRST_DEPARTURE_PRICE)
 		return
 	if not driving:
 		_route.show_lap(route, 0.0)
+		_set_text(_people, "Noch niemand an Bord")
 		if _trip.phase_end_usec == SimModule.NEVER:
 			_set_text(_route_label, "Der Zug steht. Zieh ihn wieder auf!")
-			stage.hud.set_small_status("Zug steht")
+			_set_text(_time, "")
+			stage.hud.set_small_status("Zug steht", -1.0, true)
 		else:
-			var winding := ceili((_trip.phase_end_usec - simulation.now_usec) / 1e6)
-			_set_text(_route_label, "Kurt zieht auf, Abfahrt in 0:%02d" % winding)
-			stage.hud.set_small_status("Abfahrt 0:%02d" % winding)
+			_show_time("Kurt zieht auf, Abfahrt in", "Abfahrt", 1.0 - (_trip.phase_end_usec - simulation.now_usec) / 1e6 / TripSim.WIND_SECONDS)
 		return
 	if _bonus_panel.visible:
 		_bonus_panel.show_left(_offer_left())
 	var stops := _trip.stops(simulation)
 	var next := (_trip.stop_index + 1) % stops.size()
-	var left := ceili((_trip.phase_end_usec - simulation.now_usec) / 1e6)
-	var time := "%d:%02d" % [left / 60, left % 60]
+	var share := float(simulation.now_usec - _trip.phase_start_usec) / (_trip.phase_end_usec - _trip.phase_start_usec)
 	if _trip.phase == TripSim.Phase.AT_STOP:
 		_route.show_lap(route, _trip.stop_index)
-		_set_text(_route_label, "%s: %s" % [stops[_trip.stop_index].name, _moves_here] if _moves_here else "Halt %s, weiter in %s" % [stops[_trip.stop_index].name, time])
-		stage.hud.set_small_status("Halt, weiter %s" % time)
+		_set_text(_people, _moves_here if _moves_here else "%s an Bord" % _guests(_trip.guests.size()))
+		_show_time("%s, weiter in" % stops[_trip.stop_index].name, "Halt, weiter", -1.0)
 	else:
-		var length := _trip.phase_end_usec - _trip.phase_start_usec
-		_route.show_lap(route, _trip.stop_index + float(simulation.now_usec - _trip.phase_start_usec) / length)
-		_set_text(_route_label, "%s in %s, %s an Bord" % ["Ankunft am Ziel" if next == 0 else stops[next].name, time, _guests(_trip.guests.size())])
-		stage.hud.set_small_status("%s %s" % ["Ziel" if next == 0 else stops[next].name, time])
+		_route.show_lap(route, _trip.stop_index + share)
+		_set_text(_people, "%s an Bord" % _guests(_trip.guests.size()))
+		var place := "Ziel" if next == 0 else stops[next].name
+		_show_time("Nächster Halt: %s" % place if next > 0 else "Ankunft am Ziel", place, share)
+
+
+## Restzeit der Phase, oben rechts und im kleinen Fenster.
+func _show_time(text: String, small_text: String, share: float) -> void:
+	var left := ceili((_trip.phase_end_usec - simulation.now_usec) / 1e6)
+	var time := "%d:%02d" % [left / 60, left % 60]
+	_set_text(_route_label, text)
+	_set_text(_time, time)
+	stage.hud.set_small_status("%s %s" % [small_text, time], share, _bonus_panel.visible)
 
 
 static func _set_text(target: Label, text: String) -> void:
@@ -858,19 +872,19 @@ class RouteStrip:
 		for i in _names.size():
 			var at := Vector2(left + gap * i, y)
 			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Hud.EDGE)
-			draw_string(font, at + Vector2(-gap / 2.0, 30), _names[i], HORIZONTAL_ALIGNMENT_CENTER, gap, 15, Hud.DIM)
+			draw_string(font, at + Vector2(-gap / 2.0, 30), _names[i], HORIZONTAL_ALIGNMENT_CENTER, gap, 16, Hud.DIM)
 		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Hud.symbol_region(Hud.LOCOMOTIVE))
 
 
 ## Eine Strecke zur Wahl: wer dort wartet und ob es zum Zug passt.
 class RouteCard:
 	extends Button
-	const WIDE := 280.0
+	const WIDE := 274.0
 	const VERDICTS: Array[Array] = [[0.85, "passt gut zum Zug", Hud.GOLD], [0.6, "passt halb", Hud.CREAM], [0.0, "passt schlecht", Color(0.86, 0.36, 0.24)]]
 	var _title := Hud.label("", 21, Hud.CREAM)
-	var _rush := Hud.label("Andrang!", 17, Hud.GOLD)
+	var _rush := Hud.label("Andrang!", 18, Hud.GOLD)
 	var _verdict := Hud.label("", 17, Hud.CREAM)
-	var _record := Hud.label("", 15, Hud.DIM)
+	var _record := Hud.label("", 16, Hud.DIM)
 	var _wanted := {}
 	var _places := {}
 
@@ -902,14 +916,17 @@ class RouteCard:
 
 	## Je Spiel: wie viele es wollen und wie viele Plätze der Zug dafür hat.
 	func _draw() -> void:
-		var x := 12.0
+		var x := 11.0
 		for game: StringName in [&"slot", &"curve_roulette"]:
 			if game == &"slot":
-				draw_texture_rect_region(Hud.SYMBOLS, Rect2(x, 42, 27, 27), Hud.symbol_region(SlotGame.SEVEN))
+				draw_texture_rect_region(Hud.SYMBOLS, Rect2(x, 43, 25, 25), Hud.symbol_region(SlotGame.SEVEN))
 			else:
-				draw_texture_rect(RouletteWheel.FACE, Rect2(x + 1, 43, 25, 25), false, Color(1.3, 1.2, 1.1))
+				draw_texture_rect(RouletteWheel.FACE, Rect2(x + 1, 44, 23, 23), false, Color(1.3, 1.2, 1.1))
 			var wanted := str(roundi(_wanted.get(game, 0.0)))
-			draw_string(Hud.TEXT_FONT, Vector2(x + 32, 63), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Hud.CREAM)
-			var after := x + 37 + Hud.TEXT_FONT.get_string_size(wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-			draw_string(Hud.TEXT_FONT, Vector2(after, 62), "für %d Plätze" % _places.get(game, 0.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Hud.DIM)
-			x += 134.0
+			draw_string(Hud.TEXT_FONT, Vector2(x + 29, 63), wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Hud.CREAM)
+			var after := x + 33 + Hud.TEXT_FONT.get_string_size(wanted, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+			var seats := "für %d" % _places.get(game, 0.0)
+			draw_string(Hud.TEXT_FONT, Vector2(after, 62), seats, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.DIM)
+			after += Hud.TEXT_FONT.get_string_size(seats, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 4.0
+			draw_texture_rect_region(Hud.ICONS, Rect2(after, 47, 18, 18), Hud.icon_region(Hud.Icon.SEAT), Hud.DIM)
+			x += 129.0

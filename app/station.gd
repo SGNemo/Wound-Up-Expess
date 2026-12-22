@@ -3,6 +3,7 @@ extends RefCounted
 ## Ein Platz im Waggon, an dem der Heizer etwas tun kann. Maße im Innenraum.
 
 var title: String  ## Aufschrift der Wegweiser-Taste
+var icon := -1  ## Zeichen auf dem Wegweiser, Hud.Icon
 var back := false  ## steht im zweiten Waggon
 var range_x: Vector2  ## wer hier steht oder hierhin klickt, ist gemeint
 var stand: Vector2  ## (x, z), hier bleibt der Heizer stehen
