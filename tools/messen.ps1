@@ -139,7 +139,7 @@ function Messen([string]$zustand, [string]$renderer, [int]$dauer) {
     $script:laufRenderer = $renderer
     $log = Join-Path $logordner "$zustand-$renderer.log"
     Write-Host "Messe $zustand / $renderer, $dauer s nach $Aufwaermen s Aufwärmen ..."
-    $prozess = Starten @("--zustand=$zustand", "--dauer=$($Aufwaermen + $dauer + 5)") $log
+    $prozess = Starten @("--zustand=$zustand", '--fahrt', "--dauer=$($Aufwaermen + $dauer + 5)") $log
     $null = $prozess.Handle
     Start-Sleep -Seconds $Aufwaermen
     if ($prozess.HasExited) { throw "Das Spiel ist abgestürzt, siehe $log" }
@@ -190,7 +190,7 @@ function Screenshot([string]$zustand, [string]$renderer) {
     $script:laufRenderer = $renderer
     $bild = Join-Path $bildordner "$zustand-$renderer.png"
     $log = Join-Path $logordner "bild-$zustand-$renderer.log"
-    Beenden (Starten @("--zustand=$zustand", '--dauer=6', "`"--screenshot=$bild`"") $log) 60
+    Beenden (Starten @("--zustand=$zustand", '--fahrt', '--dauer=6', "`"--screenshot=$bild`"") $log) 60
     $null = LogPruefen $log $renderer
     if (-not (Test-Path $bild)) { throw "Screenshot fehlt: $bild" }
     Write-Host "  Bild: $bild"

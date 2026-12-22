@@ -11,6 +11,7 @@ var hoard := HOARD
 var ready_usec := 0  ## ab dann ist der nächste Dreh möglich
 var last_stake := 0
 var last_payout := 0
+var last_multiplier := 0  ## 0 bei Niete
 
 
 func is_empty() -> bool:
@@ -30,7 +31,8 @@ func handle(simulation: Simulation, action: StringName, args: Dictionary) -> boo
 		return false
 	var paid: int = 0 if free else stake
 	var game: SlotGame = simulation.games[&"slot"]
-	var payout := mini(stake * game.lucky_table.draw(rng), hoard + paid)
+	last_multiplier = game.lucky_table.draw(rng)
+	var payout := mini(stake * last_multiplier, hoard + paid)
 	hoard += paid - payout
 	simulation.buttons += payout - paid
 	ready_usec = simulation.now_usec + SPIN_USEC

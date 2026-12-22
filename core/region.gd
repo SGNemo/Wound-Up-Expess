@@ -10,6 +10,7 @@ class Stop:
 	extends RefCounted
 	var name: String
 	var dwell_seconds: int  ## Aufenthalt, am Start ohne Bedeutung
+	var track_position: float  ## hier hält die Lok, Bogenlänge auf dem Gleis
 	var leg_seconds: int  ## Fahrzeit bis zum nächsten Halt
 	var guests_min: int
 	var guests_max: int

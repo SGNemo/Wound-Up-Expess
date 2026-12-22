@@ -8,12 +8,13 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Start mit Vorgaben: `godot --path . --rendering-method gl_compatibility -- --zustand=klein` (alle Parameter: `app/launch_options.gd`)
 - Test: `godot --headless --script res://tests/run_tests.gd`
 - Balance-Zahlen (Zeit bis zur ersten Abfahrt, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`
+- Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
 - Export: `godot --headless --export-release "Windows" build/windows/wound-up-express.exe` (Ordner muss existieren)
 - Messen (Windows, nur Release-Export): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
 - Nach frischem Klon oder neuem `class_name` einmal: `godot --headless --import`
 
-Tasten: Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
+Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.
 
 ## Regeln
 - Nach jedem `git pull` muss `SPIELEN.cmd` das Spiel ohne weiteren Handgriff starten. Das gilt für jedes Paket und wird im Workflow `windows.yml` geprüft. Vor dem Mergen muss er grün sein. Neue Hauptordner mit Spieldateien in `tools/starten.ps1` (`Lies-Stand`) eintragen, neue Godot-Version samt Prüfsumme ebenda.
@@ -22,7 +23,9 @@ Tasten: Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit
 - Simulationsmodule melden ihr nächstes Ereignis über `next_event_usec` und rechnen dazwischen nichts. Zufall nur aus dem eigenen `rng`.
 - Neue Zustandswerte eines Moduls gehören in `save_state()`/`load_state()`. Ändert sich das Format, `Simulation.SAVE_VERSION` erhöhen und alte Stände umrechnen.
 - Neue Inhalte kommen als eigener Ordner unter `modules/` dazu, plus eine Zeile in `modules/registry.gd`.
-- Ansichten (`*_view.gd`) lesen die Simulation nur.
+- Ansichten (`*_view.gd`) lesen die Simulation nur. Was der Spieler tut, melden sie über `submitted`. `app/stage.gd` führt Kamera, Schaffner und Plätze (`Station`), `app/hud.gd` alles Flache.
+- Herumlaufen und Zoomen sind reine Darstellung, solange sie im Spiel nichts bewirken.
+- Es gibt immer nur eine große Meldung (`Hud.announce`). Figuren und Möbel als `TinMesh` bauen, das spart Zeichenaufrufe. Was hinter geschlossenem Dach liegt, wird weder gezeichnet noch bewegt.
 - Messwerte nie schätzen. Nicht Gemessenes heißt „offen“.
 - Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `trip_sim.gd`.
 - Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts.

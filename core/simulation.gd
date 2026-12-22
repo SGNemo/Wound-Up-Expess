@@ -23,7 +23,7 @@ func add_module(id: StringName, module: SimModule) -> void:
 	assert(not _modules.has(id), "Modul doppelt: %s" % id)
 	_modules[id] = module
 	module.rng.seed = ("%d/%s" % [_seed, id]).hash()
-	module.advance_to(now_usec)
+	module.advance_to(self)
 
 
 func get_module(id: StringName) -> SimModule:
@@ -50,7 +50,7 @@ func advance_to(usec: int) -> void:
 		assert(next.next_event_usec > at, "Ereignis kommt nicht voran")
 	now_usec = target
 	for module: SimModule in _modules.values():
-		module.advance_to(now_usec)
+		module.advance_to(self)
 
 
 ## Einziger Eingang für Spieleraktionen. Liefert false, wenn das Modul fehlt
@@ -87,4 +87,5 @@ func load_state(data: Dictionary) -> void:
 		if not saved.is_empty():
 			_modules[id].rng.state = String(saved["rng"]).to_int()
 			_modules[id].load_state(saved, self)
-		_modules[id].advance_to(now_usec)
+	for module: SimModule in _modules.values():
+		module.advance_to(self)

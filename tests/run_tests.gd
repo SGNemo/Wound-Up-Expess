@@ -9,7 +9,7 @@ var _failures := 0
 
 func _init() -> void:
 	_test_position_depends_only_on_time()
-	_test_position_matches_formula()
+	_test_train_follows_timetable()
 	_test_track_is_closed_and_even()
 	_test_vehicles_stay_rigid_and_on_track()
 	_test_commands_reach_module()
@@ -49,11 +49,13 @@ func _test_position_depends_only_on_time() -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 1
 	for end_usec: int in [1, 7_345_678, 61_000_001, 10 * 60_000_000 + 13]:
-		var jump := ModuleRegistry.create_simulation()
+		var jump := _rich()
+		jump.submit(&"trip", &"depart")
 		jump.advance_to(end_usec)
 		var expected := _snapshot(jump)
 		for fps: int in [60, 15, 4, 0]:
-			var simulation := ModuleRegistry.create_simulation()
+			var simulation := _rich()
+			simulation.submit(&"trip", &"depart")
 			var now := 0
 			while now < end_usec:
 				now += random.randi_range(1, 700_000) if fps == 0 else 1_000_000 / fps
@@ -61,16 +63,34 @@ func _test_position_depends_only_on_time() -> void:
 			_check(_snapshot(simulation) == expected, "Abweichung bei fps=%d, t=%d" % [fps, end_usec])
 
 
-## Unabhängig nachgerechnet, auch nach 24 Stunden.
-func _test_position_matches_formula() -> void:
-	print("Position entspricht Geschwindigkeit mal Zeit")
-	for usec: int in [0, 1_000_000, HOUR_USEC, 24 * HOUR_USEC]:
-		var simulation := ModuleRegistry.create_simulation()
-		simulation.advance_to(usec)
-		var train: TrainSim = simulation.get_module(&"train")
-		var driven := 1.6 * usec / 1e6
-		_check(absf(train.distance - driven) < 1e-6, "Strecke bei t=%d" % usec)
-		_check(train.vehicles[0].front.distance_to(TrackPath.point_at(driven)) < 1e-4, "Ort bei t=%d" % usec)
+## Der sichtbare Zug muss tun, was der Fahrplan sagt: stehen, wenn er steht, und
+## pünktlich am richtigen Halt sein. Nie rückwärts, nie springen, nie rasen.
+func _test_train_follows_timetable() -> void:
+	print("Zug folgt dem Fahrplan")
+	var simulation := _rich()
+	var train: TrainSim = simulation.get_module(&"train")
+	var stops := simulation.regions[&"attic"].stops
+	simulation.advance_to(50_000_000)
+	var waiting := train.distance
+	simulation.advance_to(90_000_000)
+	_check(train.distance == waiting, "Zug fährt ohne Abfahrt")
+	for trip in 2:
+		var start := simulation.now_usec
+		simulation.submit(&"trip", &"depart")
+		var previous := train.distance
+		var fastest := 0.0
+		for step in range(1, 1200 * 4 + 1):
+			simulation.advance_to(start + step * 250_000)
+			var moved := train.distance - previous
+			_check(moved >= -1e-6 and moved < TrainSim.SPEED * 1.1 * 0.25, "Sprung um %.3f bei %.2f s" % [moved, step / 4.0])
+			fastest = maxf(fastest, moved * 4.0)
+			previous = train.distance
+			var second := step / 4.0
+			var stop := 0 if second == 1200.0 else 1 if second >= 380.0 and second <= 410.0 else 2 if second >= 810.0 and second <= 840.0 else -1
+			if stop >= 0:
+				var off := train.vehicles[0].front.distance_to(TrackPath.point_at(stops[stop].track_position))
+				_check(off < 1e-3 and train.speed < 1e-6, "Zug steht %.3f neben Halt %d bei %.2f s" % [off, stop, second])
+		_check(absf(fastest / TrainSim.SPEED - 1.0) < 0.06, "Reisetempo %.3f" % fastest)
 
 
 func _test_track_is_closed_and_even() -> void:
@@ -85,9 +105,10 @@ func _test_track_is_closed_and_even() -> void:
 
 func _test_vehicles_stay_rigid_and_on_track() -> void:
 	print("Fahrzeuge bleiben starr")
-	var simulation := ModuleRegistry.create_simulation()
+	var simulation := _rich()
+	simulation.submit(&"trip", &"depart")
 	var train: TrainSim = simulation.get_module(&"train")
-	for i in 400:
+	for i in 700:
 		simulation.advance_to(i * 60_000)
 		for v in train.vehicles.size():
 			var pose := train.vehicles[v]

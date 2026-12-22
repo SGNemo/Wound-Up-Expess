@@ -8,8 +8,9 @@ const START_BUTTONS := 10
 const MODULES: Array[Dictionary] = [
 	{"id": &"attic", "region": "res://modules/attic/attic_region.gd", "view": "res://modules/attic/attic_view.gd"},
 	{"id": &"train", "sim": "res://modules/train/train_sim.gd", "view": "res://modules/train/train_view.gd"},
-	{"id": &"slot", "game": "res://modules/slot/slot_game.gd", "sim": "res://modules/slot/slot_sim.gd"},
-	{"id": &"trip", "sim": "res://modules/trip/trip_sim.gd"},
+	{"id": &"slot", "game": "res://modules/slot/slot_game.gd", "sim": "res://modules/slot/slot_sim.gd", "view": "res://modules/slot/slot_view.gd"},
+	{"id": &"trip", "sim": "res://modules/trip/trip_sim.gd", "view": "res://modules/trip/trip_view.gd"},
+	{"id": &"story", "view": "res://modules/story/story_view.gd"},
 ]
 
 
@@ -27,13 +28,16 @@ static func create_simulation(game_seed: int = 0) -> Simulation:
 	return simulation
 
 
-static func create_views(simulation: Simulation) -> Array[ModuleView]:
+static func create_views(simulation: Simulation, stage: Stage) -> Array[ModuleView]:
 	var views: Array[ModuleView] = []
 	for entry in MODULES:
 		if not entry.has("view"):
 			continue
 		var view: ModuleView = load(entry["view"]).new()
 		view.name = String(entry["id"]).to_pascal_case()
+		view.simulation = simulation
+		view.stage = stage
+		stage.add_child(view)
 		view.setup(simulation.get_module(entry["id"]))
 		views.append(view)
 	return views

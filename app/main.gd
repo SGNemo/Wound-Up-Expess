@@ -7,6 +7,9 @@ var simulation := ModuleRegistry.create_simulation(randi())
 ## Leer heißt: weder laden noch speichern.
 var save_path := "user://spielstand.json"
 
+var hud := Hud.new()
+var stage := Stage.new(hud)
+
 var _views: Array[ModuleView] = []
 var _options: LaunchOptions
 var _start_usec := 0  ## Uhrstand, zu dem die Spielzeit 0 war (nach dem Laden negativ)
@@ -25,9 +28,15 @@ func _ready() -> void:
 	if _options.fresh and save_path != "":
 		SaveFile.set_aside(save_path)
 	_load_game()
-	_views = ModuleRegistry.create_views(simulation)
+	if _options.riding:
+		simulation.buttons += TripSim.FIRST_DEPARTURE_PRICE
+		simulation.submit(&"trip", &"depart")
+	add_child(hud)
+	add_child(stage)
+	_views = ModuleRegistry.create_views(simulation, stage)
 	for view in _views:
-		add_child(view)
+		view.submitted.connect(simulation.submit)
+	stage.start()
 	print("renderer=%s treiber=%s grafik=%s" % [
 		RenderingServer.get_current_rendering_method(),
 		RenderingServer.get_current_rendering_driver_name(),
@@ -39,14 +48,16 @@ func _ready() -> void:
 	_start_usec = _session_start_usec - simulation.now_usec
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var ticks := Time.get_ticks_usec()
 	simulation.advance_to(ticks - _start_usec)
 	if ticks >= _next_save_usec:
 		_save_game()
 	if window_states.state != WindowStates.State.MINIMIZED:
 		for view in _views:
-			view.refresh()
+			view.refresh(delta)
+		stage.refresh(delta)
+		hud.refresh(delta, simulation.buttons)
 	var seconds := (ticks - _session_start_usec) / 1_000_000.0
 	if _options.screenshot != "" and seconds >= LaunchOptions.SCREENSHOT_SECONDS:
 		_save_screenshot(_options.screenshot)
@@ -54,6 +65,11 @@ func _process(_delta: float) -> void:
 	if _options.duration > 0.0 and seconds >= _options.duration:
 		_print_summary(seconds)
 		get_tree().quit()
+
+
+## Spielzeit vorspulen, für Tests.
+func skip(seconds: float) -> void:
+	_start_usec -= int(seconds * 1e6)
 
 
 func _exit_tree() -> void:
@@ -92,6 +108,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _on_state_changed(state: WindowStates.State) -> void:
+	if state != WindowStates.State.MINIMIZED:
+		stage.set_small(state == WindowStates.State.SMALL)
+		hud.set_small(state == WindowStates.State.SMALL)
 	print("zustand=%s fenster=%s" % [WindowStates.NAMES[state], get_window().size])
 
 
