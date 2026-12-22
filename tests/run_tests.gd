@@ -231,7 +231,7 @@ func _test_departure_is_always_reachable() -> void:
 
 
 func _test_slot_rules() -> void:
-	print("Automat: Einsätze, Tempo, Linien, Freispiele")
+	print("Automat: Einsätze, Tempo, Freispiele")
 	var simulation := _rich()
 	var slot: SlotSim = simulation.get_module(&"slot")
 	var before := _state(simulation)
@@ -257,16 +257,36 @@ func _test_slot_rules() -> void:
 		if free == 0 and slot.last_award > 0:
 			bonus_rounds += 1
 			_check(slot.pressure == 0 and slot.free_left == slot.last_award, "Freispiele nicht gutgeschrieben")
-		elif free == 0:
+			_check(slot.glow == PackedInt32Array([slot.last_drawn]), "kein Glutzeichen gezogen")
+		_check(slot.glow.is_empty() == (slot.free_left == 0) and slot.glow.size() <= SlotSim.MAX_GLOW, "Glutzeichen %s bei %d Freispielen" % [slot.glow, slot.free_left])
+		if free == 0 and slot.last_award == 0:
 			_check(slot.pressure == losses + int(slot.last_payout == 0), "Kessel zählt falsch")
 	_check(bonus_rounds > 40, "nur %d mal Freispiele" % bonus_rounds)
 
+	print("Automat: Ketten und Glutzeichen")
+	# Je Zeile eine Walze, von oben nach unten.
 	var w := SlotGame.WILD
-	var grid := PackedInt32Array([0, 3, 1, 1, w, 0, 0, 3, 1, 1, 4, 0, 0, 5, 1])
-	var hits := SlotGame.hits(grid)
-	_check(hits.size() == 1 and hits[0] == PackedInt32Array([0, SlotGame.BELL, 3, SlotGame.PAYS[SlotGame.BELL][0]]), "Linie mit Joker falsch: %s" % [hits])
-	grid.fill(SlotGame.TICKET)
-	_check(SlotGame.hits(grid).is_empty(), "Fahrscheine zahlen auf Linien")
+	var t := SlotGame.TICKET
+	_check_chain([0, 3, 1,  1, w, 0,  4, 6, 3,  1, 1, 4,  0, 0, 5], [[3, 0, 1, 1, 2]], "schräg mit Joker")
+	_check_chain([1, 2, 3,  4, 5, 6,  0, 7, 1,  7, 0, 2,  0, 3, 4], [[0, 2, 0, 1, 0]], "erst ab der dritten Walze")
+	_check_chain([1, 2, 3,  0, 0, 0,  0, 0, 0,  1, 2, 3,  4, 5, 6], [], "nur zwei Walzen")
+	_check_chain([0, 1, 1,  0, 2, 3,  4, 5, 0,  0, 2, 3,  0, 4, 5], [], "zwei Zeilen Abstand berühren sich nicht")
+	_check_chain([0, 1, 2,  0, 3, 4,  0, 5, 6,  0, 7, 1,  0, 2, 3], [[0, 0, 0, 0, 0, 0, 0]], "ganze Reihe")
+	_check_chain([w, w, w,  w, w, w,  w, w, w,  t, t, t,  t, t, t], [[SlotGame.SEVEN, 0, 0, 0, 0]], "nur Joker zählen als Sieben")
+	_check_chain([t, t, t,  t, t, t,  t, t, t,  t, t, t,  t, t, t], [], "Fahrscheine zahlen nicht als Kette")
+	var grid := PackedInt32Array([5, 1, 2, 0, 3, 4, 5, 5, 1, 0, 2, 3, 1, 2, 5])
+	_check(SlotGame.fills(grid, [5]) == [PackedInt32Array([5, SlotGame.PAYS[5][0] * SlotGame.FILL_TIMES, 0, 2, 4])], "Glutzeichen füllt falsch: %s" % [SlotGame.fills(grid, [5])])
+	_check(SlotGame.fills(grid, [4]).is_empty() and SlotGame.fills(grid, []).is_empty(), "füllt ohne Grund")
+	_check(SlotSim.suspense_from(grid, [5]) == 3 and SlotSim.suspense_from(grid, []) == SlotGame.REELS, "Spannung an der falschen Stelle")
+
+
+## chains: [Symbol, erste Walze, Zeile je Walze ...]
+func _check_chain(grid: Array, chains: Array, what: String) -> void:
+	var found: Array = []
+	for hit in SlotGame.hits(PackedInt32Array(grid)):
+		_check(hit[1] == SlotGame.PAYS[hit[0]][SlotGame.hit_length(hit) - 3], "%s: falscher Gewinn" % what)
+		found.append([hit[0]] + Array(hit.slice(2)))
+	_check(found == chains, "%s: %s statt %s" % [what, found, chains])
 
 
 ## Rückzahlung des Automaten: anfangs über 100 %, danach mit Hausvorteil, auch voll ausgebaut.
@@ -354,6 +374,21 @@ func _test_old_save() -> void:
 	_check(kinds == [&"crow", &"owl"] and trip.guests[0].purse == 600, "Gäste falsch umgerechnet: %s" % [kinds])
 	loaded.advance_to(loaded.now_usec + 3_600_000_000)
 	_check(trip.trips_done == 1, "Fahrt geht nach dem Umrechnen nicht zu Ende")
+
+
+	print("Spielstand von Version 3 behält laufende Freispiele")
+	for left: int in [0, 5]:
+		data = JSON.parse_string(_state(old))
+		data["version"] = 3
+		data["modules"]["slot"] = {
+			"hoard": 300, "ready_usec": 5, "pressure": 44, "free_left": left, "free_stake": 50, "free_factor": 3, "free_total": 90, "rng": "7",
+		}
+		loaded = ModuleRegistry.create_simulation(9)
+		loaded.load_state(data)
+		var slot: SlotSim = loaded.get_module(&"slot")
+		_check(slot.free_left == left and slot.glow.is_empty() == (left == 0), "Freispiele gehen verloren")
+		_check(loaded.submit(&"slot", &"spin", {"stake": 10}) and slot.last_free == (left > 0), "Automat klemmt nach dem Umrechnen")
+		_check(left > 0 or slot.last_award > 0 or slot.last_payout > 0, "übervoller Kessel zahlt nicht")
 
 
 func _test_guests_and_seats() -> void:
@@ -465,7 +500,7 @@ func _test_save_file() -> void:
 	_check((offline.get_module(&"trip") as TripSim).trips_done == 1, "Fahrt offline nicht beendet")
 
 	_check(SaveFile.write(path, original, 9000.0) == OK, "Überschreiben fehlgeschlagen")
-	_store(path, '{"version": 3, "now_us')
+	_store(path, '{"version": 4, "now_us')
 	var restored := ModuleRegistry.create_simulation()
 	_check(SaveFile.read(path, restored, 1000.0) == SaveFile.Result.OK and restored.now_usec == 100_000_000, "Sicherung nicht benutzt")
 	SaveFile.write(path, original, 9000.0)
@@ -476,7 +511,7 @@ func _test_save_file() -> void:
 	_store(path + ".bak", "[]")
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.BROKEN, "kaputte Dateien nicht erkannt")
 	SaveFile.write(path, original, 9000.0)
-	_store(path, FileAccess.get_file_as_string(path).replace('"version": 3', '"version": 4'))
+	_store(path, FileAccess.get_file_as_string(path).replace('"version": 4', '"version": 5'))
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.TOO_NEW, "neuere Version nicht erkannt")
 	_check(_state(fresh) == _state(ModuleRegistry.create_simulation()), "Fehlschlag verändert die Simulation")
 	for old: String in [path, path + ".bak", path + ".vorher"]:

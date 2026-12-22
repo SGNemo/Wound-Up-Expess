@@ -6,7 +6,8 @@ extends CanvasLayer
 const FONT := preload("res://app/fonts/Limelight.woff2")  ## Überschriften und Zahlen
 const TEXT_FONT := preload("res://app/fonts/JosefinSans-SemiBold.woff2")
 const SYMBOLS := preload("res://modules/slot/symbols.svg")
-const BUTTON := 8  ## Platz des Knopfs in symbols.svg
+const BUTTON := 10  ## Platz des Knopfs in symbols.svg
+const LOCOMOTIVE := 11
 const GOLD := Color(1.0, 0.6, 0.24)  ## glimmende Zahlen
 const CREAM := Color(0.95, 0.85, 0.71)
 const DIM := Color(0.69, 0.57, 0.47)
@@ -39,6 +40,7 @@ var _message := VBoxContainer.new()
 var _message_title := label("", 60, GOLD, true)
 var _message_text := label("", 26, CREAM)
 var _message_left := 0.0
+var _message_seconds := MESSAGE_SECONDS
 var _hint: Label
 var _story: PanelContainer
 var _story_speaker := label("", 24, GOLD, true)
@@ -185,10 +187,11 @@ func show_station(station: Station) -> void:
 
 
 ## Die eine große Meldung. Eine neue ersetzt die alte.
-func announce(title: String, text: String) -> void:
+func announce(title: String, text: String, seconds := MESSAGE_SECONDS) -> void:
 	_message_title.text = title
 	_message_text.text = text
-	_message_left = MESSAGE_SECONDS
+	_message_left = seconds
+	_message_seconds = seconds
 
 
 func set_small_status(text: String) -> void:
@@ -227,7 +230,7 @@ func refresh(delta: float, buttons: int) -> void:
 	_count.modulate = _count.modulate.lerp(Color(1.5, 1.4, 1.1) if goal > _shown else Color.WHITE, 1.0 - exp(-8.0 * delta))
 	if _message_left > 0.0:
 		_message_left = maxf(0.0, _message_left - delta)
-		_message.modulate.a = minf(1.0, minf((MESSAGE_SECONDS - _message_left) * 5.0, _message_left * 2.0))
+		_message.modulate.a = minf(1.0, minf((_message_seconds - _message_left) * 5.0, _message_left * 2.0))
 
 
 ## So viele Knöpfe sieht der Spieler gerade.

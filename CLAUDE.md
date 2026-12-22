@@ -34,5 +34,7 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Oberflächen kommen alle aus `patina.gdshaderinc` (Materialien in `Patina`). `TinMesh` legt Farbe, Sorte und Rostneigung in die Eckpunkte; keine eigenen Materialien je Teil. `UpgradeSim.progress()` steuert Rost und Qualm stufenlos, `train_view.gd` tauscht bei `TIERS` ganze Teile aus (`_add_part`).
 - `app/textures/patina*.webp` sind je 6 Lagen untereinander (Rost mit Maske im Alpha, Blech, Holz, Stoff, Leder, Samt), Reihenfolge wie in `patina.gdshaderinc`. Modelle in `app/props` haben Farben in den Eckpunkten und werden mit `TinMesh.prop` eingefügt.
 - Innenraum und Haus haben getrennte Lampen (`Patina.INSIDE_LAYER`). Neue Lampen im Waggon brauchen diese `light_cull_mask`. Qualm immer über `Haze`, im kleinen Fenster steht er still.
-- Alle Symbole liegen untereinander in `modules/slot/symbols.svg`, Reihenfolge wie in `slot_game.gd`, danach Knopf (8) und Lok (9).
+- Alle Symbole liegen untereinander in `modules/slot/symbols.svg`, Reihenfolge wie in `slot_game.gd`, danach Knopf (10) und Lok (11).
+- Automat: Ketten ab 3 auf Nachbarwalzen zahlen überall. In den Freispielen füllt das gezogene Glutzeichen seine Walzen, sobald es auf 3 davon liegt. Zeiten stehen in `slot_sim.gd`, `slot_view.gd` zeigt sie nur.
+- Ein weiterer Automat ist ein eigenes Modul mit eigenem Spiel, eigener Simulation und Ansicht. Das Walzenbild (5x3) dafür ist `app/reel_screen.gd`, es kennt keine Regeln.
 - Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts.
