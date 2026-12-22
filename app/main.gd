@@ -3,6 +3,8 @@ extends Node3D
 
 const SAVE_INTERVAL_USEC := 5_000_000
 
+static var _imported := false  ## diese Szene wurde nach einem Import neu geladen
+
 var simulation := ModuleRegistry.create_simulation(randi())
 ## Leer heißt: weder laden noch speichern.
 var save_path := "user://spielstand.json"
@@ -25,7 +27,7 @@ func _ready() -> void:
 	_options = LaunchOptions.parse(OS.get_cmdline_user_args())
 	if _options.duration > 0.0 or _options.screenshot != "":
 		save_path = ""  # Messläufe starten immer gleich und lassen den Spielstand in Ruhe
-	if _options.fresh and save_path != "":
+	if _options.fresh and save_path != "" and not _imported:
 		SaveFile.set_aside(save_path)
 	_load_game()
 	if _options.riding:
@@ -37,6 +39,13 @@ func _ready() -> void:
 	for view in _views:
 		view.submitted.connect(simulation.submit)
 	stage.start()
+	var menu := SaveMenu.new()
+	menu.export_wanted.connect(_export)
+	menu.import_wanted.connect(_import)
+	hud.add_menu(menu)
+	if _imported:
+		_imported = false
+		hud.announce("Spielstand geladen", "Der alte liegt als .vorher daneben.")
 	print("renderer=%s treiber=%s grafik=%s" % [
 		RenderingServer.get_current_rendering_method(),
 		RenderingServer.get_current_rendering_driver_name(),
@@ -101,6 +110,32 @@ func _save_game() -> void:
 		_saved_revision = simulation.revision
 	else:
 		push_error("Speichern fehlgeschlagen: %s" % error_string(error))
+
+
+func _export(path: String) -> void:
+	if not path.get_extension():
+		path += ".json"
+	var error := SaveFile.export_to(path, simulation, Time.get_unix_time_from_system())
+	if error == OK:
+		hud.announce("Gesichert", path.get_file())
+	else:
+		hud.announce("Das ging nicht", "Dorthin lässt sich nicht schreiben: %s" % error_string(error))
+
+
+## Legt die Datei an die Stelle des Spielstands und fängt mit ihr neu an.
+func _import(path: String) -> void:
+	if save_path == "":
+		return
+	_save_game()
+	match SaveFile.import_from(path, save_path):
+		SaveFile.Result.OK:
+			save_path = ""  # sonst überschreibt der alte Stand beim Verlassen den neuen
+			_imported = true
+			get_tree().reload_current_scene.call_deferred()
+		SaveFile.Result.TOO_NEW:
+			hud.announce("Zu neu", "Diese Datei stammt aus einer neueren Version des Spiels.")
+		_:
+			hud.announce("Das ist kein Spielstand", "Die Datei ist leer oder beschädigt. Es hat sich nichts geändert.")
 
 
 func _physics_process(_delta: float) -> void:

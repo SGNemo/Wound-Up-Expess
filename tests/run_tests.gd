@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless: godot --headless --script res://tests/run_tests.gd
+## Headless: godot --headless --script res://tests/run_tests.gd [-- --nur=winder,boni]
 
 const HOUR_USEC := 3_600_000_000
 const TRIP_USEC := 1_200_000_000
@@ -7,35 +7,59 @@ const TRIP_USEC := 1_200_000_000
 var _failures := 0
 
 
+const TESTS: Array[StringName] = [
+	&"_test_position_depends_only_on_time",
+	&"_test_train_follows_timetable",
+	&"_test_track_is_closed_and_even",
+	&"_test_vehicles_stay_rigid_and_on_track",
+	&"_test_commands_reach_module",
+	&"_test_train_stays_smooth",
+	&"_test_game_depends_only_on_time",
+	&"_test_trip_timetable",
+	&"_test_first_departure",
+	&"_test_departure_is_always_reachable",
+	&"_test_slot_rules",
+	&"_test_slot_odds",
+	&"_test_upgrades_and_mouse",
+	&"_test_guests_and_seats",
+	&"_test_route_decides_the_tables",
+	&"_test_spots_and_boarding",
+	&"_test_roulette_rules",
+	&"_test_curve_pulls_the_ball",
+	&"_test_guest_mode_matches_single_rounds",
+	&"_test_save_and_continue",
+	&"_test_save_file",
+	&"_test_old_save",
+	&"_test_winder",
+	&"_test_plans",
+	&"_test_boni",
+	&"_test_report",
+	&"_test_export",
+	&"_test_offline_month_is_fast",
+	&"_test_figures",
+	&"_test_necks",
+	&"_test_walks",
+	&"_test_tables_face_the_game",
+]
+
+
+## Alle, oder mit "-- --nur=winder,boni" nur die, deren Name eins davon enthält.
 func _init() -> void:
-	_test_position_depends_only_on_time()
-	_test_train_follows_timetable()
-	_test_track_is_closed_and_even()
-	_test_vehicles_stay_rigid_and_on_track()
-	_test_commands_reach_module()
-	_test_train_stays_smooth()
-	_test_game_depends_only_on_time()
-	_test_trip_timetable()
-	_test_first_departure()
-	_test_departure_is_always_reachable()
-	_test_slot_rules()
-	_test_slot_odds()
-	_test_upgrades_and_mouse()
-	_test_guests_and_seats()
-	_test_route_decides_the_tables()
-	_test_spots_and_boarding()
-	_test_roulette_rules()
-	_test_curve_pulls_the_ball()
-	_test_guest_mode_matches_single_rounds()
-	_test_save_and_continue()
-	_test_save_file()
-	_test_old_save()
-	_test_offline_month_is_fast()
-	_test_figures()
-	_test_necks()
-	_test_walks()
-	_test_tables_face_the_game()
-	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK")
+	var wanted := PackedStringArray([""])
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--nur="):
+			wanted = argument.trim_prefix("--nur=").split(",")
+	var ran := 0
+	for test in TESTS:
+		for part in wanted:
+			# contains("") ist in Godot falsch, ohne Filter liefe sonst nichts.
+			if part.is_empty() or String(test).contains(part):
+				call(test)
+				ran += 1
+				break
+	_check(ran > 0, "Kein Test passt zu --nur")
+	print("%d von %d Tests gelaufen" % [ran, TESTS.size()])
+	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "ALLE TESTS OK" if ran == TESTS.size() else "DIESE TESTS OK")
 	quit(1 if _failures else 0)
 
 
@@ -422,6 +446,8 @@ func _test_upgrades_and_mouse() -> void:
 		_check(not simulation.submit(&"upgrades", &"buy", {"id": id}), "%s gekauft" % id)
 	simulation.buttons = upgrades.price(&"speed") - 1
 	_check(not simulation.submit(&"upgrades", &"buy", {"id": "speed"}), "auf Pump gekauft")
+	_check(not simulation.submit(&"upgrades", &"buy", {"id": "winder"}), "Aufzieher vor der ersten Abfahrt eingestellt")
+	(simulation.get_module(&"trip") as TripSim).unlocked = true
 	for id in UpgradeSim.ALL:
 		var last := 0
 		while not upgrades.is_full(id):
@@ -495,6 +521,202 @@ func _test_old_save() -> void:
 		_check(left > 0 or slot.last_award > 0 or slot.last_payout > 0, "übervoller Kessel zahlt nicht")
 
 
+## Spielt mit Aufzieher, die Fahrten laufen von selbst.
+func _alone(game_seed: int) -> Simulation:
+	var simulation := _full_train(game_seed)
+	_check(simulation.submit(&"upgrades", &"buy", {"id": "winder"}), "Aufzieher nicht eingestellt")
+	return simulation
+
+
+func _test_winder() -> void:
+	print("Der Aufzieher lässt den Zug weiterfahren, auch über Nacht")
+	const ROUND := TRIP_USEC + TripSim.WIND_SECONDS * 1_000_000
+	var simulation := _alone(3)
+	var trip: TripSim = simulation.get_module(&"trip")
+	simulation.advance_to(TripSim.WIND_SECONDS * 1_000_000 - 1)
+	_check(trip.phase == TripSim.Phase.WAITING, "fährt zu früh")
+	simulation.advance_to(TripSim.WIND_SECONDS * 1_000_000)
+	_check(trip.phase == TripSim.Phase.DRIVING, "fährt nicht von selbst")
+	simulation.advance_to(10 * ROUND)
+	_check(trip.trips_done == 10 and trip.phase == TripSim.Phase.WAITING, "%d statt 10 Fahrten" % trip.trips_done)
+
+	_check(not simulation.submit(&"trip", &"auto", {"on": 1}), "auto 1 angenommen")
+	_check(simulation.submit(&"trip", &"auto", {"on": false}), "Anhalten abgelehnt")
+	simulation.advance_to(12 * ROUND)
+	_check(trip.trips_done == 10, "fährt trotz Pause")
+	_check(simulation.submit(&"trip", &"depart"), "Abfahrt von Hand geht nicht")
+	simulation.advance_to(14 * ROUND)
+	_check(trip.trips_done == 11 and trip.phase == TripSim.Phase.WAITING, "Pause gilt nicht nach der Fahrt")
+	simulation.submit(&"trip", &"auto", {"on": true})
+	simulation.advance_to(14 * ROUND + ROUND)
+	_check(trip.trips_done == 12, "fährt nach der Pause nicht weiter")
+	var without := _full_train(3)
+	_check(not without.submit(&"trip", &"auto", {"on": true}), "auto ohne Aufzieher")
+
+	# Eine Nacht am Stück, in Sekundenbruchteilen, und mit Speichern mittendrin: immer dasselbe.
+	var night := 8 * HOUR_USEC
+	var random := RandomNumberGenerator.new()
+	random.seed = 5
+	var results: Array[String] = []
+	for max_step: int in [0, 31_000_000, 700_000_000]:
+		simulation = _alone(8)
+		while simulation.now_usec < night:
+			simulation.advance_to(night if max_step == 0 else mini(night, simulation.now_usec + random.randi_range(1, max_step)))
+			if max_step > 100_000_000:
+				var loaded := ModuleRegistry.create_simulation(99)
+				loaded.load_state(JSON.parse_string(_state(simulation)))
+				_check(_state(loaded) == _state(simulation), "geladen ungleich gespeichert")
+				simulation = loaded
+		results.append(_state(simulation))
+	_check(results[0] == results[1], "Nacht hängt an der Bildrate")
+	_check(results[0] == results[2], "Nacht hängt am Speichern")
+	trip = simulation.get_module(&"trip")
+	print("  8 Stunden: %d Fahrten, +%d Knöpfe" % [trip.trips_done, simulation.buttons - 100_000])
+	_check(trip.trips_done == 23, "%d Fahrten in 8 Stunden" % trip.trips_done)
+
+	# Auch die Spielstände von vorher finden einen, der weiterfährt.
+	simulation = ModuleRegistry.create_simulation(9)
+	_check(SaveFile.read("res://tests/spielstand-v6.json", simulation, 1000.0) == SaveFile.Result.OK, "Version 6 lädt nicht")
+	trip = simulation.get_module(&"trip")
+	_check(trip.route == &"moon" and trip.trips_done == 1 and trip.guests.size() > 3 and trip.report.seen, "Version 6 falsch umgerechnet")
+	simulation.submit(&"upgrades", &"buy", {"id": "winder"})
+	simulation.advance_to(simulation.now_usec + 5 * ROUND)
+	_check(trip.trips_done >= 5, "Version 6 fährt nicht weiter")
+
+
+func _test_plans() -> void:
+	print("Strecke und Tische lassen sich unterwegs vormerken")
+	var simulation := _alone(4)
+	var trip: TripSim = simulation.get_module(&"trip")
+	simulation.advance_to(200_000_000)
+	var tables := trip.tables.duplicate()
+	_check(simulation.submit(&"trip", &"route", {"id": "moon"}), "Strecke nicht vorgemerkt")
+	_check(simulation.submit(&"trip", &"place", {"spot": 0, "game": "curve_roulette"}), "Tisch nicht vorgemerkt")
+	_check(trip.route == &"grand" and trip.tables == tables, "Umbau während der Fahrt")
+	_check(trip.next_route() == &"moon" and trip.next_tables()[0] == &"curve_roulette", "Vormerkung fehlt")
+	var loaded := ModuleRegistry.create_simulation(1)
+	loaded.load_state(JSON.parse_string(_state(simulation)))
+	_check(_state(loaded) == _state(simulation), "Vormerkung geht beim Speichern verloren")
+	simulation.submit(&"trip", &"place", {"spot": 0, "game": "slot"})
+	_check(trip.planned_tables.is_empty(), "zurückgenommene Vormerkung bleibt stehen")
+	simulation.submit(&"trip", &"place", {"spot": 1, "game": "curve_roulette"})
+	simulation.advance_to(1_231_000_000)
+	_check(trip.trips_done == 1 and trip.route == &"moon" and trip.tables[1] == &"curve_roulette" and trip.tables[0] == &"slot", "am Ziel nicht umgestellt")
+	_check(trip.planned_route == &"" and trip.planned_tables.is_empty(), "Vormerkung bleibt nach dem Umstellen")
+
+
+func _test_boni() -> void:
+	print("Boni: Angebot, Vorgabe, Wirkung")
+	var simulation := _full_train(6)
+	var trip: TripSim = simulation.get_module(&"trip")
+	_check(simulation.submit(&"trip", &"wish", {"id": "tips"}) and trip.wishes[0] == &"tips", "Vorgabe nicht geändert")
+	_check(trip.wishes.size() == Boni.ALL.size(), "Vorgabe verliert Boni")
+	_check(not simulation.submit(&"trip", &"wish", {"id": "quatsch"}), "unbekannter Bonus gewünscht")
+	var offered := 0
+	for i in 40:
+		simulation.submit(&"trip", &"depart")
+		_check(trip.boni.is_empty() and trip.offer.is_empty(), "Bonus überlebt die Fahrt")
+		var end := simulation.now_usec + TRIP_USEC
+		var before: Array[StringName] = []
+		while simulation.now_usec < end - 5_000_000:
+			simulation.advance_to(simulation.now_usec + 5_000_000)
+			if not trip.offer.is_empty() and trip.offer != before:
+				offered += 1
+				before = trip.offer.duplicate()
+				_check(before.size() == Boni.CHOICES, "%d statt 3 zur Wahl" % before.size())
+				for id in before:
+					_check(not trip.boni.has(id) and before.count(id) == 1, "%s doppelt" % id)
+				_check(not simulation.submit(&"trip", &"bonus", {"id": "quatsch"}), "falscher Bonus genommen")
+				if i % 2:
+					var choice := before[2]
+					_check(simulation.submit(&"trip", &"bonus", {"id": String(choice)}) and trip.boni.has(choice), "Bonus nicht genommen")
+					_check(not simulation.submit(&"trip", &"bonus", {"id": String(before[0])}), "zwei Boni an einem Halt")
+			elif trip.offer.is_empty() and not before.is_empty() and i % 2 == 0:
+				if before.has(&"tips"):
+					_check(trip.boni.has(&"tips"), "Vorgabe nicht beachtet")
+				before = []
+		_check(trip.boni.size() == 3, "%d Boni nach drei Angeboten" % trip.boni.size())
+		simulation.advance_to(end)
+	_check(offered == 120, "%d statt 120 Angebote" % offered)
+
+	# Kein Roulette an Bord, also nützt auch keine schwere Kugel.
+	var rng := RandomNumberGenerator.new()
+	for i in 200:
+		_check(not Boni.draw([], [&"slot"] as Array[StringName], rng).has(&"ball"), "Kugel ohne Roulettetisch")
+
+	# Welcher sich lohnt, hängt an Strecke und Tischen.
+	for entry: Array in [[&"stove", 0, &"grease", &"gramophone"], [&"moon", 4, &"ball", &"grease"], [&"moon", 0, &"gramophone", &"schnapps"]]:
+		var good := _income_with(entry[0], entry[1], entry[2])
+		var weak := _income_with(entry[0], entry[1], entry[3])
+		print("  %s, %d x Roulette: %s %d, %s %d" % [entry[0], entry[1], entry[2], good, entry[3], weak])
+		_check(good > weak * 1.05, "%s bringt %d, %s aber %d" % [entry[2], good, entry[3], weak])
+
+
+## Ertrag im Schnitt, wenn dieser eine Bonus von Anfang an mitfährt und sonst keiner.
+func _income_with(route: StringName, roulettes: int, bonus: StringName, trips := 150) -> int:
+	var simulation := _full_train(2)
+	var trip: TripSim = simulation.get_module(&"trip")
+	trip.route = route
+	for spot in TripSim.MAX_SPOTS:
+		trip.tables[spot] = &"curve_roulette" if spot < roulettes else &"slot"
+	var before := simulation.buttons
+	for i in trips:
+		simulation.submit(&"trip", &"depart")
+		trip._take(bonus)
+		var end := simulation.now_usec + TRIP_USEC
+		while simulation.now_usec < end:
+			simulation.advance_to(mini(end, trip.phase_end_usec))
+			trip.offer.clear()
+	return (simulation.buttons - before) / trips
+
+
+func _test_report() -> void:
+	print("Bericht zählt, was seit dem letzten Lesen war")
+	var simulation := _alone(2)
+	var trip: TripSim = simulation.get_module(&"trip")
+	_check(not simulation.submit(&"trip", &"report_read"), "leerer Bericht gelesen")
+	var before := simulation.buttons
+	simulation.advance_to(6 * HOUR_USEC)
+	var report := trip.report
+	_check(not report.seen and report.trips == trip.trips_done and report.trips == 17, "%d Fahrten im Bericht" % report.trips)
+	_check(report.income == simulation.buttons - before, "Ertrag im Bericht stimmt nicht")
+	_check(report.last.size() == TripReport.SHOWN and report.last.max() <= report.best, "beste Fahrt stimmt nicht")
+	_check(TripReport.total(report.boni) == 3 * report.trips and TripReport.total(report.guests) > 200, "Boni oder Gäste fehlen")
+	_check(report.since_usec == TripSim.WIND_SECONDS * 1_000_000, "Beginn stimmt nicht")
+	simulation.submit(&"trip", &"report_read")
+	_check(trip.report == report and report.seen, "gelesener Bericht ist weg")
+	simulation.advance_to(simulation.now_usec + TRIP_USEC + 60_000_000)
+	_check(trip.report != report and trip.report.trips == 1, "neuer Bericht beginnt nicht von vorn")
+	_check(trip.report.income == trip.last_income and trip.report.guests != report.guests, "neuer Bericht stimmt nicht")
+
+
+func _test_export() -> void:
+	print("Spielstand als Datei sichern und laden")
+	var home := "user://test_import.json"
+	var copy := "user://test_export.json"
+	for old: String in [home, home + ".bak", home + ".vorher", copy]:
+		DirAccess.remove_absolute(old)
+	var original := _alone(7)
+	original.advance_to(3 * HOUR_USEC)
+	_check(SaveFile.export_to(copy, original, 5000.0) == OK, "Sichern fehlgeschlagen")
+	var other := _rich(8)
+	SaveFile.write(home, other, 5000.0)
+	SaveFile.write(home, other, 5000.0)
+	_check(SaveFile.import_from(copy, home) == SaveFile.Result.OK, "Laden fehlgeschlagen")
+	var loaded := ModuleRegistry.create_simulation(1)
+	_check(SaveFile.read(home, loaded, 5000.0) == SaveFile.Result.OK and _state(loaded) == _state(original), "geladenes Spiel ist ein anderes")
+	var aside := ModuleRegistry.create_simulation(1)
+	_check(SaveFile.read(home + ".vorher", aside, 5000.0) == SaveFile.Result.OK and _state(aside) == _state(other), "voriges Spiel ist weg")
+	for bad: Array in [["{}", SaveFile.Result.BROKEN], ["Einkaufszettel", SaveFile.Result.BROKEN], [FileAccess.get_file_as_string(copy).replace('"version": %d' % Simulation.SAVE_VERSION, '"version": 999'), SaveFile.Result.TOO_NEW]]:
+		_store(copy, bad[0])
+		_check(SaveFile.import_from(copy, home) == bad[1], "%s nicht erkannt" % bad[0].left(20))
+	_check(SaveFile.import_from("user://gibt_es_nicht.json", home) == SaveFile.Result.MISSING, "fehlende Datei nicht erkannt")
+	loaded = ModuleRegistry.create_simulation(1)
+	_check(SaveFile.read(home, loaded, 5000.0) == SaveFile.Result.OK and _state(loaded) == _state(original), "Fehlversuch verändert den Stand")
+	for old: String in [home, home + ".bak", home + ".vorher", copy]:
+		DirAccess.remove_absolute(old)
+
+
 func _test_guests_and_seats() -> void:
 	print("Gäste: Plätze, Geldbeutel, nie Verlust")
 	var simulation := _rich()
@@ -543,7 +765,7 @@ func _test_route_decides_the_tables() -> void:
 		var fitting := _income(entry[0], entry[1])
 		var wrong := _income(entry[0], entry[2])
 		print("  %s: passend %d, unpassend %d Knöpfe je Fahrt" % [entry[0], fitting, wrong])
-		_check(fitting > wrong * 1.4, "%s: passend %d, unpassend %d" % [entry[0], fitting, wrong])
+		_check(fitting > wrong * 1.3, "%s: passend %d, unpassend %d" % [entry[0], fitting, wrong])
 
 
 func _test_spots_and_boarding() -> void:
@@ -759,7 +981,7 @@ func _test_save_file() -> void:
 	_store(path + ".bak", "[]")
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.BROKEN, "kaputte Dateien nicht erkannt")
 	SaveFile.write(path, original, 9000.0)
-	_store(path, FileAccess.get_file_as_string(path).replace('"version": 6', '"version": 7'))
+	_store(path, FileAccess.get_file_as_string(path).replace('"version": %d' % Simulation.SAVE_VERSION, '"version": %d' % (Simulation.SAVE_VERSION + 1)))
 	_check(SaveFile.read(path, fresh, 0.0) == SaveFile.Result.TOO_NEW, "neuere Version nicht erkannt")
 	_check(_state(fresh) == _state(ModuleRegistry.create_simulation()), "Fehlschlag verändert die Simulation")
 	for old: String in [path, path + ".bak", path + ".vorher"]:

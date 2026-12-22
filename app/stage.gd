@@ -32,6 +32,8 @@ var active: Station
 var scripted := false  ## die Geschichte führt Regie, Eingaben ruhen
 var small := false
 var zoom_goal := 1.0  ## 0 = ganzer Dachboden, 1 = im Waggon
+var key_turn := 0.0  ## so hält der Aufzieher den Schlüssel, Bogenmaß
+var key_grip := 0.0  ## und so fest: 0 = gar nicht
 var wear := 1.0  ## 1 = Bruchbude, 0 = Luxuszug, kommt von der Zug-Ansicht
 var openness := 0.0  ## 0 = Waggon zu, 1 = Dach und Vorderwand weg
 var back_openness := 0.0  ## dasselbe für den zweiten
@@ -189,7 +191,9 @@ func _walk(delta: float) -> void:
 	for station in stations:
 		hud.set_station_open(station, station.open)
 		if station.open and station.back == _in_back and station.contains(_position.x) and (_goal_station == null or _goal_station == station):
-			active = station
+			# Der Platz mit dem engeren Bereich gewinnt.
+			if active == null or station.width() < active.width():
+				active = station
 	if maxf(openness, back_openness) <= 0.0:
 		return
 	stoker.position = Vector3(_position.x, 0, _position.y)
@@ -243,10 +247,13 @@ func _click(at: Vector2) -> void:
 	var hit: Variant = Plane.PLANE_XZ.intersects_ray(to_wagon * _camera.project_ray_origin(at), to_wagon.basis * _camera.project_ray_normal(at))
 	if hit == null:
 		return
+	var meant: Station
 	for station in stations:
-		if station.open and station.back == _in_back and station.contains(hit.x):
-			walk_to(station)
-			return
+		if station.open and station.back == _in_back and station.contains(hit.x) and (meant == null or station.width() < meant.width()):
+			meant = station
+	if meant != null:
+		walk_to(meant)
+		return
 	_goal_station = null
 	_target = _clamp(Vector2(hit.x, hit.z))
 	_target_in_back = _in_back

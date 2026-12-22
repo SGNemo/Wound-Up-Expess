@@ -1,8 +1,8 @@
 extends SceneTree
 ## Spielt den Anfang mit echten Klicks und Tasten durch, von der Geschichte bis zum
 ## Ende der ersten Fahrt. Braucht einen Bildschirm:
-##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon]
-## --nur-waggon springt gleich zum zweiten Waggon.
+##   godot --script res://tests/play_test.gd -- [--bilder=ORDNER] [--nur-waggon] [--nur-kurt] [--ohne-kurt]
+## --nur-waggon springt gleich zum zweiten Waggon, --nur-kurt zum Aufzieher.
 
 var _failures := 0
 var _pictures := ""
@@ -29,18 +29,23 @@ func _run() -> void:
 	_main.simulation = ModuleRegistry.create_simulation(4)
 	_sim = _main.simulation
 	_trip = _sim.get_module(&"trip")
-	var short := "--nur-waggon" in arguments
+	var only_kurt := "--nur-kurt" in arguments
+	var short := only_kurt or "--nur-waggon" in arguments
 	if short:
 		_sim.buttons += TripSim.FIRST_DEPARTURE_PRICE
 		_sim.submit(&"trip", &"depart")
 		while _trip.phase != TripSim.Phase.WAITING:
 			_sim.advance_to(_trip.phase_end_usec)
+		_sim.submit(&"trip", &"report_read")
 	root.add_child(_main)
 	_slot = _sim.get_module(&"slot")
 	var stage: Stage = _main.stage
 
 	if short:
-		await _play_second_wagon(stage)
+		if only_kurt:
+			await _play_alone(stage)
+		else:
+			await _play_second_wagon(stage)
 		_finish()
 		return
 	await _wait(1.0)
@@ -171,21 +176,26 @@ func _run() -> void:
 	await _wait(0.3)
 	_check(_trip.phase == TripSim.Phase.DRIVING, "zweite Abfahrt per Leertaste geht nicht")
 	await _skip_to(TripSim.Phase.AT_STOP)
+	await _pick_bonus()
 	while _trip.phase != TripSim.Phase.WAITING:
 		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
 		await process_frame
 		await process_frame
 	await _play_second_wagon(stage)
+	if "--ohne-kurt" not in arguments:
+		await _play_alone(stage)
 	_finish()
 
 
 func _finish() -> void:
+	print("Fertig nach %d Sekunden" % (Time.get_ticks_msec() / 1000))
 	print("FEHLGESCHLAGEN: %d" % _failures if _failures else "SPIELTEST OK")
 	quit(1 if _failures else 0)
 
 
 ## Zweiter Waggon: kaufen, umbauen, Strecke wählen, hinüberlaufen, in der Kurve werfen.
 func _play_second_wagon(stage: Stage) -> void:
+	print("Zweiter Waggon, Sekunde %d" % (Time.get_ticks_msec() / 1000))
 	var wheel: RouletteSim = _sim.get_module(&"curve_roulette")
 	var train: TrainSim = _sim.get_module(&"train")
 	_sim.buttons += 40_000
@@ -231,12 +241,13 @@ func _play_second_wagon(stage: Stage) -> void:
 	await _wait(7.0)
 	_check(stage.active != null and stage.active.title == "Roulette", "Heizer nicht am Roulette")
 	await _picture("25-roulette")
-	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg.
-	while train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC) < 0.9:
+	await _click_button("Auf Glut")
+	# Bis kurz vor die nächste Kurve vorspulen, auch über Halte hinweg. Zwischen hier und
+	# dem Wurf vergehen ein paar Bilder, auf langsamen Rechnern gut eine Sekunde.
+	while not _curve_ahead(train):
 		_main.skip(0.3)
 		_sim.advance_to(_sim.now_usec + 300_000)
 	await process_frame
-	await _click_button("Auf Glut")
 	await _click_button("Werfen")
 	_check(wheel.last_bets.size() == RouletteGame.SECTOR and wheel.last_lean > 0.8, "Wurf in der Kurve geht nicht")
 	_check(_main.hud.hidden_buttons == wheel.last_payout, "Gewinn wird zu früh verraten")
@@ -273,6 +284,78 @@ func _play_second_wagon(stage: Stage) -> void:
 	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
 
 
+## Liegt der Zug bei jedem Wurf in den nächsten zwei Sekunden in der Kurve?
+func _curve_ahead(train: TrainSim) -> bool:
+	for tenth in 21:
+		if train.lean_at(_sim, _sim.now_usec + RouletteSim.ROLL_USEC + tenth * 100_000) < 0.9:
+			return false
+	return true
+
+
+## Am Halt eine von drei Sachen mitnehmen, nicht die aus der Vorgabe.
+func _pick_bonus() -> void:
+	await _wait(0.5)
+	_check(_trip.offer.size() == Boni.CHOICES, "kein Bonus angeboten")
+	if _trip.offer.is_empty():
+		return
+	await _picture("18-bonus")
+	var wanted := _trip.offer[0] if _trip.offer[0] != _trip.default_bonus() else _trip.offer[1]
+	await _click(_bonus_center(wanted))
+	_check(_trip.boni == ([wanted] as Array[StringName]), "Bonus nicht mitgenommen")
+
+
+## Kurt einstellen, Zug allein fahren lassen, Bericht lesen, Spielstand sichern.
+func _play_alone(stage: Stage) -> void:
+	print("Aufzieher, Sekunde %d" % (Time.get_ticks_msec() / 1000))
+	_scroll(MOUSE_BUTTON_WHEEL_UP, 4)
+	await _run_to_end()
+	_sim.buttons += 2_000
+	var patience := 0.0
+	while not stage.is_inside() and patience < 20.0:
+		await _wait(0.5)
+		patience += 0.5
+	await _wait(2.0)
+	await _click_button("Aufzieher")
+	await _wait(6.0)
+	_check(stage.active != null and stage.active.title == "Aufzieher", "Heizer nicht beim Aufzieher")
+	await _picture("40-kurt")
+	await _click_button("Kurt einstellen: 1.500 Knöpfe")
+	_check(_trip.has_winder(_sim), "Kurt nicht eingestellt")
+	await _click(_bonus_center(&"gramophone"))
+	_check(_trip.wishes[0] == &"gramophone", "Vorgabe nicht geändert")
+	await _wait(1.0)
+	await _picture("41-eingestellt")
+	var trips := _trip.trips_done
+	if _trip.phase == TripSim.Phase.WAITING:
+		await _skip_to(TripSim.Phase.DRIVING)
+	_check(_trip.departed_usec > 0, "Kurt fährt nicht los")
+	await _wait(3.0)
+	await _picture("42-kurt-schlaeft")
+	# Über Nacht minimiert: Der Zug fährt weiter, danach liegt die Zeitung da.
+	_main.skip(8 * 3600.0)
+	await _wait(1.0)
+	_check(_trip.trips_done >= trips + 20, "nachts nur %d Fahrten" % (_trip.trips_done - trips))
+	await _picture("43-nachtkurier")
+	_check(stage.scripted and not _trip.report.seen, "Bericht kommt nicht von selbst")
+	await _click_button("Weiter geht’s")
+	_check(_trip.report.seen and not stage.scripted, "Bericht lässt sich nicht weglegen")
+	await _click_button("Spielstand")
+	await _picture("44-spielstand")
+	_check(_buttons("Als Datei sichern").size() == 1 and _buttons("Aus Datei laden").size() == 1, "Menü für den Spielstand fehlt")
+	await _click_button("Spielstand")
+	_main._export("user://spieltest-kopie.json")
+	var copy := ModuleRegistry.create_simulation(1)
+	_check(SaveFile.read("user://spieltest-kopie.json", copy, 0.0) == SaveFile.Result.OK and copy.buttons == _sim.buttons, "Kopie des Spielstands stimmt nicht")
+	DirAccess.remove_absolute("user://spieltest-kopie.json")
+
+
+func _run_to_end() -> void:
+	while _trip.phase != TripSim.Phase.WAITING:
+		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
+		await process_frame
+		await process_frame
+
+
 func _skip_to(phase: TripSim.Phase) -> void:
 	# Langsame Rechner sind beim Warten manchmal von selbst schon dort.
 	if _trip.phase != phase:
@@ -290,6 +373,14 @@ func _click_button(text: String) -> void:
 func _card_center(id: String) -> Vector2:
 	var card: Button = _main.find_children(id, "Button", true, false)[0]
 	return root.get_final_transform() * card.get_global_rect().get_center()
+
+
+func _bonus_center(id: StringName) -> Vector2:
+	for button: Button in _main.find_children("*", "Button", true, false):
+		if button is BonusPanel.Card and button.id == id and button.is_visible_in_tree():
+			return _middle(button)
+	_check(false, "Bonus fehlt: %s" % id)
+	return Vector2.ZERO
 
 
 ## Mitte der sichtbaren Taste in Fensterpunkten.

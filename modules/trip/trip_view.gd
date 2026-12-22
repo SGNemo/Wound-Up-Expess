@@ -41,6 +41,10 @@ var _goal_label := Hud.label("", 20, Hud.CREAM)
 var _goal_bar := ProgressBar.new()
 var _route: RouteStrip
 var _route_label := Hud.label("", 20, Hud.CREAM)
+var _aboard_row := HBoxContainer.new()  ## Boni, die gerade mitfahren
+var _shown_boni: Array[StringName] = []
+var _bonus_panel := BonusPanel.new()
+var _bonus_props := BonusProps.new()
 
 
 func setup(sim: SimModule) -> void:
@@ -63,9 +67,11 @@ func setup(sim: SimModule) -> void:
 	stage.stirred.connect(_turn_heads)
 	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
 	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
+	stage.interior.add_child(_bonus_props)
 	_crowd = PlatformCrowd.new(simulation)
 	add_child(_crowd)
 	_remember()
+	_show_boni()
 	_seat_guests(true)
 
 
@@ -210,7 +216,14 @@ func _build_top() -> void:
 	rows.add_child(_route)
 	_route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_route_label)
+	_aboard_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_aboard_row.add_theme_constant_override("separation", 10)
+	_aboard_row.visible = false
+	rows.add_child(_aboard_row)
+	stage.hud.corner.add_theme_constant_override("separation", 8)
 	stage.hud.corner.add_child(plate)
+	stage.hud.corner.add_child(_bonus_panel)
+	_bonus_panel.chosen.connect(func(id: StringName) -> void: submitted.emit(&"trip", &"bonus", {"id": String(id)}))
 
 
 ## Leertaste: nur ein frischer Druck, sonst führe man beim Festhalten versehentlich los.
@@ -232,9 +245,10 @@ func refresh(delta: float) -> void:
 		_write_panel()
 	_update_top()
 	var ready := _trip.can_depart(simulation) and stage.hud.hidden_buttons == 0
-	if ready != _calling:
-		_calling = ready
-		stage.hud.set_calling(_station, ready)
+	var needed := ready and _trip.phase_end_usec == SimModule.NEVER
+	if needed != _calling:
+		_calling = needed
+		stage.hud.set_calling(_station, needed)
 	_depart_button.disabled = not ready
 	if maxf(stage.openness, stage.back_openness) > 0.0:
 		_move_guests(delta)
@@ -262,10 +276,35 @@ func _react() -> void:
 			stage.hud.announce("Die erste Abfahrt!" if first else "Abfahrt!", "%s an Bord" % _guests(_trip.guests.size()))
 			# Nah an der Lok: Der Schlüssel dreht sich, der Zug fährt an.
 			stage.play_shot(Vector3(7.6, 2.9, 10.6), 11.0 if first else 6.0)
+	_show_boni()
 	_furnish()
 	_seat_guests(maxf(stage.openness, stage.back_openness) <= 0.0)
 	_key.visible = not _trip.unlocked
 	_remember()
+
+
+func _show_boni() -> void:
+	var offer := _trip.offer
+	_bonus_panel.show_offer(offer, &"" if offer.is_empty() else _trip.default_bonus(), _trip.stops(simulation)[_trip.stop_index].name)
+	if _shown_boni == _trip.boni:
+		return
+	_shown_boni = _trip.boni.duplicate()
+	_bonus_props.show_boni(_shown_boni)
+	_aboard_row.visible = not _shown_boni.is_empty()
+	for old in _aboard_row.get_children():
+		old.queue_free()
+	for id in _shown_boni:
+		_aboard_row.add_child(BonusPanel.icon(id, 34))
+
+
+## Bleibt vom Angebot noch übrig, 1 bis 0: Es gilt bis zur Ankunft am nächsten Halt.
+func _offer_left() -> float:
+	var stop := _trip.stops(simulation)[_trip.stop_index]
+	var length := (stop.dwell_seconds + stop.leg_seconds) * 1e6
+	var left := float(_trip.phase_end_usec - simulation.now_usec)
+	if _trip.phase == TripSim.Phase.AT_STOP:
+		left += stop.leg_seconds * 1e6
+	return clampf(left / length, 0.0, 1.0)
 
 
 func _remember() -> void:
@@ -285,8 +324,9 @@ static func _moves(count: int, one: String, many: String) -> String:
 
 func _write_panel() -> void:
 	var waiting := _trip.phase == TripSim.Phase.WAITING
+	var plannable := _trip.can_plan(simulation)
 	_depart_button.visible = waiting
-	_route_row.visible = _trip.unlocked and waiting
+	_route_row.visible = _trip.unlocked and plannable
 	_rule_button.visible = _trip.unlocked
 	_rule_button.text = "Einstieg: nur wer sein Spiel findet" if _trip.only_fitting else "Einstieg: alle dürfen mit"
 	if not _trip.unlocked:
@@ -295,10 +335,14 @@ func _write_panel() -> void:
 	elif waiting:
 		_speech.text = "„%s, %s Knöpfe.%s“" % [_guests(_trip.guests_carried), Hud.number(_trip.last_income), _complaint()]
 		_depart_button.text = "Aufziehen und losfahren"
-	else:
+	elif not plannable:
 		_speech.text = "„Augen auf die Gäste. Die Knöpfe zähle ich am Ende der Fahrt.“"
+	elif _trip.planned_route != &"":
+		_speech.text = "„Gut, ab der nächsten Fahrt: %s. Kurt stellt die Weiche am Ziel.“" % _region.route(_trip.planned_route).name
+	else:
+		_speech.text = "„Wohin danach? Such dir was aus, Kurt stellt die Weiche am Ziel.“"
 	for route in _region.routes:
-		_cards[route.id].show_route(_demand(route), _places(), _fit(route), route.id == _trip.rush, _trip.records.get(route.id, -1), route.id == _trip.route)
+		_cards[route.id].show_route(_demand(route), _places(), _fit(route), route.id == _trip.rush, _trip.records.get(route.id, -1), route.id == _trip.next_route())
 
 	var games := _trip.games(simulation)
 	var plural := games.size() > 1
@@ -308,13 +352,18 @@ func _write_panel() -> void:
 		var button: Button = entry["button"]
 		var spot: int = entry["spot"]
 		(button.get_parent().get_parent() as Control).visible = spot < _trip.spots(simulation)
-		button.set_pressed_no_signal(_trip.tables[spot] == entry["game"])
+		button.set_pressed_no_signal(_trip.next_tables()[spot] == entry["game"])
 		# Nicht sperren: Eine gesperrte Taste zeigt nicht mehr, was dort steht.
-		button.mouse_filter = Control.MOUSE_FILTER_STOP if waiting else Control.MOUSE_FILTER_IGNORE
-		button.modulate.a = 1.0 if waiting else 0.6
-	var route := _region.route(_trip.route)
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if plannable else Control.MOUSE_FILTER_IGNORE
+		button.modulate.a = 1.0 if plannable else 0.6
+	var route := _region.route(_trip.next_route())
 	for hint in _table_hints:
-		hint.text = "%s: %s" % [route.name, _wishes(route)] if waiting else "Umbauen geht nur, wenn der Zug steht."
+		if not plannable:
+			hint.text = "Umbauen geht nur, wenn der Zug steht."
+		elif waiting:
+			hint.text = "%s: %s" % [route.name, _wishes(route)]
+		else:
+			hint.text = "%s: %s%s" % [route.name, _wishes(route), ". Kurt baut am Ziel um." if not _trip.planned_tables.is_empty() else ""]
 
 
 ## Was das Sparschwein nach der Fahrt zu meckern hat: der knappste Platz.
@@ -356,7 +405,8 @@ func _fit(route: Region.Route) -> float:
 func _places() -> Dictionary[StringName, float]:
 	var places: Dictionary[StringName, float] = {}
 	for spot in _trip.spots(simulation):
-		places[_trip.tables[spot]] = places.get(_trip.tables[spot], 0.0) + TripSim.SEATS
+		var game := _trip.next_tables()[spot]
+		places[game] = places.get(game, 0.0) + TripSim.SEATS
 	return places
 
 
@@ -391,9 +441,16 @@ func _update_top() -> void:
 		return
 	if not driving:
 		_route.show_lap(route, 0.0)
-		_set_text(_route_label, "Der Zug steht. Zieh ihn wieder auf!")
-		stage.hud.set_small_status("Zug steht")
+		if _trip.phase_end_usec == SimModule.NEVER:
+			_set_text(_route_label, "Der Zug steht. Zieh ihn wieder auf!")
+			stage.hud.set_small_status("Zug steht")
+		else:
+			var winding := ceili((_trip.phase_end_usec - simulation.now_usec) / 1e6)
+			_set_text(_route_label, "Kurt zieht auf, Abfahrt in 0:%02d" % winding)
+			stage.hud.set_small_status("Abfahrt 0:%02d" % winding)
 		return
+	if _bonus_panel.visible:
+		_bonus_panel.show_left(_offer_left())
 	var stops := _trip.stops(simulation)
 	var next := (_trip.stop_index + 1) % stops.size()
 	var left := ceili((_trip.phase_end_usec - simulation.now_usec) / 1e6)
