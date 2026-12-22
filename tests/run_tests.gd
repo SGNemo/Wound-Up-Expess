@@ -45,6 +45,7 @@ const TESTS: Array[StringName] = [
 	&"_test_necks",
 	&"_test_walks",
 	&"_test_tables_face_the_game",
+	&"_test_guest_reels_tell_the_truth",
 ]
 
 
@@ -1182,6 +1183,30 @@ func _test_tables_face_the_game() -> void:
 			var off := absf(rad_to_deg(angle_difference(deg_to_rad(table.turns[i]), atan2(way.x, way.z))))
 			_check(off < 25.0, "%s Platz %d sitzt %.0f Grad daneben" % [game, i, off])
 		table.free()
+
+
+## Die Gästeautomaten zeigen genau dann drei gleiche, wenn der Gast sich freut.
+func _test_guest_reels_tell_the_truth() -> void:
+	print("Walzen der Gästeautomaten")
+	var bank: Variant = ModuleRegistry.create_table(&"slot")
+	bank.build(0)
+	var strip: Array = bank.STRIP
+	for i in strip.size():
+		_check(strip[i] != strip[(i + 1) % strip.size()], "Auf dem Walzenband stehen zwei gleiche nebeneinander")
+	var wins := 0
+	for i in 600:
+		var seat := i % TripSim.SEATS
+		bank._draw_symbols(seat)
+		var shown := []
+		for reel in 3:
+			_check(bank._to[seat][reel] > bank._from[seat][reel], "Eine Walze läuft rückwärts")
+			shown.append(strip[posmod(-int(bank._to[seat][reel]), strip.size())])
+		bank._from[seat] = bank._to[seat]
+		var same: bool = shown[0] == shown[1] and shown[1] == shown[2]
+		_check(same == bank._wins[seat], "Walzen zeigen %s, Gewinn ist %s" % [shown, bank._wins[seat]])
+		wins += int(same)
+	_check(wins > 0 and wins < 600, "Gästeautomaten gewinnen immer oder nie")
+	bank.free()
 
 
 ## Knöpfe je Fahrt mit diesem Hausvorteil an allen Automaten und Roulettetischen.
