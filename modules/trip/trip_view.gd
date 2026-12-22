@@ -4,8 +4,9 @@ extends ModuleView
 const SPOTS: Array[float] = [1.17, 3.63, -0.75, 1.95, 4.65]  ## Mitte je Stellplatz im eigenen Waggon
 const AISLE_Z := 0.95
 const DOOR := Vector3(7.0, 0, AISLE_Z)
-const GUEST_SPEED := 1.9
-const ELBOW_ROOM := 0.62  ## so viel Abstand halten Gäste im Gang vom Heizer
+const AISLE := Vector2(0.45, 1.5)  ## Grenzen des Gangs in z
+const STOVE := Vector3(5.1, 0.75, -0.95)
+const STOVE_STAND := Vector3(5.05, 0, -0.15)
 
 var _trip: TripSim
 var _region: Region
@@ -372,7 +373,7 @@ func _players(spot: int) -> Array[Figure]:
 	var result: Array[Figure] = []
 	for i in TripSim.SEATS:
 		var seat := _seats[spot * TripSim.SEATS + i]
-		result.append(seat.figure if seat != null and seat.path.is_empty() else null)
+		result.append(seat.figure if seat != null and seat.walk == null else null)
 	return result
 
 
@@ -415,46 +416,115 @@ static func _set_text(target: Label, text: String) -> void:
 
 ## Gleicht die Figuren mit den Gästen der Simulation ab.
 func _seat_guests(at_once: bool) -> void:
+	var delay := 0.0
 	for i in _seats.size():
 		var seat := _seats[i]
 		if seat != null and not _trip.guests.has(seat.guest):
 			_seats[i] = null
-			seat.path = _way(seat.figure.position)
-			seat.path.reverse()
-			seat.path.pop_front()
-			seat.path.append(DOOR)
 			if at_once:
 				seat.figure.queue_free()
 			else:
-				_leaving.append(seat)
-	var delay := 0.0
+				_send_off(seat, delay)
+				delay += randf_range(0.2, 1.3)
+	delay = 0.4 * delay
+	var fresh: Array[Passenger] = []
 	for guest in _trip.guests:
 		if _seats[guest.seat] != null:
 			continue
-		var spot := guest.seat / TripSim.SEATS
-		var place := _tables[spot].seats[guest.seat % TripSim.SEATS] + Vector3(SPOTS[spot], 0, 0)
+		var table := _tables[guest.seat / TripSim.SEATS]
+		var number := guest.seat % TripSim.SEATS
 		var seat := Passenger.new()
 		seat.guest = guest
-		seat.turn = _tables[spot].turns[guest.seat % TripSim.SEATS]
+		seat.place = table.position + table.seats[number]
+		seat.turn = table.turns[number]
+		seat.stool = _has_stool(seat.place)
+		seat.entry = seat.place
+		if seat.stool:
+			# Man tritt schräg von hinten an den Hocker und setzt sich seitlich darauf.
+			var front := Vector3.BACK.rotated(Vector3.UP, deg_to_rad(seat.turn))
+			seat.entry += front * -0.3 + front.cross(Vector3.UP) * (0.27 if randf() < 0.5 else -0.27)
 		seat.figure = Figure.new(guest.type)
 		seat.figure.bored = not guest.happy
-		_home(spot).add_child(seat.figure)
-		if at_once:
-			seat.figure.position = place
-			seat.figure.heading = seat.turn
-			seat.figure.seated = _has_stool(place)
-		else:
-			seat.figure.position = DOOR
-			seat.path = _way(place)
-			seat.delay = delay
-			delay += 0.75
-			seat.figure.visible = false
-		seat.figure.settle()
+		seat.figure.focus = table.in_room(table.focuses[number])
+		seat.figure.ledge = table.ledges[number]
+		_home(guest.seat / TripSim.SEATS).add_child(seat.figure)
 		_seats[guest.seat] = seat
+		if at_once:
+			seat.figure.position = seat.place
+			seat.figure.heading = seat.turn
+			seat.figure.seated = seat.stool
+			seat.figure.settle()
+		else:
+			fresh.append(seat)
+	fresh.shuffle()
+	for i in fresh.size():
+		# Manche kommen zu zweit, dazwischen reißt die Schlange ab.
+		var mate := fresh[i - 1] if i > 0 and fresh[i - 1].mate == null and fresh[i - 1].figure.get_parent() == fresh[i].figure.get_parent() and randf() < 0.4 else null
+		delay += 0.25 if mate else randf_range(0.7, 2.0) if i > 0 else 0.2
+		_send_in(fresh[i], delay, mate)
 
 
 static func _has_stool(place: Vector3) -> bool:
 	return place.z > -1.2
+
+
+## Vom Durchgang zum Platz. Jeder hat seine Spur, und mancher lässt sich unterwegs Zeit.
+func _send_in(seat: Passenger, delay: float, mate: Passenger) -> void:
+	var figure := seat.figure
+	var lane := randf_range(0.7, 1.3)
+	if mate:
+		lane = mate.lane - 0.42 if mate.lane > 1.0 else mate.lane + 0.42
+		seat.mate = mate.figure
+		mate.mate = figure
+	seat.lane = lane
+	seat.greets = randf() < 0.45
+	figure.position = DOOR + Vector3(0, 0, lane - AISLE_Z)
+	figure.heading = -90.0
+	figure.visible = false
+	figure.settle()
+	var walk := Walk.new(figure, [], delay)
+	var errand := randf()
+	var front_wagon := figure.get_parent() == stage.interior
+	var here := seat.entry.x
+	if mate:
+		walk.hurry = mate.figure.cruise() / figure.cruise()
+	elif errand < 0.18 and front_wagon and not _seats.any(func(other: Passenger) -> bool: return other != null and other.at_stove):
+		seat.at_stove = true
+		walk.stops.append(Walk.Stop.new(Vector3(5.6, 0, lane)))
+		walk.pause(STOVE_STAND, randf_range(3.2, 5.0), STOVE, &"warm")
+	elif errand < 0.36:
+		# Bleibt hinter dem Durchgang stehen und schaut sich erst einmal um.
+		walk.pause(Vector3(randf_range(4.9, 5.9), 0, lane), randf_range(2.0, 4.0), Vector3(randf_range(1.0, 3.5), 1.5, -1.0), &"look_round")
+	elif errand < 0.5 and here < 4.0:
+		# Schaut im Vorbeigehen jemandem über die Schulter.
+		var x := randf_range(here + 0.6, 4.6)
+		walk.pause(Vector3(x, 0, 0.35), randf_range(1.6, 3.2), Vector3(x - 0.3, 1.2, -1.3))
+	else:
+		walk.hurry = randf_range(0.92, 1.18)
+	for stop in _way(seat, lane):
+		walk.stops.append(Walk.Stop.new(stop))
+	seat.walk = walk
+
+
+## Aufstehen, vom Hocker treten, hinaus.
+func _send_off(seat: Passenger, delay: float) -> void:
+	var figure := seat.figure
+	for side in 2:
+		figure.release(side)
+	figure.focus = Vector3.INF
+	figure.bored = false
+	seat.mate = null
+	seat.lane = randf_range(0.7, 1.35)
+	var stops: Array[Vector3] = []
+	if seat.walk == null:
+		stops = _way(seat, seat.lane)
+		stops.reverse()
+		if not seat.stool:
+			stops.pop_front()
+	stops.append(DOOR + Vector3(0, 0, seat.lane - AISLE_Z))
+	seat.walk = Walk.new(figure, stops, delay)
+	seat.walk.hurry = randf_range(0.95, 1.25)
+	_leaving.append(seat)
 
 
 ## Großer Gewinn am großen Automaten: Alle schauen hin, einer nach dem anderen.
@@ -465,20 +535,28 @@ func _turn_heads(place: Vector3, back: bool) -> void:
 
 
 ## Vom Gang zum Platz. Wer hinten am Tisch steht, geht außen herum.
-static func _way(place: Vector3) -> Array[Vector3]:
-	if _has_stool(place):
-		return [Vector3(place.x, 0, AISLE_Z), place]
-	var side := place.x + 1.32
-	return [Vector3(side, 0, AISLE_Z), Vector3(side, 0, place.z), place]
+static func _way(seat: Passenger, lane: float) -> Array[Vector3]:
+	if seat.stool:
+		return [Vector3(seat.entry.x + 0.35, 0, lane), seat.entry]
+	var side := seat.place.x + 1.32
+	return [Vector3(side + 0.2, 0, lane), Vector3(side, 0, -0.6), Vector3(side - 0.15, 0, seat.place.z), seat.place]
 
 
 func _move_guests(delta: float) -> void:
-	for i in _seats.size():
-		if _seats[i] != null and not _step(_seats[i], delta):
-			_seats[i].figure.heading = _seats[i].turn
-			_seats[i].figure.seated = _has_stool(_seats[i].figure.position)
+	var others: Array[Figure] = [stage.stoker]
+	for seats: Array[Passenger] in [_seats, _leaving]:
+		for seat in seats:
+			if seat != null:
+				others.append(seat.figure)
+	for seat in _seats:
+		if seat != null:
+			if seat.walk != null and not _step(seat, delta, others):
+				seat.walk = null
+				_welcome(seat)
+			if seat.walk == null:
+				_sit_down(seat)
 	for seat: Passenger in _leaving.duplicate():
-		if not _step(seat, delta):
+		if not _step(seat, delta, others):
 			seat.figure.queue_free()
 			_leaving.erase(seat)
 	for seats: Array[Passenger] in [_seats, _leaving]:
@@ -487,53 +565,62 @@ func _move_guests(delta: float) -> void:
 				seat.figure.advance(delta)
 
 
-## Liefert false, sobald der Weg zu Ende ist.
-func _step(seat: Passenger, delta: float) -> bool:
-	if seat.path.is_empty():
-		return false
-	seat.delay -= delta
-	if seat.delay > 0.0:
-		return true
+## Erst umdrehen, dann hinsetzen, dabei auf den Hocker rutschen.
+func _sit_down(seat: Passenger) -> void:
 	var figure := seat.figure
-	figure.visible = true
-	figure.seated = false
-	if not figure.is_up():
+	figure.heading = seat.turn
+	if seat.stool:
+		if absf(angle_difference(figure.rotation.y, deg_to_rad(seat.turn))) < 0.4:
+			figure.seated = true
+		figure.position = seat.entry.lerp(seat.place, figure.sit_share())
+
+
+## Wer schon sitzt, schaut manchmal kurz auf, wenn sich jemand dazusetzt.
+func _welcome(seat: Passenger) -> void:
+	seat.at_stove = false
+	var spot := seat.guest.seat / TripSim.SEATS
+	for player in _players(spot):
+		if player != null and player != seat.figure and player.is_settled() and randf() < 0.5:
+			player.stare(seat.entry + Vector3(0, 1.4, 0), randf_range(0.0, 0.7), randf_range(0.8, 1.6))
+
+
+## Liefert false, sobald der Weg zu Ende ist.
+func _step(seat: Passenger, delta: float, others: Array[Figure]) -> bool:
+	var figure := seat.figure
+	if seat.stool and seat.walk.delay <= 0.0 and not figure.is_up():
+		# Vom Hocker rutschen, bevor es losgeht.
+		figure.position = seat.entry.lerp(seat.place, figure.sit_share())
+	if not seat.walk.advance(delta, others, AISLE):
+		return false
+	if seat.walk.delay > 0.0:
 		return true
-	var at := figure.position - Vector3(0, 0, seat.dodge)
-	var way := seat.path[0] - at
-	# Das letzte Stück langsamer, damit niemand auf dem Punkt stehen bleibt.
-	seat.speed = move_toward(seat.speed, GUEST_SPEED if seat.path.size() > 1 else minf(GUEST_SPEED, 0.5 + 2.5 * way.length()), delta * 5.0)
-	at = at.move_toward(seat.path[0], seat.speed * delta)
-	var dodge := move_toward(seat.dodge, _dodge(at, figure.get_parent()), 1.6 * delta)
-	if way.length_squared() > 0.0001:
-		figure.heading = rad_to_deg(atan2(way.x, way.z + (dodge - seat.dodge) / delta * 0.6))
-	seat.dodge = dodge
-	figure.position = at + Vector3(0, 0, dodge)
-	if at.is_equal_approx(seat.path[0]) and (seat.path.size() > 1 or is_zero_approx(dodge)):
-		seat.path.pop_front()
+	figure.visible = true
+	if seat.greets and figure.is_walking() and stage.stoker.get_parent() == figure.get_parent():
+		var way := stage.stoker.position - figure.position
+		if way.length() < 1.7 and way.dot(Vector3.BACK.rotated(Vector3.UP, figure.rotation.y)) > 0.5:
+			seat.greets = false
+			figure.perform(&"greet")
+			figure.watch(stage.stoker.face(), 1.3)
+	if is_instance_valid(seat.mate) and seat.mate.is_walking() and figure.is_walking() and seat.mate.position.distance_to(figure.position) < 1.3:
+		# Zu zweit: einer erzählt, der andere hört zu, dann umgekehrt.
+		if sin(_clock * 1.3 + seat.lane * 9.0) > -0.2:
+			figure.watch(seat.mate.face(), 0.2)
 	return true
-
-
-## Wie weit jemand im Gang zur Seite geht, damit er am Heizer vorbeikommt.
-func _dodge(at: Vector3, room: Node) -> float:
-	var stoker := stage.stoker
-	if stoker.get_parent() != room or absf(at.z - AISLE_Z) > 0.05 or absf(at.x - stoker.position.x) > 1.15:
-		return 0.0
-	# Dort vorbei, wo mehr Platz ist.
-	var side := -1.0 if stoker.position.z > (Stage.WALK_Z.x + Stage.WALK_Z.y) / 2.0 else 1.0
-	var beside := stoker.position.z + side * ELBOW_ROOM
-	return minf(beside - at.z, 0.0) if side < 0.0 else maxf(beside - at.z, 0.0)
 
 
 class Passenger:
 	extends RefCounted
 	var guest: TripSim.Guest
 	var figure: Figure
+	var place: Vector3
+	var entry: Vector3  ## hier steht er neben dem Hocker
+	var stool := false
 	var turn := 0.0
-	var path: Array[Vector3] = []
-	var delay := 0.0
-	var speed := 0.0
-	var dodge := 0.0  ## Ausweichen quer zum Gang
+	var walk: Walk  ## null = am Platz
+	var lane := 0.0
+	var mate: Figure  ## mit wem er zusammen einsteigt
+	var greets := false
+	var at_stove := false
 
 
 ## Strecke als Linie mit Halten, darauf der Zug.

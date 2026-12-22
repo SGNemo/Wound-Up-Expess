@@ -4,7 +4,7 @@ extends Node3D
 ## Zeigt nur, was TripSim schon entschieden hat. Die Wege liegen in Bahnsteig-Koordinaten.
 
 const SIZE := 0.28  ## Figuren im Maß des Waggons
-const SPEED := 0.85
+const HURRY := 1.5  ## der Zug wartet nicht ewig
 const INSIDE := Vector3(0, 0, -0.65)  ## von der Bahnsteigkante bis zwischen die Waggons
 const DOORS: Array[float] = [2.82, 7.45]  ## Stirntüren der beiden Waggons, so weit hinter dem Haltepunkt der Lok
 const STALE_SECONDS := 4.0  ## ältere Ankünfte zeigt niemand mehr nach
@@ -27,8 +27,12 @@ func refresh(delta: float) -> void:
 	if _simulation.revision != _seen_revision:
 		_seen_revision = _simulation.revision
 		_react()
+	var crowd: Array[Figure] = []
+	for walkers: Array[Walker] in [_waiting, _moving]:
+		for walker in walkers:
+			crowd.append(walker.figure)
 	for walker: Walker in _moving.duplicate():
-		if not _step(walker, delta):
+		if not walker.walk.advance(delta, crowd):
 			walker.figure.queue_free()
 			_moving.erase(walker)
 	for walkers: Array[Walker] in [_waiting, _moving]:
@@ -81,8 +85,8 @@ func _swap(plan: Dictionary, lead: float, queue: Array[Walker], boarded: Array, 
 		walker.figure.heading = 0.0
 		walker.figure.settle()
 		_send_home(walker, delay)
-		walker.path.push_front(door)
-		delay += 0.7
+		walker.walk.stops.push_front(Walk.Stop.new(door))
+		delay += randf_range(0.45, 1.0)
 	for i in boarded.size():
 		var guest: TripSim.Guest = boarded[i]
 		var walker: Walker = null
@@ -95,9 +99,9 @@ func _swap(plan: Dictionary, lead: float, queue: Array[Walker], boarded: Array, 
 		else:
 			walker = _place(guest.type, plan, _spot(plan, i))
 		var door := _door(plan, lead, guest)
-		walker.path = [door + Vector3(0, 0, 0.3), door, door + INSIDE]
-		walker.delay = delay
-		delay += 0.5
+		walker.walk = Walk.new(walker.figure, [door + Vector3(0, 0, 0.3), door, door + INSIDE], delay)
+		walker.walk.hurry = HURRY
+		delay += randf_range(0.3, 0.75)
 		_moving.append(walker)
 	for walker in queue:
 		_send_home(walker, delay)
@@ -135,24 +139,10 @@ func _place(type: StringName, plan: Dictionary, at: Vector3) -> Walker:
 func _send_home(walker: Walker, delay: float) -> void:
 	var half: float = walker.plan["length"] / 2.0
 	var middle := StationWorks.NEAR + StationWorks.DEEP / 2.0
-	walker.path = [Vector3(clampf(walker.figure.position.x, -half, half), StationWorks.TOP, middle), Vector3(-half, StationWorks.TOP, middle), Vector3(-half - 0.8, 0, middle), Vector3(-half - 1.8, 0, middle)]
-	walker.delay = delay
+	var lane := middle + randf_range(-0.12, 0.12)
+	walker.walk = Walk.new(walker.figure, [Vector3(clampf(walker.figure.position.x, -half, half), StationWorks.TOP, lane), Vector3(-half, StationWorks.TOP, lane), Vector3(-half - 0.8, 0, lane), Vector3(-half - 1.8, 0, lane)], delay)
+	walker.walk.hurry = randf_range(1.0, HURRY)
 	_moving.append(walker)
-
-
-## Liefert false, sobald der Weg zu Ende ist.
-func _step(walker: Walker, delta: float) -> bool:
-	walker.delay -= delta
-	if walker.delay > 0.0:
-		return true
-	var figure := walker.figure
-	var way := walker.path[0] - figure.position
-	figure.position = figure.position.move_toward(walker.path[0], SPEED * delta)
-	if Vector2(way.x, way.z).length() > 0.01:
-		figure.heading = rad_to_deg(atan2(way.x, way.z))
-	if figure.position.is_equal_approx(walker.path[0]):
-		walker.path.pop_front()
-	return not walker.path.is_empty()
 
 
 class Walker:
@@ -160,5 +150,4 @@ class Walker:
 	var type: StringName
 	var plan: Dictionary
 	var figure: Figure
-	var path: Array[Vector3] = []
-	var delay := 0.0
+	var walk: Walk

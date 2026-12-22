@@ -13,7 +13,10 @@ const ROUND := 5.0
 const WIN_CHANCE := 0.3
 const LEVER := Vector3(0.37, 1.02, 0.12)  ## vor der Rückwand, Seite je Platz
 const LEVER_LENGTH := 0.27
+const SEAT_Z := -0.9
+const COUNTER := Vector2(-1.34, 0.805)  ## vordere Kante, z und Höhe
 
+var _clock := 0.0
 var _screens: Array[MeshInstance3D] = []
 var _levers: Array[Node3D] = []
 var _sides: Array[float] = []
@@ -50,17 +53,26 @@ func build(variant: int) -> void:
 		_levers.append(lever)
 		_sides.append(side)
 		_begins.append(INF)
-		bank.prop(STOOL, Vector3(x, 0.02, -0.8), Vector3(0, look * 37, 0), 0.82)
+		bank.prop(STOOL, Vector3(x, 0.02, SEAT_Z), Vector3(0, look * 37, 0), 0.82)
 		var screen := Shapes.box(self, Vector3(0.4, 0.26, 0.02), _off, Vector3(x, 1.22, WALL_Z + 0.13), crooked)
 		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		screen.layers = Patina.INSIDE_LAYER
 		_screens.append(screen)
-		seats.append(Vector3(x, 0, -0.8))
-		turns.append(112.0 + (look % 2) * 136.0)
+		seats.append(Vector3(x, 0, SEAT_Z))
+		turns.append(180.0 + [-13.0, 7.0, 15.0, -5.0][look % 4])
+		focuses.append(screen.position)
+		ledges.append(Vector2(SEAT_Z - COUNTER.x, COUNTER.y))
+	neighbours = [Vector2i(0, 1), Vector2i(1, 2)]
 	bank.build(self)
 
 
+func _is_idle(seat: int) -> bool:
+	return _begins[seat] == INF or _begins[seat] > _clock
+
+
 func refresh(clock: float, players: Array[Figure]) -> void:
+	_clock = clock
+	mingle(clock, players)
 	for i in _screens.size():
 		var player := players[i]
 		_screens[i].material_override = _off if player == null else _on
@@ -70,6 +82,8 @@ func refresh(clock: float, players: Array[Figure]) -> void:
 			continue
 		if _begins[i] == INF:
 			_begins[i] = clock + randf_range(0.5, 4.0)
+		if is_chatting(i):
+			_begins[i] = maxf(_begins[i], clock + 0.4)  # erst reden, dann weiterspielen
 		_play(i, clock - _begins[i], clock, player)
 
 
@@ -78,6 +92,7 @@ func _play(i: int, now: float, clock: float, player: Figure) -> void:
 	_levers[i].rotation.x = 0.95 * pull
 	var hand := 0 if _sides[i] > 0.0 else 1
 	if now < 0.0:
+		player.release(hand)
 		# Wer gerade raucht oder trinkt, lässt sich Zeit.
 		if now > -0.1 and player.is_acting():
 			_begins[i] = clock + 0.6
