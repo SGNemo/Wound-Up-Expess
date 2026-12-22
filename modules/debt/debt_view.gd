@@ -2,7 +2,7 @@ extends ModuleView
 ## Der Schuldschein hängt über dem Sparschwein am Heizrohr. Jede Rate bekommt einen Stempel, nach
 ## der letzten hängt dort der Zugbrief im Messingrahmen.
 
-const SPOT := Vector3(6.42, 2.2, -1.52)
+const SPOT := Vector3(9.92, 2.2, -1.52)
 const PAPER := Vector2(0.62, 0.82)
 
 var _debt: DebtSim
@@ -20,8 +20,8 @@ var _pay := Hud.button("", true)
 func setup(sim: SimModule) -> void:
 	_debt = sim
 	_station = Station.new({
-		"title": "Schuldschein", "icon": Hud.Icon.PAPER, "range_x": Vector2(6.0, 6.6), "stand": Vector2(6.1, 0.5), "facing": 170.0,
-		"camera_from": Vector3(5.7, 2.7, 4.4), "camera_at": Vector3(6.05, 1.3, -1.0),
+		"title": "Schuldschein", "icon": Hud.Icon.PAPER, "range_x": Vector2(9.5, 10.1), "stand": Vector2(9.6, 0.5), "facing": 170.0,
+		"camera_from": Vector3(9.2, 2.7, 4.4), "camera_at": Vector3(9.55, 1.3, -1.0),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": _debt.is_known(simulation),
 	})
 	stage.stations.append(_station)

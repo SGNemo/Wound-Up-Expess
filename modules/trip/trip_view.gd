@@ -62,14 +62,14 @@ func setup(sim: SimModule) -> void:
 	_build_piggy()
 	_build_top()
 	_station = Station.new({
-		"title": "Sparschwein", "icon": Hud.Icon.PIGGY, "range_x": Vector2(4.75, 9.0), "stand": Vector2(4.85, 0.7), "facing": 105.0,
-		"camera_from": Vector3(5.3, 2.9, 6.0), "camera_at": Vector3(5.5, 0.85, -0.4),
+		"title": "Sparschwein", "icon": Hud.Icon.PIGGY, "range_x": Vector2(8.25, 12.0), "stand": Vector2(8.35, 0.7), "facing": 105.0,
+		"camera_from": Vector3(8.8, 2.9, 6.0), "camera_at": Vector3(9.0, 0.85, -0.4),
 		"panel": _build_panel(), "primary": _press_depart,
 	})
 	stage.stations.append(_station)
 	stage.stirred.connect(_people_aboard.turn_heads)
 	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
-	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
+	_add_table_station("Tische hinten", Vector2(-2.35, 5.9), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
 	stage.interior.add_child(_bonus_props)
 	for spot in TripSim.MAX_SPOTS:
 		var sign := EdgeSign.new()
@@ -122,14 +122,14 @@ func _build_tarp(spot: int) -> Node3D:
 
 
 func _build_piggy() -> void:
-	var corner := Vector3(6.15, 0, -1.05)
+	var corner := Vector3(9.65, 0, -1.05)
 	var pedestal := TinMesh.new()
 	pedestal.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(0, 0.02, 0), Vector3(0, 4, 0), 1.5)
 	pedestal.box(Vector3(1.2, 0.05, 0.8), Color(0.34, 0.24, 0.17), Vector3(0, 0.56, 0.02), Vector3(0, -3, 0), TinMesh.Finish.WOOD)
 	pedestal.build(stage.interior, corner)
 	Figures.piggy_bank().build(stage.interior, corner + Vector3(0, 0.58, 0), -32.0)
 	_key = Node3D.new()
-	_key.position = Vector3(5.75, 0, -0.05)
+	_key.position = Vector3(9.25, 0, -0.05)
 	stage.interior.add_child(_key)
 	Figures.key().build(_key, Vector3(0, 0.12, 0), 20.0).scale = Vector3.ONE * 1.2
 

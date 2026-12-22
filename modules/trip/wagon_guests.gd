@@ -7,11 +7,13 @@ extends RefCounted
 ## Gelaufen wird nur im offenen Waggon. Im geschlossenen steht jeder gleich an seinem Ziel.
 
 const AISLE_Z := 0.95
-const AISLE := Vector2(0.45, 1.5)  ## Grenzen des Gangs in z
-const DOOR := Vector3(7.0, 0, AISLE_Z)  ## Einstieg, vom zweiten Waggon aus auch der Weg nach vorn
-const BACK_DOOR := Vector3(-7.0, 0, AISLE_Z)  ## vom ersten Waggon in den zweiten
-const STOVE := Vector3(5.1, 0.75, -0.95)
-const STOVE_STAND := Vector3(5.05, 0, -0.15)
+const AISLE := Vector2(0.45, 1.65)  ## Grenzen des Gangs in z
+const DOOR := Vector3(10.5, 0, AISLE_Z)  ## Einstieg, vom zweiten Waggon aus auch der Weg nach vorn
+const BACK_DOOR := Vector3(-10.5, 0, AISLE_Z)  ## vom ersten Waggon in den zweiten
+const STOVE := Vector3(8.6, 0.75, -0.95)
+const STOVE_STAND := Vector3(8.55, 0, -0.15)
+const BIG_SLOT := Vector3(-4.8, 1.4, -1.0)
+const SLOT_WATCH := Vector3(-3.55, 0, 0.45)  ## von hier sieht man dem Heizer am großen Automaten zu
 const BAR_STANDS: Array[Vector3] = [Vector3(-1.15, 0, -0.08), Vector3(-2.3, 0, -0.08)]
 const KEEPER := Vector3(-1.7, 1.45, -1.37)  ## da steht ungefähr die Ratte
 
@@ -201,7 +203,7 @@ func _choose(one: Passenger, back: bool, lounge := false) -> GuestSpot:
 ## Ist der Waggon voll, dann im anderen. Plätze gibt es immer mindestens so viele wie Gäste.
 func _anywhere(one: Passenger, back: bool) -> GuestSpot:
 	var spot := _choose(one, back)
-	return spot if spot != null else _choose(one, not back)
+	return spot if spot != null or not _stage.has_back else _choose(one, not back)
 
 
 func _likes(one: Passenger, spot: GuestSpot) -> bool:
@@ -362,13 +364,16 @@ func _dawdle(one: Passenger, walk: Walk) -> void:
 	if not one.back and luck < 0.14 and not _aboard.any(func(other: Passenger) -> bool: return other.aim.is_equal_approx(STOVE_STAND)):
 		one.aim = STOVE_STAND
 		walk.pause(STOVE_STAND, randf_range(4.5, 6.5), STOVE, &"warm")
+	elif not one.back and luck < 0.4 and _stage.active != null and _stage.active.title == "Automat" and not _aboard.any(func(other: Passenger) -> bool: return other.aim.is_equal_approx(SLOT_WATCH)):
+		one.aim = SLOT_WATCH
+		walk.pause(SLOT_WATCH, randf_range(6.0, 10.0), BIG_SLOT, &"" if one.figure.carry != &"" else &"lean_in")
 	elif luck < 0.3:
 		var others := _spots.filter(func(spot: GuestSpot) -> bool: return spot.back == one.back and spot.number == 1 and absf(spot.place.x - one.figure.position.x) > 1.3)
 		if not others.is_empty():
 			var x: float = others.pick_random().place.x + randf_range(-0.3, 0.3)
 			walk.pause(Vector3(x, 0, 0.42), randf_range(4.0, 7.0), Vector3(x, 1.1, -1.0), [&"", &"nod", &"scratch", &"laugh"].pick_random() if one.figure.carry == &"" else &"")
 	elif luck < 0.42 and one.figure.carry == &"":
-		var x := clampf(one.figure.position.x + (1.0 if randf() < 0.5 else -1.0) * randf_range(1.2, 2.4), -2.6, 5.2)
+		var x := clampf(one.figure.position.x + (1.0 if randf() < 0.5 else -1.0) * randf_range(1.6, 4.5), -8.5, 8.7)
 		var there := Vector3(x, 0, one.lane)
 		walk.pause(there, randf_range(3.8, 5.0), there + Vector3(randf_range(-1.0, 1.0), 1.4, 2.0), [&"stretch", &"tie_shoe", &"neck_roll", &"look_round"].pick_random())
 
@@ -573,6 +578,8 @@ func _set_entry(one: Passenger) -> void:
 		if front.z > 0.7 and spot.place.z < -1.2:
 			# Zwischen Tisch und Rückwand: außen um die Nachbarn herum, von der Seite an den Hocker.
 			var side := signf(one.figure.position.x - spot.place.x)
+			if absf(spot.place.x + side * 1.3) > 10.3:
+				side = -side  # dort ist die Stirnwand
 			one.entry = spot.place + Vector3(side * 0.42, 0, 0)
 			spot.way = [Vector3(spot.place.x + side * 1.3, 0, AISLE_Z), Vector3(spot.place.x + side * 1.25, 0, spot.place.z)]
 	one.place = spot.place
@@ -638,7 +645,7 @@ func _send_in(one: Passenger, delay: float, mate: Passenger) -> void:
 		walk.hurry = mate.figure.cruise() / figure.cruise()
 	elif luck < 0.2:
 		# Bleibt hinter dem Durchgang stehen und schaut sich erst einmal um.
-		walk.pause(Vector3(DOOR.x - randf_range(1.1, 2.1), 0, one.lane), randf_range(2.0, 4.0), Vector3(randf_range(1.0, 3.5), 1.5, -1.0), &"look_round")
+		walk.pause(Vector3(DOOR.x - randf_range(1.1, 2.1), 0, one.lane), randf_range(2.0, 4.0), Vector3(randf_range(4.0, 7.0), 1.5, -1.0), &"look_round")
 	elif luck < 0.4:
 		_dawdle(one, walk)
 	else:

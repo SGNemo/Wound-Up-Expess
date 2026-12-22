@@ -4,14 +4,15 @@ extends ModuleView
 const RAIL_TOP := 0.2
 const GAUGE := 0.84
 const WHEEL_RADIUS := 0.2
-const COUPLER_OVERHANGS: Array[float] = [1.02, 0.78, 0.78]  ## vom Drehpunkt bis zum Kupplungshaken
+const COUPLER_OVERHANGS: Array[float] = [1.02, 0.96, 0.96]  ## vom Drehpunkt bis zum Kupplungshaken
 const COUPLER_HEIGHT := 0.46
 const SLEEPER_SPACING := 0.62
 const TRACK_SECTIONS := 10
 const INTERIOR_SCALE := 0.28
 const WAGON_FLOOR := 0.47
-const WAGON_LENGTH := 4.2
-const WAGON_WIDTH := 1.26
+const WAGON_LENGTH := Works.LENGTH
+const WAGON_WIDTH := Works.WIDTH
+const BACK := -2.05  ## Rückwand des Innenraums in Figurengröße
 const WALL_TOP := 1.66
 const WINDUP_TURNS := 4.0
 
@@ -25,7 +26,7 @@ const TIER_NEWS: Array[Array] = [
 const SIGNS: Array[String] = ["CASINO", "ROULETTE"]
 const DEAD_LETTERS: Array[Array] = [[1, 4], [4], []]
 const COATS: Array[Color] = [Color(0.47, 0.13, 0.11), Color(0.17, 0.25, 0.21)]  ## Weinrot, dunkles Grün
-const NAILED: Array[Array] = [[1, 5], [2, 3]]  ## vernagelte Fenster
+const NAILED: Array[Array] = [[1, 5, 9], [2, 3, 8]]  ## vernagelte Fenster
 const SHELLS: Array[Patina.Use] = [Patina.Use.SHELL, Patina.Use.SHELL_BACK]
 
 const IRON := Color(0.33, 0.3, 0.28)
@@ -257,8 +258,8 @@ func _build_wagon(index: int) -> Node3D:
 	_build_sign(index)
 	var chain := TinMesh.new()
 	for side: float in [-1.0, 1.0]:
-		for i in 34:
-			chain.sphere(0.02, Color(1.0, 0.7, 0.35), Vector3(side * (WAGON_WIDTH / 2.0 + 0.045), WALL_TOP - 0.02 - 0.05 * absf(sin(i * PI / 6.0)), (i - 16.5) * WAGON_LENGTH / 34.0), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
+		for i in 50:
+			chain.sphere(0.02, Color(1.0, 0.7, 0.35), Vector3(side * (WAGON_WIDTH / 2.0 + 0.045), WALL_TOP - 0.02 - 0.05 * absf(sin(i * PI / 6.0)), (i - 24.5) * WAGON_LENGTH / 50.0), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
 	_add_part(chain.build(shell, Vector3.ZERO, 0.0, use), 2, 2)
 
 	_interiors.append(_build_interior(body, index))
@@ -275,7 +276,7 @@ func _build_wagon(index: int) -> Node3D:
 ## Leuchtbuchstaben auf dem Dach. Anfangs sind zwei davon tot.
 func _build_sign(index: int) -> void:
 	var text := SIGNS[index]
-	var gap := minf(0.37, 2.3 / text.length())
+	var gap := minf(0.42, 3.0 / text.length())
 	var letters: Array[Label3D] = []
 	for side: float in [1.0, -1.0]:
 		for i in text.length():
@@ -315,17 +316,18 @@ func _add_patches(parent: Node3D, make: Callable, use: Patina.Use) -> void:
 ## Im Innenraum zeigt +X zur Lok und +Z zur offenen Seite, Maße in Figurengröße.
 func _build_interior(body: Node3D, index: int) -> Node3D:
 	var interior := Node3D.new()
-	interior.position.y = WAGON_FLOOR
+	# Die Rückwand liegt fest, breiter wird der Waggon zur offenen Seite hin.
+	interior.position = Vector3(-WAGON_WIDTH / 2.0 + (0.2 - BACK) * INTERIOR_SCALE, WAGON_FLOOR, 0)
 	interior.rotation_degrees.y = 90.0
 	interior.scale = Vector3.ONE * INTERIOR_SCALE
 	body.add_child(interior)
 	var half := WAGON_LENGTH / 2.0 / INTERIOR_SCALE - 0.12
-	var back := -WAGON_WIDTH / 2.0 / INTERIOR_SCALE + 0.2
+	var back := BACK
 	var random := RandomNumberGenerator.new()
 	random.seed = 5 + index
 	var room := TinMesh.new()
 	var nailed := TinMesh.new()
-	Works.interior(room, nailed, half, back, random, COATS[1 - index], index == 0)
+	Works.interior(room, nailed, half, back, WAGON_WIDTH / INTERIOR_SCALE + BACK - 0.4, random, COATS[1 - index], index == 0)
 	TinMesh.place_mesh(interior, room.mesh())
 	_add_part(nailed.build(interior), 0, 0)
 	_add_patches(interior, Works.interior_patches.bind(back), Patina.Use.INSIDE)
@@ -341,21 +343,21 @@ func _build_interior(body: Node3D, index: int) -> Node3D:
 ## Der zweite Waggon stand lange auf dem Abstellgleis. Den Rest bringen Roulette und Stellplätze mit.
 func _furnish_back(interior: Node3D, back: float) -> void:
 	var junk := TinMesh.new()
-	junk.prop(preload("res://app/props/barrel_02.res"), Vector3(-7.0, 0.02, 1.2), Vector3(0, 40, 0), 0.75, Color(1.6, 0.7, 0.3))
+	junk.prop(preload("res://app/props/barrel_02.res"), Vector3(-10.5, 0.02, 1.95), Vector3(0, 40, 0), 0.75, Color(1.6, 0.7, 0.3))
 	_add_part(junk.build(interior), 0, 0)
 	_lay_carpets(interior, back)
 
 
 func _furnish(interior: Node3D, back: float) -> void:
 	var junk := TinMesh.new()
-	junk.prop(preload("res://app/props/wooden_crate_02.res"), Vector3(-6.7, 0.02, 0.35), Vector3(0, 75, 0), 0.9)
-	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(6.75, 0.02, 0.05), Vector3(0, 20, 0), 0.7)
-	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(-7.05, 0.12, 1.25), Vector3(84, 0, 0), 0.9)
-	junk.prop(preload("res://app/props/small_oil_can_01.res"), Vector3(-6.7, 0.5, 0.35), Vector3(0, 30, 0), 1.1)
+	junk.prop(preload("res://app/props/wooden_crate_02.res"), Vector3(9.0, 0.02, 2.5), Vector3(0, 8, 0), 0.9)
+	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(10.4, 0.02, 0.1), Vector3(0, 20, 0), 0.7)
+	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(-10.6, 0.12, 1.95), Vector3(84, 0, 0), 0.9)
+	junk.prop(preload("res://app/props/small_oil_can_01.res"), Vector3(9.0, 0.5, 2.5), Vector3(0, 30, 0), 1.1)
 	_add_part(junk.build(interior), 0, 0)
 	var stove := TinMesh.new()
-	stove.prop(preload("res://app/props/barrel_stove.res"), Vector3(5.1, 0.02, back + 0.62), Vector3(0, -20, 0))
-	stove.cylinder(0.085, 0.085, 2.4, IRON, Vector3(5.1, 2.0, back + 0.5), Vector3(0, 0, 1.5), Finish.LACQUER, 12)
+	stove.prop(preload("res://app/props/barrel_stove.res"), Vector3(8.6, 0.02, back + 0.62), Vector3(0, -20, 0))
+	stove.cylinder(0.085, 0.085, 2.4, IRON, Vector3(8.6, 2.0, back + 0.5), Vector3(0, 0, 1.5), Finish.LACQUER, 12)
 	stove.build(interior)
 	_lay_carpets(interior, back)
 
@@ -365,24 +367,30 @@ func _decorate(interior: Node3D, index: int, half: float, back: float) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = 11 + index
 	var fixed := Decor.end_walls(index, half, random)
-	for part: Array in ([[-7.1, -3.5], [-0.3, 4.3]] if index == 0 else [[-2.7, 2.2], [2.7, 7.0]]):
+	for part: Array in ([[-10.6, -8.6], [-0.3, 7.7]] if index == 0 else [[-10.5, -7.2], [-2.7, 2.2], [2.7, 8.8]]):
 		fixed.merge(Decor.rack(part[0], part[1], back, random), Vector3.ZERO)
 	fixed.merge(Decor.foreground(index), Vector3.ZERO)
 	if index == 1:
 		Decor.gramophone(fixed, Vector3(-2.15, 0.02, back + 0.5), 14.0)
 	fixed.build(interior)
+	Lounge.stools(index).build(interior)
+	for place in Lounge.PLACES:
+		if int(place["back"]) == index:
+			stage.guest_spots.append(GuestSpot.from(place))
+	for tier in TIERS.size():
+		_add_part(Lounge.tables(index, tier).build(interior), tier, tier)
 	_add_part(Decor.litter(index).build(interior), 0, 1)
 	var hung := TinMesh.new()
-	for spot: Array in ([[-0.35, 0], [2.4, 1]] if index == 0 else [[-2.6, 2], [0.6, 0], [3.3, 1]]):
+	for spot: Array in ([[-0.35, 0], [2.4, 1], [6.6, 2], [-9.75, 1]] if index == 0 else [[-2.6, 2], [0.6, 0], [3.3, 1], [7.6, 0], [-8.6, 2]]):
 		Decor.picture(hung, Vector3(spot[0], 1.68, back + 0.2), Vector2(0.62, 0.78), Vector3(-6, 0, 0), spot[1], true)
 	_add_part(hung.build(interior), 1, 2)
-	var rich := Decor.drapes(half, back, [Vector2(-3.0, -0.6), Vector2(5.0, 6.4)] if index == 0 else [Vector2(5.4, 7.4)])
-	for x: float in ([-0.35, 2.4, 4.2] if index == 0 else [-2.6, 0.6, 3.3, 5.6]):
+	var rich := Decor.drapes(half, back, [Vector2(-4.4, -0.6), Vector2(8.4, 10.0)] if index == 0 else [Vector2(8.9, 10.9)])
+	for x: float in ([-9.75, -0.35, 2.4, 4.9, 6.6] if index == 0 else [-8.6, -2.6, 0.6, 3.3, 7.6]):
 		Decor.sconce(rich, Vector3(x, 2.62, back + 0.14))
-	for x: float in ([-3.4] if index == 0 else [-7.0, 0.6]):
+	for x: float in ([7.95, -0.15] if index == 0 else [-10.5, 0.6, 6.05]):
 		Decor.palm(rich, Vector3(x, 0.02, back + 0.5))
 	_add_part(rich.build(interior), 2, 2)
-	var straps := Decor.straps(-6.4, 6.4).build(interior, Vector3(0, 3.3, -1.0))
+	var straps := Decor.straps(-10.0, 10.0).build(interior, Vector3(0, 3.3, -1.0))
 	straps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_straps.append(straps)
 
@@ -402,15 +410,15 @@ func _lay_carpets(interior: Node3D, back: float) -> void:
 			worn.box(Vector3(0.1, 0.01, 0.02), Color(0.5, 0.42, 0.3), Vector3(0.6 + e, 0.033, 0.38 + i * 0.04 - e * 0.0226), turn, Finish.CLOTH)
 	_add_part(worn.build(interior), 0, 1)
 	var runner := TinMesh.new()
-	runner.box(Vector3(14.4, 0.02, 1.5), Color(0.3, 0.035, 0.055), Vector3(0, 0.035, 0.95), Vector3.ZERO, Finish.VELVET)
+	runner.box(Vector3(21.4, 0.02, 1.5), Color(0.3, 0.035, 0.055), Vector3(0, 0.035, 0.95), Vector3.ZERO, Finish.VELVET)
 	for z: float in [0.26, 1.64]:
-		runner.box(Vector3(14.4, 0.024, 0.05), Figures.BRASS, Vector3(0, 0.035, z), Vector3.ZERO, Finish.METAL)
-	for i in 70:
-		runner.sphere(0.035, Color(1.0, 0.7, 0.36), Vector3((i - 34.5) * 0.208, 3.05 - 0.08 * absf(sin(i * PI / 7.0)), back + 0.16), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
+		runner.box(Vector3(21.4, 0.024, 0.05), Figures.BRASS, Vector3(0, 0.035, z), Vector3.ZERO, Finish.METAL)
+	for i in 104:
+		runner.sphere(0.035, Color(1.0, 0.7, 0.36), Vector3((i - 51.5) * 0.208, 3.05 - 0.08 * absf(sin(i * PI / 7.0)), back + 0.16), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 6)
 	_add_part(runner.build(interior), 2, 2)
 
 
-const LAMPS: Array[Array] = [[-2.75, 1.6, 5.35], [-0.75, 1.95, 4.65]]
+const LAMPS: Array[Array] = [[-9.75, -2.75, 1.6, 6.6], [-8.6, -0.75, 3.3, 7.6]]
 const LAMP_Z := -0.15
 
 
@@ -436,7 +444,7 @@ func _light_interior(interior: Node3D, index: int) -> void:
 		spot.position = at + Vector3(0, -1.0, 0.35)
 		spot.rotation_degrees.x = -90
 		spot.light_color = warm
-		spot.light_energy = [6.0, 7.5, 6.0][i]
+		spot.light_energy = [6.0, 6.0, 7.5, 6.0][i]
 		spot.light_specular = 0.4
 		spot.spot_range = 1.75
 		spot.spot_angle = 62.0
@@ -466,15 +474,15 @@ func _light_interior(interior: Node3D, index: int) -> void:
 	interior.add_child(key)
 	# Glut des Ofens, hinten ein Schein über dem Fundbüro
 	var glow := OmniLight3D.new()
-	glow.position = Vector3(5.1, 0.55, -0.75) if index == 0 else Vector3(5.9, 1.9, -0.5)
+	glow.position = Vector3(8.6, 0.55, -0.75) if index == 0 else Vector3(9.4, 1.9, -0.5)
 	glow.light_color = Color(1.0, 0.42, 0.13) if index == 0 else Color(1.0, 0.58, 0.26)
 	glow.light_energy = 1.6 if index == 0 else 1.0
 	glow.omni_range = 0.62 if index == 0 else 0.8
 	glow.light_cull_mask = Patina.INSIDE_LAYER
 	interior.add_child(glow)
 	var puffs := []
-	for i in 9:
-		puffs.append([Vector3(-6.0 + i * 1.5, 2.55 + 0.25 * sin(i * 2.4), -0.9 + 0.3 * sin(i * 1.7)), 2.9 + 0.5 * sin(i * 3.1), 0.75])
+	for i in 13:
+		puffs.append([Vector3(-9.3 + i * 1.55, 2.55 + 0.25 * sin(i * 2.4), -0.9 + 0.3 * sin(i * 1.7)), 2.9 + 0.5 * sin(i * 3.1), 0.75])
 	for i in 6:
 		puffs.append([Vector3(-0.4 + i * 1.3, 1.5 + 0.2 * sin(i * 2.1), -1.6), 2.0, 0.55])
 	var haze := Haze.new(puffs)

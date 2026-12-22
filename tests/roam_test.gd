@@ -45,10 +45,6 @@ func _roam(back: bool) -> void:
 	main.set_process(false)
 	var stage: Stage = main.stage
 	stage.scripted = false
-	if stage.guest_spots.is_empty():
-		for wagon: bool in [false, true]:
-			for i in 4:
-				stage.guest_spots.append(GuestSpot.stand(wagon, Vector3(i * 1.5 - 2.0, 0, 1.6), 90.0, Vector3(0, 1, 1.6), i))
 	for station in stage.stations:
 		if station.title == ("Tische hinten" if back else "Bar"):
 			stage.walk_to(station)
