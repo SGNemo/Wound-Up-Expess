@@ -3,13 +3,13 @@ extends ModuleView
 
 const SPOTS: Array[float] = [1.17, 3.63, -0.75, 1.95, 4.65]  ## Mitte je Stellplatz im eigenen Waggon
 const AISLE_Z := 0.95
-const DOOR := Vector3(7.0, 0, AISLE_Z)
-const AISLE := Vector2(0.45, 1.5)  ## Grenzen des Gangs in z
-const STOVE := Vector3(5.1, 0.75, -0.95)
-const STOVE_STAND := Vector3(5.05, 0, -0.15)
+const DOOR := Vector3(10.5, 0, AISLE_Z)
+const AISLE := Vector2(0.45, 1.65)  ## Grenzen des Gangs in z
+const STOVE := Vector3(8.6, 0.75, -0.95)
+const STOVE_STAND := Vector3(8.55, 0, -0.15)
 const BAR_STANDS: Array[Vector3] = [Vector3(-1.15, 0, -0.08), Vector3(-2.3, 0, -0.08)]
 const KEEPER := Vector3(-1.7, 1.45, -1.37)  ## da steht ungefähr die Ratte
-const BIG_SLOT := Vector3(-3.4, 1.4, -1.0)
+const BIG_SLOT := Vector3(-4.8, 1.4, -1.0)
 const ERRAND_EVERY := Vector2(9.0, 24.0)  ## Sekunden, bis im selben Waggon wieder jemand aufsteht
 const STAY_BEFORE_STOP := 16.0  ## so kurz vor dem Halt steht keiner mehr auf
 
@@ -74,14 +74,14 @@ func setup(sim: SimModule) -> void:
 	_build_piggy()
 	_build_top()
 	_station = Station.new({
-		"title": "Sparschwein", "icon": Hud.Icon.PIGGY, "range_x": Vector2(4.75, 9.0), "stand": Vector2(4.85, 0.7), "facing": 105.0,
-		"camera_from": Vector3(5.3, 2.9, 6.0), "camera_at": Vector3(5.5, 0.85, -0.4),
+		"title": "Sparschwein", "icon": Hud.Icon.PIGGY, "range_x": Vector2(8.25, 12.0), "stand": Vector2(8.35, 0.7), "facing": 105.0,
+		"camera_from": Vector3(8.8, 2.9, 6.0), "camera_at": Vector3(9.0, 0.85, -0.4),
 		"panel": _build_panel(), "primary": _press_depart,
 	})
 	stage.stations.append(_station)
 	stage.stirred.connect(_turn_heads)
 	_add_table_station("Tische vorn", Vector2(-0.35, 4.75), 2.4, range(TripSim.FRONT_SPOTS))
-	_add_table_station("Tische hinten", Vector2(-2.35, 9.0), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
+	_add_table_station("Tische hinten", Vector2(-2.35, 5.9), 1.95, range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS))
 	stage.interior.add_child(_bonus_props)
 	for spot in TripSim.MAX_SPOTS:
 		var sign := EdgeSign.new()
@@ -133,14 +133,14 @@ func _build_tarp(spot: int) -> Node3D:
 
 
 func _build_piggy() -> void:
-	var corner := Vector3(6.15, 0, -1.05)
+	var corner := Vector3(9.65, 0, -1.05)
 	var pedestal := TinMesh.new()
 	pedestal.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(0, 0.02, 0), Vector3(0, 4, 0), 1.5)
 	pedestal.box(Vector3(1.2, 0.05, 0.8), Color(0.34, 0.24, 0.17), Vector3(0, 0.56, 0.02), Vector3(0, -3, 0), TinMesh.Finish.WOOD)
 	pedestal.build(stage.interior, corner)
 	Figures.piggy_bank().build(stage.interior, corner + Vector3(0, 0.58, 0), -32.0)
 	_key = Node3D.new()
-	_key.position = Vector3(5.75, 0, -0.05)
+	_key.position = Vector3(9.25, 0, -0.05)
 	stage.interior.add_child(_key)
 	Figures.key().build(_key, Vector3(0, 0.12, 0), 20.0).scale = Vector3.ONE * 1.2
 
@@ -590,11 +590,11 @@ func _send_in(seat: Passenger, delay: float, mate: Passenger) -> void:
 		walk.hurry = mate.figure.cruise() / figure.cruise()
 	elif errand < 0.18 and front_wagon and not _seats.any(func(other: Passenger) -> bool: return other != null and other.at_stove):
 		seat.at_stove = true
-		walk.stops.append(Walk.Stop.new(Vector3(5.6, 0, lane)))
+		walk.stops.append(Walk.Stop.new(Vector3(9.1, 0, lane)))
 		walk.pause(STOVE_STAND, randf_range(3.2, 5.0), STOVE, &"warm")
 	elif errand < 0.36:
 		# Bleibt hinter dem Durchgang stehen und schaut sich erst einmal um.
-		walk.pause(Vector3(randf_range(4.9, 5.9), 0, lane), randf_range(2.0, 4.0), Vector3(randf_range(1.0, 3.5), 1.5, -1.0), &"look_round")
+		walk.pause(Vector3(randf_range(8.4, 9.4), 0, lane), randf_range(2.0, 4.0), Vector3(randf_range(4.0, 7.0), 1.5, -1.0), &"look_round")
 	elif errand < 0.5 and here < 4.0:
 		# Schaut im Vorbeigehen jemandem über die Schulter.
 		var x := randf_range(here + 0.6, 4.6)
@@ -748,7 +748,7 @@ func _start_errand(seat: Passenger, wagon: int) -> void:
 		walk.pause(STOVE_STAND, randf_range(4.5, 6.5), STOVE, &"warm")
 	elif wagon == 0 and luck < 0.8 and stage.active != null and stage.active.title == "Automat" and stage.stoker.get_parent() == stage.interior:
 		# Dem Heizer am großen Automaten zusehen, mit Abstand.
-		walk.pause(Vector3(-2.15, 0, 0.4), randf_range(6.0, 10.0), BIG_SLOT, &"lean_in")
+		walk.pause(Vector3(-3.55, 0, 0.45), randf_range(6.0, 10.0), BIG_SLOT, &"lean_in")
 	elif luck < 0.9:
 		# Einem anderen Tisch über die Schulter schauen.
 		var spots := range(TripSim.FRONT_SPOTS) if wagon == 0 else range(TripSim.FRONT_SPOTS, TripSim.MAX_SPOTS)
@@ -767,7 +767,7 @@ func _start_errand(seat: Passenger, wagon: int) -> void:
 
 ## Ein paar Schritte den Gang entlang, strecken, umschauen.
 func _add_stroll(walk: Walk, seat: Passenger) -> void:
-	var x := clampf(seat.place.x + (1.0 if randf() < 0.5 else -1.0) * randf_range(1.2, 2.4), -2.6, 5.2)
+	var x := clampf(seat.place.x + (1.0 if randf() < 0.5 else -1.0) * randf_range(1.6, 4.5), -8.5, 8.7)
 	var there := Vector3(x, 0, seat.lane)
 	walk.pause(there, randf_range(3.8, 5.0), there + Vector3(randf_range(-1.0, 1.0), 1.4, 2.0), [&"stretch", &"tie_shoe", &"neck_roll"].pick_random())
 	if randf() < 0.5:

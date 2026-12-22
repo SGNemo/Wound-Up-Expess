@@ -11,7 +11,7 @@ const TESTS: Array[StringName] = [
 	&"_test_position_depends_only_on_time",
 	&"_test_train_follows_timetable",
 	&"_test_track_is_closed_and_even",
-	&"_test_track_is_clear",
+	&"_test_track_is_clear", &"_test_lounge_places",
 	&"_test_vehicles_stay_rigid_and_on_track",
 	&"_test_commands_reach_module",
 	&"_test_train_stays_smooth",
@@ -47,6 +47,7 @@ const TESTS: Array[StringName] = [
 	&"_test_necks",
 	&"_test_walks",
 	&"_test_tables_face_the_game",
+	&"_test_guest_reels_tell_the_truth",
 ]
 
 
@@ -171,10 +172,12 @@ func _test_track_is_closed_and_even() -> void:
 
 ## Gerümpel, Masten und alles an den Halten lassen dem Zug Platz, auch in der Kurve.
 func _test_track_is_clear() -> void:
-	print("Nichts ragt ins Gleis")
-	var track: Array[Vector2] = []
-	for i in int(TrackPath.LENGTH * 2.0):
-		track.append(TrackPath.point_at(i * 0.5))
+	print("Nichts ragt in den Weg der Waggons")
+	var bodies: Array[Array] = []  # Mitte und Richtung eines Waggons, alle 25 cm
+	for i in int(TrackPath.LENGTH * 4.0):
+		var front := TrackPath.point_at(i * 0.25)
+		var rear := TrackPath.point_at(TrackPath.trail(i * 0.25, TrainSim.WHEELBASES[1]))
+		bodies.append([(front + rear) / 2.0, (front - rear).normalized()])
 	var stage := Node3D.new()
 	var parts := Clutter.build(stage)
 	parts.append_array(StationWorks.build(stage))
@@ -184,17 +187,38 @@ func _test_track_is_clear() -> void:
 		var place := part.transform if parent == stage else parent.transform * part.transform
 		var closest := INF
 		var where := Vector3.ZERO
+		var seen := {}
 		for point: Vector3 in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			point = place * point
-			if point.y < 0.2 or point.y > 2.9 or point.y > 0.45 and point.y < 0.55:
+			var cell := Vector2i(roundi(point.x * 20.0), roundi(point.z * 20.0))
+			if point.y < 0.2 or point.y > 2.9 or seen.has(cell):
 				continue
-			for spot in track:
-				var away := spot.distance_squared_to(Vector2(point.x, point.z))
-				if away < closest:
-					closest = away
+			seen[cell] = true
+			for body in bodies:
+				var away: Vector2 = Vector2(point.x, point.z) - body[0]
+				if away.length_squared() > 16.0:
+					continue
+				# Das Dach steht 6 cm über, am Ende stehen die Puffer vor.
+				var gap := maxf(absf(away.dot(body[1])) - Works.LENGTH / 2.0 - 0.1, absf(away.cross(body[1])) - Works.WIDTH / 2.0 - 0.07)
+				if gap < closest:
+					closest = gap
 					where = point
-		_check(sqrt(closest) > 1.0, "Teil %d steht %.2f neben dem Gleis bei %s" % [parts.find(part), sqrt(closest), where])
+		_check(closest > 0.05, "Teil %d steht %.2f neben dem Waggon bei %s" % [parts.find(part), closest, where])
 	stage.free()
+
+
+func _test_lounge_places() -> void:
+	print("Sitz- und Stehplätze liegen frei")
+	for i in Lounge.PLACES.size():
+		var place := Lounge.PLACES[i]
+		var at: Vector3 = place["place"]
+		_check(at.z < 0.0 or at.z > 1.95, "Platz %d steht im Gang" % i)
+		_check(absf(at.x) < Works.LENGTH / 0.56 - 0.4, "Platz %d steht in der Wand" % i)
+		var way: Vector3 = (place["look"] - at) * Vector3(1, 0, 1)
+		_check(way.normalized().dot(Vector3.BACK.rotated(Vector3.UP, deg_to_rad(place["turn"]))) > 0.99, "Platz %d schaut nicht zum Tisch" % i)
+		for k in i:
+			var other := Lounge.PLACES[k]
+			_check(other["back"] != place["back"] or at.distance_to(other["place"]) > 0.9, "Plätze %d und %d zu eng" % [k, i])
 
 
 func _test_vehicles_stay_rigid_and_on_track() -> void:
@@ -1161,6 +1185,30 @@ func _test_tables_face_the_game() -> void:
 			var off := absf(rad_to_deg(angle_difference(deg_to_rad(table.turns[i]), atan2(way.x, way.z))))
 			_check(off < 25.0, "%s Platz %d sitzt %.0f Grad daneben" % [game, i, off])
 		table.free()
+
+
+## Die Gästeautomaten zeigen genau dann drei gleiche, wenn der Gast sich freut.
+func _test_guest_reels_tell_the_truth() -> void:
+	print("Walzen der Gästeautomaten")
+	var bank: Variant = ModuleRegistry.create_table(&"slot")
+	bank.build(0)
+	var strip: Array = bank.STRIP
+	for i in strip.size():
+		_check(strip[i] != strip[(i + 1) % strip.size()], "Auf dem Walzenband stehen zwei gleiche nebeneinander")
+	var wins := 0
+	for i in 600:
+		var seat := i % TripSim.SEATS
+		bank._draw_symbols(seat)
+		var shown := []
+		for reel in 3:
+			_check(bank._to[seat][reel] > bank._from[seat][reel], "Eine Walze läuft rückwärts")
+			shown.append(strip[posmod(-int(bank._to[seat][reel]), strip.size())])
+		bank._from[seat] = bank._to[seat]
+		var same: bool = shown[0] == shown[1] and shown[1] == shown[2]
+		_check(same == bank._wins[seat], "Walzen zeigen %s, Gewinn ist %s" % [shown, bank._wins[seat]])
+		wins += int(same)
+	_check(wins > 0 and wins < 600, "Gästeautomaten gewinnen immer oder nie")
+	bank.free()
 
 
 ## Knöpfe je Fahrt mit diesem Hausvorteil an allen Automaten und Roulettetischen.

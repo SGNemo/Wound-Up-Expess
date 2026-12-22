@@ -4,7 +4,7 @@ extends ModuleView
 ## Das Ergebnis steht beim Ziehen fest, hier wird es nur gezeigt: Walzen halten, Ketten
 ## leuchten, Glutzeichen füllen ihre Walzen, dann erst zählt der Gewinn.
 
-const SPOT := Vector3(-5.1, 0, -1.15)
+const SPOT := Vector3(-6.5, 0, -1.15)
 const SCREEN := Vector3(0, 2.05, 0.54)
 const GAUGE := Vector3(0, 3.44, 0.56)
 const GAUGE_SWING := 125.0  ## Grad links und rechts der Mitte
@@ -80,8 +80,8 @@ func setup(sim: SimModule) -> void:
 	stage.interior.add_child(machine)
 	_build_machine(machine)
 	_station = Station.new({
-		"title": "Automat", "icon": Hud.Icon.SLOT, "range_x": Vector2(-9.0, -2.7), "stand": Vector2(-2.82, -0.2), "facing": -112.0,
-		"camera_from": Vector3(-4.75, 2.6, 7.9), "camera_at": Vector3(-4.75, 1.36, -0.6),
+		"title": "Automat", "icon": Hud.Icon.SLOT, "range_x": Vector2(-8.6, -4.1), "stand": Vector2(-4.22, -0.2), "facing": -112.0,
+		"camera_from": Vector3(-6.15, 2.6, 7.9), "camera_at": Vector3(-6.15, 1.36, -0.6),
 		"panel": _build_panel(), "primary": _spin,
 	})
 	stage.stations.append(_station)

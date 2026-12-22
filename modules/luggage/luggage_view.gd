@@ -3,8 +3,8 @@ extends ModuleView
 ## Sammelstücke. Der gewählte Koffer steht auf der Theke. Nach dem Gebot decken erst Fuchs und Krähe
 ## auf, dann fällt der Hammer, dann geht der Deckel auf.
 
-const CORNER := Vector3(6.5, 0, -1.25)
-const COUNTER := Vector3(6.35, 0, -0.42)
+const CORNER := Vector3(10.0, 0, -1.25)
+const COUNTER := Vector3(9.85, 0, -0.42)
 const COUNTER_TOP := 0.86
 const BOARDS: Array[float] = [0.36, 0.86, 1.36]
 const LIFT := 4.0  ## Tempo, mit dem ein Koffer auf die Theke kommt
@@ -50,13 +50,13 @@ func setup(sim: SimModule) -> void:
 	stage.back_interior.add_child(_junk)
 	stage.back_interior.add_child(_office)
 	var junk := TinMesh.new()
-	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(6.7, 0.02, -1.35), Vector3(0, 12, 0), 0.9)
-	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(6.75, 0.75, -1.3), Vector3(84, 20, 0), 0.7)
+	junk.prop(preload("res://app/props/wooden_crate_01.res"), Vector3(10.2, 0.02, -1.35), Vector3(0, 12, 0), 0.9)
+	junk.prop(preload("res://app/props/old_tyre.res"), Vector3(10.25, 0.75, -1.3), Vector3(84, 20, 0), 0.7)
 	junk.build(_junk)
 	_furnish()
 	_station = Station.new({
-		"title": "Fundbüro", "icon": Hud.Icon.CASE, "back": true, "range_x": Vector2(5.55, 6.8), "stand": Vector2(5.62, 0.45), "facing": 135.0,
-		"camera_from": Vector3(6.35, 2.6, 3.7), "camera_at": Vector3(6.3, 0.98, -0.7),
+		"title": "Fundbüro", "icon": Hud.Icon.CASE, "back": true, "range_x": Vector2(9.05, 10.4), "stand": Vector2(9.12, 0.45), "facing": 135.0,
+		"camera_from": Vector3(9.85, 2.6, 3.7), "camera_at": Vector3(9.8, 0.98, -0.7),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": LuggageSim.is_open(simulation),
 	})
 	stage.stations.append(_station)

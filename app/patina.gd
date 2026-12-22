@@ -17,6 +17,7 @@ const CHIPS := preload("res://app/textures/chips.webp")
 const TILES: Array[float] = [0.55, 0.55, 0.55, 0.3, 0.3, 0.3, 0.3]
 const UNITS: Array[float] = [1.0, 1.0, 1.0, 1.5, 1.0, 1.5, 1.0]
 
+static var wear := 1.0  ## 1 = Bruchbude, 0 = Luxuszug
 static var _materials: Array[ShaderMaterial] = []
 
 
@@ -40,6 +41,7 @@ static func material(use: Use) -> ShaderMaterial:
 
 ## 1 = Bruchbude, 0 = Luxuszug. Das Haus bleibt, wie es ist.
 static func set_wear(value: float) -> void:
+	wear = value
 	for use: Use in [Use.TRAIN, Use.SHELL, Use.SHELL_BACK, Use.INSIDE, Use.FIGURE]:
 		material(use).set_shader_parameter("wear", value)
 

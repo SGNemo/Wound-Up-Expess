@@ -4,8 +4,8 @@ extends ModuleView
 ## er eingestellt, dort steht auch, welche Boni der Zug ohne dich nimmt.
 ## Was er tut, folgt aus der Uhr der Simulation.
 
-const SEAT := Vector3(5.72, 0, -0.12)
-const EXIT := Vector3(7.0, 0, 0.95)
+const SEAT := Vector3(9.22, 0, -0.12)
+const EXIT := Vector3(10.5, 0, 0.95)
 const AISLE := Vector2(0.45, 1.5)
 const LEAVES := 1.2  ## Sekunden nach der Ankunft
 const CLIMBS := 6.0  ## dann ist er oben auf der Lok
@@ -57,8 +57,8 @@ func setup(_sim: SimModule) -> void:
 	_outside.visible = false
 	stage.locomotive.add_child(_outside)
 	_station = Station.new({
-		"title": "Aufzieher", "icon": Hud.Icon.KEY, "range_x": Vector2(4.98, 6.0), "stand": Vector2(5.05, 0.95), "facing": 128.0,
-		"camera_from": Vector3(5.2, 2.7, 5.6), "camera_at": Vector3(5.55, 0.75, -0.4),
+		"title": "Aufzieher", "icon": Hud.Icon.KEY, "range_x": Vector2(8.48, 9.5), "stand": Vector2(8.55, 0.95), "facing": 128.0,
+		"camera_from": Vector3(8.7, 2.7, 5.6), "camera_at": Vector3(9.05, 0.75, -0.4),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": _is_known(),
 	})
 	stage.stations.append(_station)
@@ -87,7 +87,7 @@ func _furnish() -> void:
 	# Kissen, flach gesessen
 	tin.sphere(0.27, Color(0.36, 0.12, 0.1), SEAT + Vector3(0, 0.6, -0.04), Vector3(1.1, 0.22, 0.78), Vector3(0, 7, 0), TinMesh.Finish.CLOTH, 20)
 	# Schlüsselbrett an der Wand
-	var board := Vector3(5.72, 1.98, -1.86)
+	var board := Vector3(9.22, 1.98, -1.86)
 	tin.box(Vector3(0.92, 0.5, 0.045), Color(0.33, 0.23, 0.15), board, Vector3(0, 0, -1.5), TinMesh.Finish.WOOD)
 	for i in 4:
 		var hook := board + Vector3((i - 1.5) * 0.21, 0.12, 0.05)
@@ -216,7 +216,7 @@ func _live(delta: float, away: bool, hired: bool, waited: float) -> void:
 			_walk = Walk.new(_inside, [SEAT + Vector3(0.1, 0, 0.75), EXIT] as Array[Vector3])
 		else:
 			_inside.visible = true
-			_walk = Walk.new(_inside, [Vector3(6.1, 0, 0.8), SEAT + Vector3(0, 0, 0.34)] as Array[Vector3])
+			_walk = Walk.new(_inside, [Vector3(9.6, 0, 0.8), SEAT + Vector3(0, 0, 0.34)] as Array[Vector3])
 	if stage.openness <= 0.0:
 		return
 	if _walk != null:
