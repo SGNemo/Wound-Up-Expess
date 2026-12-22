@@ -321,6 +321,11 @@ func prop(model: Mesh, position: Vector3, rotation := Vector3.ZERO, size := 1.0,
 	return self
 
 
+## Alle Eckpunkte bisher, für Gelenke (Figures.Rig).
+func vertices() -> PackedVector3Array:
+	return _vertices
+
+
 func mesh() -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

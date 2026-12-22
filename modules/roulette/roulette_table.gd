@@ -2,6 +2,8 @@ extends GuestTable
 ## Kleiner Roulettetisch für drei Gäste: ein altes Fass, darauf Filz und ein Rad.
 
 const TOP := 0.95
+const ROUND := 8.0  ## Sekunden
+const FALLEN := 0.8  ## Anteil der Runde, nach dem die Kugel liegt
 const MIDDLE := Vector3(0, 0, -0.82)
 const STOOL := preload("res://app/props/metal_stool_01.res")
 
@@ -11,6 +13,9 @@ var _rotor: Node3D
 var _ball: Node3D
 var _speed := 0.0
 var _last := 0.0
+var _bets: Array[bool] = [false, false, false]  ## setzt diese Runde mit
+var _round := 0
+var _told := true
 
 
 func build(variant: int) -> void:
@@ -55,14 +60,43 @@ func build(variant: int) -> void:
 
 
 ## Reine Zierde: Das Rad dreht, die Kugel läuft und fällt, solange jemand spielt.
-func refresh(clock: float, taken: Array[bool]) -> void:
+## Jeder setzt vor dem Wurf, dann schauen alle der Kugel nach.
+func refresh(clock: float, players: Array[Figure]) -> void:
 	var delta := clampf(clock - _last, 0.0, 0.1)
 	_last = clock
-	_speed = move_toward(_speed, 1.5 if taken.has(true) else 0.0, delta)
+	_speed = move_toward(_speed, 1.5 if players.any(GuestTable.plays) else 0.0, delta)
 	_rotor.rotation.z -= _speed * delta
 	_material.set_shader_parameter("aged", 0.3)
-	var beat := fposmod(clock / 6.0 + position.x, 1.0)
-	var fallen := smoothstep(0.55, 0.75, beat) if _speed > 0.0 else 1.0
-	var angle := -_rotor.rotation.z + 11.0 * ease(1.0 - minf(beat / 0.75, 1.0), 2.0) * (1.0 if _speed > 0.0 else 0.0)
+	var rounds := clock / ROUND + position.x
+	var beat := rounds - floorf(rounds)
+	var fallen := smoothstep(0.6, FALLEN, beat) if _speed > 0.0 else 1.0
+	var angle := -_rotor.rotation.z + 11.0 * ease(1.0 - minf(beat / FALLEN, 1.0), 2.0) * (1.0 if _speed > 0.0 else 0.0)
 	var flat := RouletteWheel.at(angle, lerpf(0.35, 0.33 * RouletteWheel.PITS, fallen))
 	_ball.position = MIDDLE + Vector3(flat.x, TOP + lerpf(0.1, 0.085, fallen), -flat.y)
+	if int(floorf(rounds)) != _round:
+		_round = int(floorf(rounds))
+		_told = false
+		for i in players.size():
+			_bets[i] = GuestTable.plays(players[i]) and not players[i].is_acting() and randf() < 0.75
+	for i in players.size():
+		if GuestTable.plays(players[i]):
+			_guide(players[i], i, beat)
+	if beat >= FALLEN:
+		_told = true
+
+
+func _guide(player: Figure, i: int, beat: float) -> void:
+	var hand := i % 2
+	var late := 0.05 * i  # nicht alle zugleich
+	if _bets[i] and beat > 0.02 + late and beat < 0.16 + late:
+		var turn := deg_to_rad(turns[i])
+		player.hold(hand, in_room(MIDDLE + Vector3(-sin(turn) * 0.46, TOP + 0.11, -cos(turn) * 0.46)))
+	else:
+		player.release(hand)
+	if _bets[i]:
+		player.watch(in_room(_ball.position))
+		if beat >= FALLEN and not _told:
+			if randf() < 0.3:
+				player.react(randf_range(0.3, 0.9))
+			elif randf() < 0.3:
+				player.react(-randf_range(0.4, 1.0))

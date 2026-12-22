@@ -148,7 +148,10 @@ func _run() -> void:
 	await _picture("15-klein")
 	_press(KEY_TAB)
 	await _wait(0.5)
-	await _skip_to(TripSim.Phase.WAITING)
+	while _trip.phase != TripSim.Phase.WAITING:
+		_main.skip((_trip.phase_end_usec - _sim.now_usec) / 1e6)
+		await process_frame
+		await process_frame
 	await _wait(1.5)
 	await _picture("16-ende")
 	_check(_trip.trips_done == 1, "Fahrt nicht beendet")

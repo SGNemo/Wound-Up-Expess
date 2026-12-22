@@ -5,7 +5,8 @@ extends Node3D
 
 const SIZE := 0.28  ## Figuren im Maß des Waggons
 const SPEED := 0.85
-const DOORS: Array[float] = [2.95, 7.8]  ## Türen der beiden Waggons, so weit hinter dem Haltepunkt der Lok
+const INSIDE := Vector3(0, 0, -0.65)  ## von der Bahnsteigkante bis zwischen die Waggons
+const DOORS: Array[float] = [2.82, 7.45]  ## Stirntüren der beiden Waggons, so weit hinter dem Haltepunkt der Lok
 const STALE_SECONDS := 4.0  ## ältere Ankünfte zeigt niemand mehr nach
 
 var _trip: TripSim
@@ -14,7 +15,6 @@ var _seen_revision := -1
 var _aboard: Array[TripSim.Guest] = []
 var _waiting: Array[Walker] = []
 var _moving: Array[Walker] = []
-var _clock := 0.0
 
 
 func _init(simulation: Simulation) -> void:
@@ -24,7 +24,6 @@ func _init(simulation: Simulation) -> void:
 
 
 func refresh(delta: float) -> void:
-	_clock += delta
 	if _simulation.revision != _seen_revision:
 		_seen_revision = _simulation.revision
 		_react()
@@ -32,6 +31,9 @@ func refresh(delta: float) -> void:
 		if not _step(walker, delta):
 			walker.figure.queue_free()
 			_moving.erase(walker)
+	for walkers: Array[Walker] in [_waiting, _moving]:
+		for walker in walkers:
+			walker.figure.advance(delta)
 
 
 func _react() -> void:
@@ -74,8 +76,12 @@ func _swap(plan: Dictionary, lead: float, queue: Array[Walker], boarded: Array, 
 		return
 	var delay := 0.0
 	for guest: TripSim.Guest in left:
-		var walker := _place(guest.type, plan, _door(plan, lead, guest))
+		var door := _door(plan, lead, guest)
+		var walker := _place(guest.type, plan, door + INSIDE)
+		walker.figure.heading = 0.0
+		walker.figure.settle()
 		_send_home(walker, delay)
+		walker.path.push_front(door)
 		delay += 0.7
 	for i in boarded.size():
 		var guest: TripSim.Guest = boarded[i]
@@ -89,7 +95,7 @@ func _swap(plan: Dictionary, lead: float, queue: Array[Walker], boarded: Array, 
 		else:
 			walker = _place(guest.type, plan, _spot(plan, i))
 		var door := _door(plan, lead, guest)
-		walker.path = [Vector3(door.x, door.y, door.z + 0.35), door]
+		walker.path = [door + Vector3(0, 0, 0.3), door, door + INSIDE]
 		walker.delay = delay
 		delay += 0.5
 		_moving.append(walker)
@@ -115,11 +121,13 @@ func _place(type: StringName, plan: Dictionary, at: Vector3) -> Walker:
 	var walker := Walker.new()
 	walker.type = type
 	walker.plan = plan
-	walker.figure = Node3D.new()
+	walker.figure = Figure.new(type, true)
+	walker.figure.strides = SIZE
+	walker.figure.scale = Vector3.ONE * SIZE
 	plan["node"].add_child(walker.figure)
 	walker.figure.position = at
-	walker.figure.rotation.y = PI + 1.1 * sin(at.x * 9.0)
-	TinMesh.place_mesh(walker.figure, Figures.guest(type), Vector3.ZERO, 0.0, Patina.Use.HOUSE, SIZE)
+	walker.figure.heading = 180.0 + 63.0 * sin(at.x * 9.0)
+	walker.figure.settle()
 	return walker
 
 
@@ -141,7 +149,7 @@ func _step(walker: Walker, delta: float) -> bool:
 	var way := walker.path[0] - figure.position
 	figure.position = figure.position.move_toward(walker.path[0], SPEED * delta)
 	if Vector2(way.x, way.z).length() > 0.01:
-		figure.rotation = Vector3(0, atan2(way.x, way.z), sin(_clock * 14.0) * 0.08)
+		figure.heading = rad_to_deg(atan2(way.x, way.z))
 	if figure.position.is_equal_approx(walker.path[0]):
 		walker.path.pop_front()
 	return not walker.path.is_empty()
@@ -151,6 +159,6 @@ class Walker:
 	extends RefCounted
 	var type: StringName
 	var plan: Dictionary
-	var figure: Node3D
+	var figure: Figure
 	var path: Array[Vector3] = []
 	var delay := 0.0

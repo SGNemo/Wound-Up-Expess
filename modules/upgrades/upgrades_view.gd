@@ -6,7 +6,7 @@ const SPOT := Vector3(-1.75, 0, -1.25)
 
 var _sim: UpgradeSim
 var _mouse: MouseSim
-var _keeper: Node3D
+var _keeper: Figure
 var _cards: Dictionary[StringName, Button] = {}
 var _names: Dictionary[StringName, Label] = {}
 var _effects: Dictionary[StringName, Label] = {}
@@ -16,6 +16,7 @@ var _collect_button: Button
 var _station: Station
 var _calling := false
 var _clock := 0.0
+var _seen_bought := -1
 
 
 func setup(sim: SimModule) -> void:
@@ -23,7 +24,7 @@ func setup(sim: SimModule) -> void:
 	_mouse = simulation.get_module(&"mouse")
 	_build_bar()
 	_station = Station.new({
-		"title": "Bar", "range_x": Vector2(-2.95, -0.35), "stand": Vector2(-1.75, 0.75), "facing": 180.0,
+		"title": "Bar", "range_x": Vector2(-2.7, -0.35), "stand": Vector2(-1.75, 0.75), "facing": 180.0,
 		"camera_from": Vector3(-1.75, 3.5, 6.6), "camera_at": Vector3(-1.75, 0.75, -0.3),
 		"panel": _build_panel(), "primary": _press_collect,
 	})
@@ -64,10 +65,10 @@ func _build_bar() -> void:
 	for x: float in [-0.28, 0.42]:
 		bar.cylinder(0.04, 0.05, 0.11, Color(0.42, 0.4, 0.36), Vector3(x, 1.095, 0.5), Vector3.ZERO, TinMesh.Finish.METAL, 12)
 	bar.build(stage.interior, SPOT)
-	_keeper = Node3D.new()
+	_keeper = Figure.new(&"barkeeper")
 	_keeper.position = SPOT + Vector3(0.1, 0, -0.12)
 	stage.interior.add_child(_keeper)
-	TinMesh.place_mesh(_keeper, Figures.rat())
+	_keeper.settle()
 	var sign := Label3D.new()
 	sign.text = "BAR"
 	sign.font = Hud.FONT
@@ -125,6 +126,7 @@ func _build_card(id: StringName) -> Button:
 
 func _collect() -> void:
 	submitted.emit(&"mouse", &"collect", {})
+	_keeper.perform(&"flip_coin")
 
 
 func _press_collect() -> void:
@@ -145,7 +147,7 @@ func refresh(delta: float) -> void:
 		_calling = calling
 		stage.hud.set_calling(_station, calling)
 	if stage.openness > 0.0:
-		_keeper.rotation = Vector3(0, sin(_clock * 0.7) * 0.35, sin(_clock * 1.4) * 0.03)
+		_tend_bar(delta)
 	if not _station.panel.visible:
 		return
 	_set_text(_found, "Die Ratte hat %s Knöpfe gefunden, %d pro Minute." % [Hud.number(pouch), roundi(_mouse.per_minute(simulation))])
@@ -159,6 +161,20 @@ func refresh(delta: float) -> void:
 		_set_text(_prices[id], "Fertig ausgebaut" if full else "braucht den zweiten Waggon" if not _sim.is_open(id) else "%s Knöpfe" % Hud.number(_sim.price(id)))
 		_prices[id].modulate = Color.WHITE if rich or full else Color(0.65, 0.6, 0.62)
 		_cards[id].disabled = not rich
+
+
+## Kundschaft ansehen, Gekauftes über die Theke schieben, Knöpfe hinzählen.
+func _tend_bar(delta: float) -> void:
+	var bought := 0
+	for level: int in _sim.levels.values():
+		bought += level
+	if bought != _seen_bought:
+		if bought > _seen_bought and _seen_bought >= 0:
+			_keeper.perform(&"serve")
+		_seen_bought = bought
+	if stage.active == _station and not _keeper.is_acting():
+		_keeper.watch(stage.stoker.position + Vector3(0, 1.6, 0))
+	_keeper.advance(delta)
 
 
 func _effect(id: StringName, level: int, full: bool) -> String:

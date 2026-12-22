@@ -19,6 +19,9 @@ varying vec3 updown_is;
 varying flat vec2 kind;
 varying vec4 plate;
 varying flat vec4 joint;  // Naht, Nietradius, Zufall, senkrecht
+#ifdef SKINNED
+varying vec3 now_up;
+#endif
 
 // Sorten: Lack, Metall, Holz, Stoff, Leder, Samt, Glut, glatt, Dielen
 const float LAYER[9] = float[](1.0, 1.0, 2.0, 3.0, 4.0, 5.0, 0.0, 2.0, 6.0);
@@ -35,6 +38,12 @@ void vertex() {
 	up_is = NORMAL;
 	along_is = TANGENT;
 	updown_is = BINORMAL;
+#ifdef SKINNED
+	// Struktur und Rost hängen an der Lage in Ruhe, sonst schwimmen sie über den bewegten Körper.
+	now_up = NORMAL;
+	place = CUSTOM2.xyz;
+	up_is = CUSTOM3.xyz;
+#endif
 	kind = UV;
 	plate = CUSTOM0;
 	joint = CUSTOM1;
@@ -213,6 +222,9 @@ void fragment() {
 		ROUGHNESS = clamp(rough, 0.12, 1.0);
 		SPECULAR = 0.45;
 		AO = shade;
+#ifdef SKINNED
+		n = normalize(now_up);
+#endif
 		vec3 bent = normalize(n + (across * bend.x + upward * bend.y) * max(relief, 0.0));
 		NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * bent, 0.0)).xyz);
 	}
