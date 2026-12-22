@@ -367,6 +367,7 @@ static func share(simulation: Simulation) -> float:
 ## Eine Fahrt kostet nie Knöpfe, auch wenn die Gäste Glück hatten.
 func _finish(simulation: Simulation) -> void:
 	var factor := share(simulation)
+	_pantry.finish_trip()
 	last_sales = roundi(_pantry.takings * factor)
 	last_income = roundi(maxi(till, 0) * factor) + last_sales
 	simulation.buttons += last_income

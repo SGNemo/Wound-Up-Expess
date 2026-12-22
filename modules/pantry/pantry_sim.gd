@@ -37,6 +37,8 @@ var takings := 0  ## diese Fahrt, noch ohne TripSim.share
 var sold: Dictionary[StringName, int] = {}  ## diese Fahrt
 var short: Dictionary[StringName, int] = {}  ## diese Fahrt: wollte jemand, war aber aus
 
+var pace: Dictionary[StringName, int] = {}  ## Tausendstel, die Gäste zuletzt je Fahrt wollten, geglättet
+
 
 ## Zu sehen ab der ersten Abfahrt.
 func is_known(simulation: Simulation) -> bool:
@@ -129,6 +131,28 @@ func start_trip() -> void:
 	short.clear()
 
 
+func finish_trip() -> void:
+	for good in GOODS:
+		var wanted: int = (sold.get(good, 0) + short.get(good, 0)) * 1000
+		pace[good] = (pace.get(good, wanted) * 7 + wanted * 3) / 10
+
+
+## Was die Gäste einer Strecke mögen, als Anteile je Ware.
+static func demand(route: Region.Route, guest_types: Dictionary[StringName, Region.GuestType]) -> Dictionary[StringName, float]:
+	var result: Dictionary[StringName, float] = {&"drink": 0.0, &"food": 0.0, &"cards": 0.0}
+	var total := 0.0
+	for stop in route.stops:
+		var crowd := (stop.guests_min + stop.guests_max) / 2.0 / stop.pool.size()
+		for guest in stop.pool:
+			var tastes := guest_types[guest].taste_pool
+			total += crowd
+			for good in tastes:
+				result[good] += crowd / tastes.size()
+	for good in result:
+		result[good] /= total
+	return result
+
+
 ## "plan" mit {"good", "change"} (1 oder -1): Fächer umverteilen. "price" mit {"level"} (Platz in
 ## PRICES). "fill": einkaufen, was nach dem Zettel fehlt, so weit die Knöpfe reichen.
 func handle(simulation: Simulation, action: StringName, args: Dictionary) -> bool:
@@ -164,6 +188,7 @@ func save_state() -> Dictionary:
 	return {
 		"stock": TripReport.to_text(stock), "plan": TripReport.to_text(plan), "price_level": price_level,
 		"takings": takings, "sold": TripReport.to_text(sold), "short": TripReport.to_text(short),
+		"pace": TripReport.to_text(pace),
 	}
 
 
@@ -175,3 +200,4 @@ func load_state(data: Dictionary, _simulation: Simulation) -> void:
 	takings = int(data["takings"])
 	sold = TripReport.from_text(data["sold"])
 	short = TripReport.from_text(data["short"])
+	pace = TripReport.from_text(data["pace"])

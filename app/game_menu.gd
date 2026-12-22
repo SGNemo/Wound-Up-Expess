@@ -12,7 +12,7 @@ signal quit_wanted
 const FILTER := "*.json;Spielstand"
 const KEYS: Array[Array] = [
 	["Klick, WASD", "laufen"],
-	["1 bis 9", "zum Platz mit dieser Nummer"],
+	["0 bis 9", "zum Platz mit dieser Nummer"],
 	["Leertaste", "Haupttaste am Platz"],
 	["Mausrad", "näher heran, weiter weg"],
 	["Tab", "kleines Fenster und zurück"],
