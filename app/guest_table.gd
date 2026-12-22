@@ -71,6 +71,9 @@ func mingle(clock: float, players: Array[Figure]) -> void:
 		var listener := talkers[1 - _speaker]
 		if not listener.is_acting() and randf() < 0.45:
 			listener.perform([&"laugh", &"nod", &"shrug"].pick_random())
+		if randf() < 0.12 and not talkers[0].is_acting() and not talkers[1].is_acting():
+			for talker in talkers:
+				talker.perform(&"toast")
 		_speaker = 1 - _speaker
 		_speaks_until = clock + randf_range(1.6, 4.5)
 	for i in 2:

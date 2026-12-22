@@ -1006,6 +1006,20 @@ func _test_figures() -> void:
 				_check(place.is_finite() and place.length() < 3.0, "%s: Gelenk %d fliegt weg bei %s" % [type, bone, act])
 		_check(Figure._acting.is_empty(), "%s blockiert die Gesten der anderen" % type)
 
+		# Beim Anfahren kippt der Kopf nach hinten, im Stand kommt er zurück.
+		figure.seated = false
+		figure.heading = 90.0
+		var heads: Array[float] = []
+		for push: float in [0.0, -1.0, 0.0]:
+			Figure.ride = Vector2(push, 0.0)
+			var middle := 0.0
+			for i in 240:
+				figure.advance(1.0 / 30.0)
+				if i >= 90:
+					middle += (figure.transform * figure.joint(Figures.Bone.HEAD)).x / 150.0
+			heads.append(middle)
+		_check(heads[1] < heads[0] - 0.03 and heads[1] < heads[2] - 0.03, "%s spürt das Anfahren nicht: %s" % [type, heads])
+
 		figure.seated = false
 		figure.heading = 90.0
 		var slipped := 0.0
