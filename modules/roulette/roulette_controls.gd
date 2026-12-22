@@ -96,7 +96,7 @@ class Board:
 ## Der Rundkurs von oben: wo der Waggon ist und wo er sein wird, wenn die Kugel fällt.
 class Track:
 	extends Control
-	const SIZE := Vector2(214, 98)
+	const SIZE := Vector2(214, 126)
 	const STEPS := 72
 	var _now := Vector2.ZERO
 	var _fall := Vector2.ZERO
@@ -133,10 +133,10 @@ class Track:
 		draw_circle(_spot(_now), 7.0, Hud.SHADE)
 		draw_circle(_spot(_now), 5.5, Hud.CREAM)
 		if _driving:
-			Hud.write(self, "hier fällt sie", Rect2(Vector2(0, SIZE.y / 2 - 20), Vector2(SIZE.x, 20)), 14, Hud.DIM)
-			draw_arc(Vector2(SIZE.x / 2, SIZE.y / 2 + 12), 6.0, 0, TAU, 16, Hud.DIM, 2.0)
+			Hud.write(self, "hier fällt sie", Rect2(Vector2(8, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 14, Hud.DIM)
+			draw_arc(Vector2(SIZE.x / 2 - 46, SIZE.y / 2 + 9), 6.0, 0, TAU, 16, Hud.DIM, 2.0)
 		else:
-			Hud.write(self, "Zug steht", Rect2(Vector2.ZERO, SIZE), 15, Hud.DIM)
+			Hud.write(self, "Zug steht", Rect2(Vector2(0, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 15, Hud.DIM)
 
 
 ## Die letzten Zahlen, neueste links.

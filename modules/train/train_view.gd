@@ -77,7 +77,11 @@ func refresh(delta: float) -> void:
 	if bought != _has_back:
 		_couple(bought)
 		stage.hud.announce("Ein zweiter Waggon!", "Darin steht ein altes Kurvenroulette, dazu ein neuer Stellplatz.")
-		stage.play_shot(Vector3(-9.2, 3.0, 10.4), 5.0, _bodies[TrainSim.ROULETTE_WAGON])
+		# Der Zug kann gerade überall sein: aus Richtung der Übersicht steht nichts im Weg.
+		var pose := _sim.vehicles[TrainSim.ROULETTE_WAGON]
+		var at := (_on_rail(pose.front) + _on_rail(pose.rear)) / 2.0
+		var away := (stage.room_from - at) * Vector3(1, 0, 1)
+		stage.play_shot(at + away.normalized() * 7.5 + Vector3(0, 3.2, 0), 5.0, _bodies[TrainSim.ROULETTE_WAGON])
 	var vehicles := _sim.vehicles
 	for i in _bodies.size():
 		var pose := vehicles[i]
