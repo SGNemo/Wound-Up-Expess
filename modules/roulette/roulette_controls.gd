@@ -133,10 +133,10 @@ class Track:
 		draw_circle(_spot(_now), 7.0, Hud.SHADE)
 		draw_circle(_spot(_now), 5.5, Hud.CREAM)
 		if _driving:
-			Hud.write(self, "hier fällt sie", Rect2(Vector2(8, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 14, Hud.DIM)
-			draw_arc(Vector2(SIZE.x / 2 - 46, SIZE.y / 2 + 9), 6.0, 0, TAU, 16, Hud.DIM, 2.0)
+			Hud.write(self, "hier fällt sie", Rect2(Vector2(8, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 16, Hud.DIM)
+			draw_arc(Vector2(SIZE.x / 2 - 53, SIZE.y / 2 + 9), 6.0, 0, TAU, 16, Hud.DIM, 2.0)
 		else:
-			Hud.write(self, "Zug steht", Rect2(Vector2(0, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 15, Hud.DIM)
+			Hud.write(self, "Zug steht", Rect2(Vector2(0, SIZE.y / 2 - 1), Vector2(SIZE.x, 20)), 16, Hud.DIM)
 
 
 ## Die letzten Zahlen, neueste links.

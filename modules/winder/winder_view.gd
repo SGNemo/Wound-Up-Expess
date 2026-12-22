@@ -57,7 +57,7 @@ func setup(_sim: SimModule) -> void:
 	_outside.visible = false
 	stage.locomotive.add_child(_outside)
 	_station = Station.new({
-		"title": "Aufzieher", "range_x": Vector2(4.98, 6.0), "stand": Vector2(5.05, 0.95), "facing": 128.0,
+		"title": "Aufzieher", "icon": Hud.Icon.KEY, "range_x": Vector2(4.98, 6.0), "stand": Vector2(5.05, 0.95), "facing": 128.0,
 		"camera_from": Vector3(5.2, 2.7, 5.6), "camera_at": Vector3(5.55, 0.75, -0.4),
 		"panel": _build_panel(), "primary": func() -> void: pass, "open": _is_known(),
 	})
@@ -107,7 +107,7 @@ func _furnish() -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Kurt, Aufzieher")
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	panel.add_child(rows)
@@ -129,7 +129,7 @@ func _build_panel() -> Control:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	for id in Boni.ALL:
-		var card := BonusPanel.Card.new(Vector2(284, 56))
+		var card := BonusPanel.Card.new(Vector2(272, 58))
 		card.tooltip_text = "Klick: ganz nach vorn"
 		card.pressed.connect(func() -> void: submitted.emit(&"trip", &"wish", {"id": String(card.id)}))
 		_wishes.append(card)

@@ -61,8 +61,8 @@ var _stake_label := Hud.label("", 19, Hud.DIM)
 var _spin_button: Button
 var _auto_button: Button
 var _result: Label
-var _kettle := ProgressBar.new()
-var _kettle_label := Hud.label("", 17, Hud.DIM)
+var _kettle := Hud.bar(130)
+var _kettle_label := Hud.label("", 18, Hud.DIM)
 var _station: Station
 var _board := SlotBoard.new()
 var _board_button: Button
@@ -80,7 +80,7 @@ func setup(sim: SimModule) -> void:
 	stage.interior.add_child(machine)
 	_build_machine(machine)
 	_station = Station.new({
-		"title": "Automat", "range_x": Vector2(-9.0, -2.7), "stand": Vector2(-2.82, -0.2), "facing": -112.0,
+		"title": "Automat", "icon": Hud.Icon.SLOT, "range_x": Vector2(-9.0, -2.7), "stand": Vector2(-2.82, -0.2), "facing": -112.0,
 		"camera_from": Vector3(-4.75, 2.6, 7.9), "camera_at": Vector3(-4.75, 1.36, -0.6),
 		"panel": _build_panel(), "primary": _spin,
 	})
@@ -276,9 +276,9 @@ func _build_coins(machine: Node3D) -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Automat")
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 876
+	rows.custom_minimum_size.x = 800
 	rows.add_theme_constant_override("separation", 7)
 	panel.add_child(rows)
 	_result = Hud.label("", 24, Hud.CREAM)
@@ -293,7 +293,7 @@ func _build_panel() -> Control:
 	controls.add_child(_stake_label)
 	var group := ButtonGroup.new()
 	for stake in SlotSim.STAKES:
-		var choice := _toggle(str(stake))
+		var choice := Hud.toggle(str(stake))
 		choice.button_group = group
 		choice.button_pressed = stake == _stake
 		choice.pressed.connect(func() -> void: _stake = stake)
@@ -303,35 +303,22 @@ func _build_panel() -> Control:
 	_spin_button.custom_minimum_size.x = 190
 	_spin_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	controls.add_child(_spin_button)
-	_auto_button = _toggle("Auto")
+	_auto_button = Hud.toggle("Auto")
 	controls.add_child(_auto_button)
 	rows.add_child(controls)
 
 	var below := HBoxContainer.new()
 	below.add_theme_constant_override("separation", 12)
-	_kettle.show_percentage = false
-	_kettle.custom_minimum_size = Vector2(150, 12)
-	_kettle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_kettle.add_theme_stylebox_override("background", Hud.plate(Hud.SHADE, Hud.EDGE, 1, 1, Vector2.ZERO))
-	_kettle.add_theme_stylebox_override("fill", Hud.plate(Hud.GLOW, Hud.GOLD, 1, 1, Vector2.ZERO))
+	below.add_child(Hud.icon(Hud.Icon.GAUGE, 24, Hud.GOLD))
 	below.add_child(_kettle)
 	_kettle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	below.add_child(_kettle_label)
-	_board_button = _toggle("Gewinnchancen")
+	_board_button = Hud.toggle("Gewinnchancen")
 	_board_button.add_theme_font_size_override("font_size", 16)
+	_board_button.tooltip_text = "2,5× heißt: zweieinhalb Mal der Einsatz.\nSchlüssel ersetzen alles außer Fahrscheine."
 	below.add_child(_board_button)
 	rows.add_child(below)
 	return panel
-
-
-static func _toggle(text: String) -> Button:
-	var button := Hud.button(text, false)
-	button.toggle_mode = true
-	for state: String in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, Hud.plate(Color(0.34, 0.12, 0.04), Hud.GOLD, 2, 1, Vector2(16, 9)))
-	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, Color(1.0, 0.82, 0.55))
-	return button
 
 
 func _spin() -> void:
@@ -385,7 +372,7 @@ func refresh(delta: float) -> void:
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 0.9)
 	_flash.visible = _flash.light_energy > 0.0
 	_write_panel()
-	_board.visible = here and _board_button.button_pressed
+	_board.visible = here and _board_button.button_pressed and not stage.hud.corner_taken
 	if _board.visible:
 		_board.move_to_front()  # in der Ecke unter den Fahrplan
 		if not _busy and not _drawing:
@@ -445,13 +432,13 @@ func _write_panel() -> void:
 	_kettle.max_value = full
 	_kettle.value = _shown_pressure
 	var left := full - _shown_pressure
-	var text := "Noch %d Nieten, dann sicher Freispiele." % left
+	var text := "Noch %d Nieten bis zu sicheren Freispielen." % left
 	if left == 1:
-		text = "Noch eine Niete, dann sicher Freispiele."
+		text = "Noch eine Niete bis zu sicheren Freispielen."
 	elif left < 1:  # „Heißer Kessel“ gekauft, als er fast voll war
 		text = "Der Kessel ist voll, der nächste Dreh bringt Freispiele."
 	if _sim.is_lucky():
-		text += " Er klemmt und zahlt zu viel!"
+		text = "Noch %d Nieten bis Freispiele. Er klemmt und zahlt zu viel!" % maxi(left, 1)
 	if free:
 		text = "Freispiele bisher: +%s Knöpfe" % Hud.number(_shown_total)
 	_set_text(_kettle_label, text)

@@ -56,7 +56,7 @@ func setup(sim: SimModule) -> void:
 	stage.back_interior.add_child(machine)
 	_build_machine(machine)
 	_station = Station.new({
-		"title": "Roulette", "back": true, "range_x": Vector2(-9.0, -2.35), "stand": Vector2(-2.75, 0.5), "facing": -110.0,
+		"title": "Roulette", "icon": Hud.Icon.WHEEL, "back": true, "range_x": Vector2(-9.0, -2.35), "stand": Vector2(-2.75, 0.5), "facing": -110.0,
 		"camera_from": Vector3(-4.6, 4.9, 6.7), "camera_at": Vector3(-4.6, 0.86, -0.45),
 		"panel": _build_panel(), "primary": _throw, "open": false,
 	})
@@ -209,7 +209,7 @@ func _build_particles() -> void:
 
 
 func _build_panel() -> Control:
-	var panel := Hud.panel()
+	var panel := Hud.panel("Roulette")
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 8)
 	panel.add_child(rows)
