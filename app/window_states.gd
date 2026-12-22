@@ -11,8 +11,8 @@ const NAMES: Dictionary[State, String] = {
 	State.SMALL: "klein",
 	State.MINIMIZED: "minimiert",
 }
-const MAX_FPS: Dictionary[State, int] = {State.LARGE: 60, State.SMALL: 15, State.MINIMIZED: 4}
-const PHYSICS_TICKS: Dictionary[State, int] = {State.LARGE: 60, State.SMALL: 15, State.MINIMIZED: 1}
+const MAX_FPS: Dictionary[State, int] = {State.LARGE: 60, State.SMALL: 30, State.MINIMIZED: 4}
+const PHYSICS_TICKS: Dictionary[State, int] = {State.LARGE: 60, State.SMALL: 30, State.MINIMIZED: 1}
 const SMALL_SIZE := Vector2i(480, 270)
 const SMALL_MARGIN := 24
 const DRAG_FPS := 60  ## nur solange das kleine Fenster gezogen wird

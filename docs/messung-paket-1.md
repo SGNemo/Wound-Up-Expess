@@ -35,6 +35,8 @@ Der erste Befehl dauert rund 5 Minuten, der zweite rund 31. Mit `-Renderer forwa
 | ![Compatibility](messung/klein-gl_compatibility.png) | ![Forward+](messung/klein-forward_plus.png) |
 <!-- /vergleich -->
 
+Gemessen mit 15 FPS. Danach wurde das kleine Fenster auf 30 FPS angehoben, weil der Zug auf dem Ziel-PC sichtbar stotterte. Der Verbrauch mit 30 FPS ist noch offen und wird mit den drei Zuständen gemessen.
+
 **Renderer-Wahl: Compatibility.** Forward+ belegt 731 MB und verfehlt damit das RAM-Ziel von 500 MB, Compatibility kommt mit 170 MB aus und braucht etwas weniger GPU. Bei der CPU liegt Forward+ knapp vorn (0,33 % gegen 0,40 %), beide weit unter dem Ziel von 5 %. Das Blech sieht in Compatibility nicht deutlich schlechter aus: Der Lack wirkt kräftiger, nur das Messing ist dunkler.
 
 ## Drei Zustände, je 10 Minuten
