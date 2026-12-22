@@ -172,16 +172,19 @@ func _board(simulation: Simulation) -> void:
 	for i in waiting:
 		var id := stop.pool[rng.randi_range(0, last)]
 		var type := types[id]
-		var seat := _free_seat(taken, open, type.favorite) if taken != full else -1
+		if taken == full:
+			missed[type.favorite] = missed.get(type.favorite, 0) + 1
+			continue
+		var seat := _free_seat(taken, open, type.favorite)
 		var happy := seat >= 0
 		if not happy:
 			missed[type.favorite] = missed.get(type.favorite, 0) + 1
-			if not only_fitting and taken != full:
+			if not only_fitting:
 				seat = _free_seat(taken, open, &"")
 			if seat < 0:
 				continue
 		taken |= 1 << seat
-		guests.append(Guest.new(id, type.purse, type.legs_happy if happy else type.legs_bored, seat, happy))
+		guests.append(Guest.new(id, type, type.purse, type.legs_happy if happy else type.legs_bored, seat, happy))
 		guests_carried += 1
 
 
@@ -202,7 +205,6 @@ func waiting_factor(simulation: Simulation, on_route: StringName) -> float:
 ## Alle Runden eines Abschnitts in einem Rutsch, je Gast ein Zufallswert. Wer genug hat
 ## oder blank ist, steigt aus.
 func _settle_leg(simulation: Simulation, seconds: int) -> void:
-	var types := _region(simulation).guest_types
 	var bored := 0
 	for guest in guests:
 		if not guest.happy:
@@ -211,18 +213,22 @@ func _settle_leg(simulation: Simulation, seconds: int) -> void:
 	var odds: Array[PayTable] = []
 	for spot in spots(simulation):
 		odds.append(simulation.games[tables[spot]].guest_table)
-	var staying: Array[Guest] = []
+	var lost := 0
+	var staying := 0  # wer bleibt, rückt nach vorn auf
 	for guest in guests:
-		var type := types[guest.type]
+		var type := guest.kind
 		var rounds := int(seconds / type.round_seconds * (mood if guest.happy else type.bored_pace))
 		var purse := guest.purse
-		var net := maxi(odds[guest.seat / SEATS].net_of_rounds(rounds, type.stake, rng), -purse)
-		guest.purse = purse + net
-		guest.legs_left -= 1
-		till -= net
-		if guest.legs_left > 0 and purse + net > 0:
-			staying.append(guest)
-	guests = staying
+		var left := maxi(purse + odds[guest.seat / SEATS].net_of_rounds(rounds, type.stake, rng), 0)
+		var legs := guest.legs_left - 1
+		guest.purse = left
+		guest.legs_left = legs
+		lost += purse - left
+		if legs > 0 and left > 0:
+			guests[staying] = guest
+			staying += 1
+	guests.resize(staying)
+	till += lost
 
 
 ## Halte der gewählten Strecke.
@@ -303,20 +309,23 @@ func load_state(data: Dictionary, simulation: Simulation) -> void:
 	for entry: Array in data["guests"]:
 		var type := StringName(entry[0])
 		var seat := int(entry[3])
-		var fits := tables[seat / SEATS] == _region(simulation).guest_types[type].favorite
-		guests.append(Guest.new(type, int(entry[1]), int(entry[2]), seat, fits))
+		var kind := _region(simulation).guest_types[type]
+		var fits := tables[seat / SEATS] == kind.favorite
+		guests.append(Guest.new(type, kind, int(entry[1]), int(entry[2]), seat, fits))
 
 
 class Guest:
 	extends RefCounted
 	var type: StringName
+	var kind: Region.GuestType
 	var purse: int
 	var legs_left: int  ## so viele Abschnitte bleibt der Gast noch
 	var seat: int  ## Platz im Zug, seat / SEATS ist der Stellplatz
 	var happy: bool  ## sitzt am Lieblingsspiel; während der Fahrt wird nicht umgebaut
 
-	func _init(guest_type: StringName, start_purse: int, legs: int, new_seat: int, fits: bool) -> void:
+	func _init(guest_type: StringName, new_kind: Region.GuestType, start_purse: int, legs: int, new_seat: int, fits: bool) -> void:
 		type = guest_type
+		kind = new_kind
 		purse = start_purse
 		legs_left = legs
 		seat = new_seat

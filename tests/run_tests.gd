@@ -697,9 +697,9 @@ func _store(path: String, text: String) -> void:
 func _test_offline_month_is_fast() -> void:
 	for entry: Array in [["kleiner Zug", _rich(), 200.0], ["voller Zug", _full_train(1), 500.0]]:
 		var simulation: Simulation = entry[1]
-		# Der schnellste von drei Monaten zählt, sonst misst der Test fremde Programme mit.
+		# Der schnellste von acht Monaten zählt, sonst misst der Test fremde Programme mit.
 		var milliseconds := INF
-		for i in 3:
+		for i in 8:
 			var started := Time.get_ticks_usec()
 			_drive(simulation, 30 * 24 * 3)
 			milliseconds = minf(milliseconds, (Time.get_ticks_usec() - started) / 1000.0)

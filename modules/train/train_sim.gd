@@ -19,17 +19,22 @@ const ROULETTE_WAGON := 2
 var distance: float = 0.0  ## seit Start gefahren, wächst unbegrenzt
 var speed: float = 0.0
 var key_angle: float = 0.0
-var vehicles: Array[Pose] = []
+## Lage der Fahrzeuge. Erst gerechnet, wenn jemand hinsieht, nicht beim Nachholen langer Pausen.
+var vehicles: Array[Pose]:
+	get:
+		_place_vehicles(distance)
+		return _vehicles
 
+var _vehicles: Array[Pose] = []
 var _planned: Array[Region.Stop] = []
 var _legs: Array[float] = []  ## gefahrene Strecke von Halt i zum nächsten
 var _round_trip := 0.0
-var _placed_at := -1.0  ## Ort der Lok auf dem Gleis, für den vehicles stimmt
+var _placed_at := -1.0  ## Ort der Lok auf dem Gleis, für den _vehicles stimmt
 
 
 func _init() -> void:
 	for wheelbase in WHEELBASES:
-		vehicles.append(Pose.new())
+		_vehicles.append(Pose.new())
 
 
 func advance_to(simulation: Simulation) -> void:
@@ -39,7 +44,6 @@ func advance_to(simulation: Simulation) -> void:
 		distance = motion.x
 		speed = motion.y
 	key_angle = fposmod(distance * KEY_TURNS_PER_UNIT, 1.0) * TAU
-	_place_vehicles(distance)
 
 
 ## Steht der Zug, stehen auch die Fahrzeuge schon richtig.
@@ -48,11 +52,11 @@ func _place_vehicles(lead: float) -> void:
 	if s == _placed_at:
 		return
 	_placed_at = s
-	for i in vehicles.size():
+	for i in _vehicles.size():
 		if i > 0:
 			s = TrackPath.trail(s, COUPLING_DISTANCE)
 		var rear := TrackPath.trail(s, WHEELBASES[i])
-		vehicles[i].place(s, rear)
+		_vehicles[i].place(s, rear)
 		s = rear
 
 

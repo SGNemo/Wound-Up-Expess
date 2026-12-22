@@ -79,8 +79,9 @@ func refresh(delta: float) -> void:
 		_couple(bought)
 		stage.hud.announce("Ein zweiter Waggon!", "Darin steht ein altes Kurvenroulette, dazu ein neuer Stellplatz.")
 		stage.play_shot(Vector3(-9.2, 3.0, 10.4), 5.0, _bodies[TrainSim.ROULETTE_WAGON])
+	var vehicles := _sim.vehicles
 	for i in _bodies.size():
-		var pose := _sim.vehicles[i]
+		var pose := vehicles[i]
 		var front := _on_rail(pose.front)
 		var rear := _on_rail(pose.rear)
 		_bodies[i].transform = Transform3D(Basis.looking_at(front - rear), (front + rear) / 2.0)
