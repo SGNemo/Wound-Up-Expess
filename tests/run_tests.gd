@@ -35,6 +35,10 @@ const TESTS: Array[StringName] = [
 	&"_test_boni",
 	&"_test_report",
 	&"_test_export",
+	&"_test_edges",
+	&"_test_debt_and_story",
+	&"_test_luggage",
+	&"_test_version_7",
 	&"_test_offline_month_is_fast",
 	&"_test_figures",
 	&"_test_necks",
@@ -319,7 +323,7 @@ func _test_slot_rules() -> void:
 	simulation.advance_to(slot.ready_usec)
 	simulation.buttons = 9
 	_check(not simulation.submit(&"slot", &"spin", {"stake": 20}), "mehr gesetzt als vorhanden")
-	simulation.buttons = 1_000_000
+	simulation.buttons = 10_000_000
 	var bonus_rounds := 0
 	for spin in 4000:
 		var held := simulation.buttons
@@ -1126,6 +1130,176 @@ func _test_tables_face_the_game() -> void:
 			var off := absf(rad_to_deg(angle_difference(deg_to_rad(table.turns[i]), atan2(way.x, way.z))))
 			_check(off < 25.0, "%s Platz %d sitzt %.0f Grad daneben" % [game, i, off])
 		table.free()
+
+
+## Knöpfe je Fahrt mit diesem Hausvorteil an allen Automaten und Roulettetischen.
+func _income_at(route: StringName, roulettes: int, slot_edge: int, wheel_edge: int, crowded := false) -> int:
+	var simulation := _full_train(3)
+	var trip: TripSim = simulation.get_module(&"trip")
+	trip.route = route
+	for spot in TripSim.MAX_SPOTS:
+		trip.tables[spot] = &"curve_roulette" if spot < roulettes else &"slot"
+		trip.edges[spot] = wheel_edge if spot < roulettes else slot_edge
+	var before := simulation.buttons
+	for i in 150:
+		trip.rush = route if crowded else &""
+		_drive(simulation, 1)
+	return (simulation.buttons - before) / 150
+
+
+func _test_edges() -> void:
+	print("Hausvorteil: Stufen, Vormerken, und Gier lohnt sich nicht immer")
+	var simulation := _full_train(2)
+	var trip: TripSim = simulation.get_module(&"trip")
+	_check(not simulation.submit(&"trip", &"edge", {"spot": 0, "level": 2}), "Stellschraube ohne erste Rate")
+	(simulation.get_module(&"debt") as DebtSim).paid = 1
+	var before := _state(simulation)
+	for bad: Dictionary in [{}, {"spot": 0}, {"spot": 5, "level": 1}, {"spot": -1, "level": 1}, {"spot": 0, "level": 4}, {"spot": 0, "level": -1}, {"spot": 0, "level": 1.0}]:
+		_check(not simulation.submit(&"trip", &"edge", bad), "%s angenommen" % bad)
+	_check(_state(simulation) == before, "abgelehnter Befehl ändert den Stand")
+	_check(simulation.submit(&"trip", &"edge", {"spot": 0, "level": 3}) and trip.edges[0] == 3, "Hausvorteil nicht gestellt")
+	simulation.submit(&"trip", &"depart")
+	_check(not simulation.submit(&"trip", &"edge", {"spot": 0, "level": 0}), "ohne Aufzieher während der Fahrt verstellt")
+	(simulation.get_module(&"upgrades") as UpgradeSim).levels[&"winder"] = 1
+	_check(simulation.submit(&"trip", &"edge", {"spot": 1, "level": 0}), "Vormerken geht nicht")
+	_check(trip.edges[1] == TripSim.USUAL and trip.next_edges()[1] == 0, "gilt schon unterwegs")
+	simulation.advance_to(simulation.now_usec + TRIP_USEC)
+	_check(trip.edges[1] == 0 and trip.edges[0] == 3 and trip.planned_edges.is_empty(), "am Ziel nicht umgestellt")
+
+	# Voll besetzte Automaten vertragen mehr, wenn viele nachrücken. Drei Automaten auf der
+	# Mondscheinrunde finden kaum Gäste, da hält Großzügigkeit die wenigen.
+	var calm := [_income_at(&"stove", 0, 1, 1), _income_at(&"stove", 0, 2, 1), _income_at(&"stove", 0, 3, 1)]
+	var busy := [_income_at(&"stove", 0, 1, 1, true), _income_at(&"stove", 0, 2, 1, true), _income_at(&"stove", 0, 3, 1, true)]
+	var empty := [_income_at(&"moon", 3, 0, 2), _income_at(&"moon", 3, 1, 2), _income_at(&"moon", 3, 3, 2)]
+	print("  Ofenrunde üblich/gesalzen/unverschämt %s, mit Andrang %s" % [calm, busy])
+	print("  leere Automaten großzügig/üblich/unverschämt %s" % [empty])
+	_check(calm[1] > calm[0] and calm[2] < calm[0], "ruhige Fahrt: Gier lohnt sich")
+	_check(busy[2] > busy[0], "Andrang: Gier lohnt sich nicht")
+	_check(empty[0] > empty[2] and empty[1] > empty[2], "leere Tische: Gier lohnt sich")
+
+
+func _test_debt_and_story() -> void:
+	print("Schuldschein und Kapitel")
+	var simulation := _rich()
+	var debt: DebtSim = simulation.get_module(&"debt")
+	var story: StorySim = simulation.get_module(&"story")
+	var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
+	simulation.buttons = 10_000_000
+	_check(story.pending(simulation) == &"" and not simulation.submit(&"debt", &"pay"), "Schuldschein vor der ersten Fahrt")
+	_drive(simulation, 1)
+	_check(story.pending(simulation) == &"note", "Kapitel zum Schuldschein fehlt")
+	_check(not simulation.submit(&"story", &"told", {"id": "rate_1"}), "Kapitel vor der Zeit erzählt")
+	_check(simulation.submit(&"story", &"told", {"id": "note"}) and story.pending(simulation) == &"", "Kapitel kommt noch einmal")
+	var before := simulation.buttons
+	_check(simulation.submit(&"debt", &"pay") and simulation.buttons == before - DebtSim.RATES[0]["price"], "erste Rate falsch abgezogen")
+	_check(not simulation.submit(&"debt", &"pay"), "Fundbüro ohne zweiten Waggon")
+	upgrades.levels[&"wagon"] = 1
+	for i in 4:
+		_check(simulation.submit(&"debt", &"pay"), "Rate %d geht nicht" % (i + 2))
+	_check(debt.is_free() and debt.rest() == 0 and not simulation.submit(&"debt", &"pay"), "Schein nicht erledigt")
+	var seen: Array[StringName] = [&"note"]
+	upgrades.levels[&"mouse"] = UpgradeSim.FULL_SHINE
+	(simulation.get_module(&"luggage") as LuggageSim).pieces.assign(LuggageSim.PIECES.keys())
+	while story.pending(simulation) != &"" and seen.size() < 20:
+		seen.append(story.pending(simulation))
+		simulation.submit(&"story", &"told", {"id": String(seen[-1])})
+	_check(seen == StorySim.CHAPTERS, "Kapitel in falscher Reihenfolge: %s" % [seen])
+	var texts: Dictionary = load("res://modules/story/story_view.gd").get_script_constant_map()["CHAPTERS"]
+	for id in StorySim.CHAPTERS:
+		_check(texts.has(id) and not texts[id].is_empty(), "Text fehlt: %s" % id)
+
+
+func _test_luggage() -> void:
+	print("Fundbüro: Gebote, Sammelstücke, Hinweise")
+	var simulation := _full_train(6)
+	var luggage: LuggageSim = simulation.get_module(&"luggage")
+	var debt: DebtSim = simulation.get_module(&"debt")
+	_drive(simulation, 10)
+	_check(luggage.cases.is_empty(), "Koffer ohne Fundbüro")
+	debt.paid = 1
+	simulation.buttons = 10_000_000
+	simulation.submit(&"debt", &"pay")
+	_check(luggage.cases.size() == LuggageSim.FIRST_CASES, "%d Koffer am Anfang" % luggage.cases.size())
+	_drive(simulation, 30)
+	_check(luggage.cases.size() == LuggageSim.SHELF, "Regal nicht voll oder übervoll")
+	var state := _state(simulation)
+	for bad: Dictionary in [{}, {"case": 3, "level": 0}, {"case": -1, "level": 0}, {"case": 0, "level": 4}, {"case": 0.0, "level": 1}]:
+		_check(not simulation.submit(&"luggage", &"bid", bad), "%s angenommen" % bad)
+	_check(_state(simulation) == state, "abgelehntes Gebot ändert den Stand")
+	var copy := ModuleRegistry.create_simulation(77)
+	copy.load_state(JSON.parse_string(state))
+	_check(_state(copy) == state, "Koffer überleben das Laden nicht")
+	for one: Simulation in [simulation, copy]:
+		one.submit(&"luggage", &"bid", {"case": 1, "level": 3})
+	_check(_state(copy) == _state(simulation), "Auktion nach dem Laden anders")
+	simulation.buttons = 10
+	_check(not simulation.submit(&"luggage", &"bid", {"case": 0, "level": 0}), "Gebot ohne Knöpfe")
+
+	debt.paid = DebtSim.RATES.size()
+	var sizes := {}
+	var dry := 0
+	var auctions := 0
+	while luggage.pieces.size() < LuggageSim.PIECES.size() and auctions < 500:
+		_drive(simulation, 1)
+		while not luggage.cases.is_empty():
+			auctions += 1
+			simulation.buttons = 10_000_000
+			var level := auctions % LuggageGame.BIDS.size()
+			sizes[luggage.cases[0].size] = true
+			simulation.submit(&"luggage", &"bid", {"case": 0, "level": level})
+			var last := luggage.last
+			_check(last.won == (last.bid >= last.case.rivals.max()), "falscher Zuschlag")
+			_check(simulation.buttons == 10_000_000 + (last.value - last.bid if last.won else 0), "falsch abgerechnet")
+			_check(level < 3 or last.won, "höchstes Gebot verliert")
+			if last.won:
+				dry = 0 if last.piece != &"" else dry + 1
+				_check(dry < LuggageSim.PIECE_AFTER or luggage.pieces.size() == LuggageSim.PIECES.size(), "zu lange kein Sammelstück")
+	print("  alle Sammelstücke nach %d Auktionen, %d gewonnen" % [auctions, luggage.opened])
+	_check(luggage.pieces.size() == LuggageSim.PIECES.size() and sizes.size() == 3, "Sammlung oder Größen unvollständig")
+	_check(luggage.shelf() == LuggageSim.SHELF + LuggageSim.MORE_SHELF, "Reisezeug wirkt nicht")
+	_check(is_equal_approx((simulation.get_module(&"mouse") as MouseSim).per_minute(simulation), MouseSim.PER_MINUTE * LuggageSim.RAT), "Spielzeug wirkt nicht")
+	_drive(simulation, 60)
+	_check(luggage.cases.size() == luggage.shelf(), "größeres Regal bleibt leer")
+
+	# Die Hinweise müssen das beste Gebot ändern, sonst ist es keine Entscheidung.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var gains := {}
+	for i in 60_000:
+		var inside := LuggageGame.draw_load(rng)
+		var weight := LuggageGame.draw_hint(inside, "weights", rng)
+		var sound := LuggageGame.draw_hint(inside, "sounds", rng)
+		var rival := maxi(LuggageGame.rival_bid(0, weight, sound, rng), LuggageGame.rival_bid(0, weight, sound, rng))
+		var gain: Array = gains.get_or_add(weight * 3 + sound, [0, 0, 0, 0])
+		for level in 4:
+			if LuggageGame.bid(0, level) >= rival:
+				gain[level] += LuggageGame.value(0, inside) - LuggageGame.bid(0, level)
+	var best := {}
+	for key: int in gains:
+		best[gains[key].find(gains[key].max())] = true
+	_check(best.has(0) and best.has(1) and best.has(2), "bestes Gebot hängt nicht an den Hinweisen: %s" % best)
+
+
+func _test_version_7() -> void:
+	print("Spielstand von Version 7 bekommt Schuldschein und Fundbüro")
+	var old := _full_train(5)
+	(old.get_module(&"upgrades") as UpgradeSim).levels[&"mouse"] = 8
+	_drive(old, 2)
+	old.submit(&"trip", &"depart")
+	old.advance_to(old.now_usec + 300_000_000)
+	var data: Dictionary = JSON.parse_string(_state(old))
+	data["version"] = 7
+	for id: String in ["debt", "luggage", "story"]:
+		data["modules"].erase(id)
+	for key: String in ["edges", "planned_edges"]:
+		data["modules"]["trip"].erase(key)
+	var loaded := ModuleRegistry.create_simulation(9)
+	loaded.load_state(data)
+	var story: StorySim = loaded.get_module(&"story")
+	_check(story.told == ([&"wagon"] as Array[StringName]) and story.pending(loaded) == &"note", "Kapitel nach dem Umrechnen falsch: %s" % [story.told])
+	loaded.advance_to(loaded.now_usec + TRIP_USEC)
+	var trip: TripSim = loaded.get_module(&"trip")
+	_check(trip.trips_done == 3 and trip.edges.size() == TripSim.MAX_SPOTS, "Fahrt geht nach dem Umrechnen nicht zu Ende")
 
 
 func _test_offline_month_is_fast() -> void:

@@ -5,7 +5,12 @@ extends SceneTree
 const RUNS := 150
 
 
+## Alles, oder mit "-- --nur-schulden" nur den Weg durch die Raten.
 func _init() -> void:
+	if "--nur-schulden" in OS.get_cmdline_user_args():
+		_follow_debt()
+		quit()
+		return
 	var first: Array[float] = []
 	var lazy: Array[float] = []
 	var empty: Array[float] = []
@@ -30,7 +35,70 @@ func _init() -> void:
 	_compare_boni()
 	_compare_nights()
 	_compare_players()
+	_compare_edges()
+	_follow_debt()
 	quit()
+
+
+## Welcher Hausvorteil lohnt sich wo? Alle Tische gleich gestellt.
+func _compare_edges() -> void:
+	print("\nKnöpfe pro Fahrt je Hausvorteil an allen Tischen, + = Andrang:")
+	for setup: Array in [["kleiner Zug, Ofenrunde", 0, 0, &"stove", 0], ["voller Zug, Ofenrunde", 1, 2, &"stove", 0], ["voller Zug, Große Runde", 1, 2, &"grand", 2], ["voller Zug, Mondscheinrunde", 1, 2, &"moon", 4]]:
+		for rush: bool in [false, true]:
+			var line := "  %-30s" % (setup[0] + (" +" if rush else ""))
+			for level in TripSim.EDGES.size():
+				var simulation := _train(setup)
+				var trip: TripSim = simulation.get_module(&"trip")
+				trip.edges.fill(level)
+				var before := simulation.buttons
+				for i in 150:
+					trip.rush = trip.route if rush else &""
+					simulation.submit(&"trip", &"depart")
+					simulation.advance_to(simulation.now_usec + 1_200_000_000)
+				line += "  %s %d" % [TripSim.EDGES[level]["name"], (simulation.buttons - before) / 150]
+			print(line)
+
+
+## Wer nur zweimal am Tag hineinschaut: Wann ist welche Rate bezahlt, wann die Sammlung voll?
+func _follow_debt() -> void:
+	print("\nZwei Besuche am Tag, sonst fährt Kurt. Billigstes zuerst, Koffer mit „Mutig“:")
+	for game_seed in 3:
+		var simulation := ModuleRegistry.create_simulation(game_seed)
+		var trip: TripSim = simulation.get_module(&"trip")
+		var upgrades: UpgradeSim = simulation.get_module(&"upgrades")
+		var debt: DebtSim = simulation.get_module(&"debt")
+		var luggage: LuggageSim = simulation.get_module(&"luggage")
+		trip.unlocked = true
+		upgrades.levels[&"winder"] = 1
+		simulation.submit(&"trip", &"depart")
+		var line := " "
+		var built := false
+		var collected := false
+		for visit in 200:
+			simulation.advance_to(simulation.now_usec + 12 * 3_600_000_000)
+			simulation.submit(&"mouse", &"collect")
+			var day := (visit + 1) / 2.0
+			while true:
+				var cheapest := &""
+				for id in UpgradeSim.ALL:
+					if upgrades.is_open(id) and not upgrades.is_full(id) and (cheapest == &"" or upgrades.price(id) < upgrades.price(cheapest)):
+						cheapest = id
+				if cheapest == &"" and not built:
+					built = true
+					line += " Vollausbau Tag %.1f," % day
+				if debt.can_pay(simulation) and (cheapest == &"" or debt.price() <= upgrades.price(cheapest)):
+					simulation.submit(&"debt", &"pay")
+					line += " Rate %d Tag %.1f," % [debt.paid, day]
+				elif cheapest == &"" or not simulation.submit(&"upgrades", &"buy", {"id": String(cheapest)}):
+					break
+			while not luggage.cases.is_empty() and simulation.submit(&"luggage", &"bid", {"case": 0, "level": 2}):
+				pass
+			if not collected and luggage.pieces.size() == LuggageSim.PIECES.size():
+				collected = true
+				line += " Sammlung Tag %.1f" % day
+			if collected and debt.is_free():
+				break
+		print(line)
 
 
 ## Welche Strecke passt zu welchem Zug?

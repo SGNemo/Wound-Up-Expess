@@ -281,6 +281,10 @@ func announce(title: String, text: String, seconds := MESSAGE_SECONDS) -> void:
 	_message_seconds = seconds
 
 
+func is_announcing() -> bool:
+	return _message_left > 0.0
+
+
 ## share: wie weit der Zug bis dahin ist, unter 0 = kein Balken. wants: Der Spieler wird gebraucht.
 func set_small_status(text: String, share := -1.0, wants := false) -> void:
 	if _small_status.text != text:

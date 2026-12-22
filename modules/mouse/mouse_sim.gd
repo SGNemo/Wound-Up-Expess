@@ -12,7 +12,7 @@ var since_usec := 0
 
 
 func per_minute(simulation: Simulation) -> float:
-	return PER_MINUTE * pow(GROWTH, UpgradeSim.level_of(simulation, &"mouse"))
+	return PER_MINUTE * pow(GROWTH, UpgradeSim.level_of(simulation, &"mouse")) * LuggageSim.rat_factor(simulation)
 
 
 func pouch(simulation: Simulation) -> int:

@@ -2,7 +2,7 @@ class_name Simulation
 extends RefCounted
 ## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit, Ereignisse und Befehle.
 
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 
 var now_usec: int = 0
 var buttons: int = 0  ## Knöpfe, die Spielwährung
@@ -94,6 +94,8 @@ func load_state(data: Dictionary) -> void:
 		data = _from_version_5(data)
 	if int(data["version"]) < 7:
 		data = _from_version_6(data)
+	if int(data["version"]) < 8:
+		data = _from_version_7(data)
 	now_usec = int(data["now_usec"])
 	buttons = int(data["buttons"])
 	for id in _modules:
@@ -178,4 +180,18 @@ static func _from_version_6(old: Dictionary) -> Dictionary:
 		var trip: Dictionary = data["modules"]["trip"]
 		trip.merge(TripSim.new().solo_state())
 		trip["departed_usec"] = data["now_usec"]
+	return data
+
+
+## Version 8 kennt Hausvorteil, Schuldschein, Koffer und Kapitel. Was der Zug schon hinter sich
+## hat, wird nicht nachträglich erzählt.
+static func _from_version_7(old: Dictionary) -> Dictionary:
+	var data := old.duplicate(true)
+	var modules: Dictionary = data["modules"]
+	if modules.has("trip"):
+		modules["trip"].merge(TripSim.new().edge_state())
+	var upgrades := UpgradeSim.new()
+	if modules.has("upgrades"):
+		upgrades.load_state(modules["upgrades"], null)
+	modules["story"] = {"told": StorySim.passed(upgrades), "rng": "1"}
 	return data
