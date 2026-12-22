@@ -15,6 +15,7 @@ const WAGON_FROM := Vector3(0, 8.8, 12.6)
 const WAGON_AT := Vector3(0, 1.0, -0.1)
 const FRONT_EDGE := Vector2(2.4, 2.4)  ## Vorderkante des offenen Waggons: z und Höhe
 const NEAR := 0.1
+const FOLLOW_DISTANCE := 15.0
 const ZOOM_STEP := 0.25
 
 var hud: Hud
@@ -25,6 +26,7 @@ var has_back := false  ## zweiter Waggon hängt am Zug
 var locomotive: Node3D
 var room_from := Vector3(0, 8, 14)
 var room_at := Vector3.ZERO
+var follow_from := Vector3(0, 8, 14)  ## aus dieser Richtung begleitet die Kamera den Zug im kleinen Fenster
 var stations: Array[Station] = []
 var active: Station
 var scripted := false  ## die Geschichte führt Regie, Eingaben ruhen
@@ -122,6 +124,9 @@ func refresh(delta: float) -> void:
 	var near := smoothstep(0.0, 1.0, _focus)
 	var from := room_from.lerp(wagon * WAGON_FROM.lerp(_focus_from, near), blend)
 	var at := room_at.lerp(wagon * WAGON_AT.lerp(_focus_at, near), blend)
+	if small:
+		at = interior.global_position + Vector3(0, 0.9, 0)
+		from = at + (follow_from - at).normalized() * FOLLOW_DISTANCE
 	var shot := smoothstep(0.0, 1.0, _shot)
 	var seen := (_shot_of if _shot_of else locomotive).global_position
 	_camera.look_at_from_position(from.lerp(_shot_from, shot), at.lerp(seen + Vector3(-0.8, 1.35, 0), shot))
