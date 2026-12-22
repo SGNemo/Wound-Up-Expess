@@ -166,7 +166,7 @@ static func end_walls(index: int, half: float, random: RandomNumberGenerator) ->
 		clock(t, Vector3(right - 0.04, 2.66, 0.95), -90.0)
 		clock(t, Vector3(-right + 0.04, 2.66, 0.95), 90.0)
 	else:
-		notices(t, Vector3(right - 0.03, 1.9, -0.9), -90.0, random)
+		notices(t, Vector3(-right + 0.03, 1.9, -1.15), 90.0, random)
 		clock(t, Vector3(right - 0.04, 2.66, 0.95), -90.0)
 		t.box(Vector3(0.05, 0.07, 2.2), DARK_WOOD, Vector3(-right, 2.16, 0.75), Vector3.ZERO, Finish.WOOD)
 		coat(t, Vector3(-right + 0.02, 2.16, 0.0), 90.0, Color(0.3, 0.1, 0.09), true)

@@ -369,14 +369,14 @@ func _decorate(interior: Node3D, index: int, half: float, back: float) -> void:
 		fixed.merge(Decor.rack(part[0], part[1], back, random), Vector3.ZERO)
 	fixed.merge(Decor.foreground(index), Vector3.ZERO)
 	if index == 1:
-		Decor.gramophone(fixed, Vector3(6.55, 0.02, back + 0.62), -24.0)
+		Decor.gramophone(fixed, Vector3(-2.15, 0.02, back + 0.5), 14.0)
 	fixed.build(interior)
 	_add_part(Decor.litter(index).build(interior), 0, 1)
 	var hung := TinMesh.new()
 	for spot: Array in ([[-0.35, 0], [2.4, 1]] if index == 0 else [[-2.6, 2], [0.6, 0], [3.3, 1]]):
 		Decor.picture(hung, Vector3(spot[0], 1.68, back + 0.2), Vector2(0.62, 0.78), Vector3(-6, 0, 0), spot[1], true)
 	_add_part(hung.build(interior), 1, 2)
-	var rich := Decor.drapes(half, back, [Vector2(-3.0, -0.6), Vector2(5.0, 6.4)] if index == 0 else [])
+	var rich := Decor.drapes(half, back, [Vector2(-3.0, -0.6), Vector2(5.0, 6.4)] if index == 0 else [Vector2(5.4, 7.4)])
 	for x: float in ([-0.35, 2.4, 4.2] if index == 0 else [-2.6, 0.6, 3.3, 5.6]):
 		Decor.sconce(rich, Vector3(x, 2.62, back + 0.14))
 	for x: float in ([-3.4] if index == 0 else [-7.0, 0.6]):
@@ -464,7 +464,7 @@ func _light_interior(interior: Node3D, index: int) -> void:
 	key.shadow_bias = 0.03
 	key.light_cull_mask = Patina.INSIDE_LAYER
 	interior.add_child(key)
-	# Glut des Ofens, hinten der Schein der Laterne an der Garderobe
+	# Glut des Ofens, hinten ein Schein über dem Fundbüro
 	var glow := OmniLight3D.new()
 	glow.position = Vector3(5.1, 0.55, -0.75) if index == 0 else Vector3(5.9, 1.9, -0.5)
 	glow.light_color = Color(1.0, 0.42, 0.13) if index == 0 else Color(1.0, 0.58, 0.26)
