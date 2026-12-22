@@ -1,14 +1,14 @@
 class_name Decor
 extends RefCounted
 ## Einrichtung der Waggons, in Figurengröße: alles, was nur Stimmung macht. Der Gang
-## (z 0,45 bis 1,5) bleibt frei, vor den Tischen steht nichts. x = +7,3 ist die Seite zur Lok.
+## (z 0,45 bis 1,65) bleibt frei, die Plätze zum Sitzen und Stehen stehen in Lounge. x = +10,9 ist die Seite zur Lok.
 
 const Finish := TinMesh.Finish
 const Joint := TinMesh.Joint
 const HIDES: Array[Color] = [Color(0.27, 0.16, 0.09), Color(0.2, 0.22, 0.13), Color(0.3, 0.09, 0.07), Color(0.36, 0.25, 0.14), Color(0.15, 0.13, 0.12)]
 const PAPER := Color(0.6, 0.52, 0.38)
 const DARK_WOOD := Color(0.24, 0.15, 0.1)
-const EDGE_Z := 1.86  ## Vordergrund: flach genug, um den Blick auf die Tische nicht zu stören
+const EDGE_Z := 2.62  ## Vordergrund: flach genug, um den Blick auf die Tische nicht zu stören
 
 
 ## Koffer mit Riemen, Ecken und Griff. at ist die Mitte der Unterseite.
@@ -195,22 +195,22 @@ static func foreground(index: int) -> TinMesh:
 	var t := TinMesh.new()
 	var crate := preload("res://app/props/wooden_crate_02.res")
 	if index == 0:
-		t.prop(crate, Vector3(-5.35, 0.02, EDGE_Z), Vector3(0, 4, 0), 0.62)
+		t.prop(crate, Vector3(-7.6, 0.02, EDGE_Z), Vector3(0, 4, 0), 0.62)
 		for i in 5:
-			_bottle(t, Vector3(-5.62 + i * 0.13, 0.12, EDGE_Z + 0.05 * (i % 2)), i)
-		_spittoon(t, Vector3(-2.75, 0.02, EDGE_Z))
-		case(t, Vector3(4.3, 0.025, EDGE_Z), Vector3(0.92, 0.27, 0.34), HIDES[0], 3.0)
-		case(t, Vector3(4.22, 0.295, EDGE_Z), Vector3(0.66, 0.17, 0.28), HIDES[2], -7.0)
-		_papers(t, Vector3(5.15, 0.025, EDGE_Z), 5)
-		t.prop(preload("res://app/props/barrel_02.res"), Vector3(6.95, 0.02, 1.8), Vector3(0, 10, 0), 0.62, Color(1.6, 0.7, 0.3))
-		lantern(t, Vector3(6.95, 0.57, 1.8))
+			_bottle(t, Vector3(-7.87 + i * 0.13, 0.12, EDGE_Z + 0.05 * (i % 2)), i)
+		_spittoon(t, Vector3(-3.0, 0.02, EDGE_Z))
+		case(t, Vector3(7.6, 0.025, EDGE_Z), Vector3(0.92, 0.27, 0.34), HIDES[0], 3.0)
+		case(t, Vector3(7.52, 0.295, EDGE_Z), Vector3(0.66, 0.17, 0.28), HIDES[2], -7.0)
+		_papers(t, Vector3(3.6, 0.025, EDGE_Z), 5)
+		t.prop(preload("res://app/props/barrel_02.res"), Vector3(10.4, 0.02, 2.4), Vector3(0, 10, 0), 0.62, Color(1.6, 0.7, 0.3))
+		lantern(t, Vector3(10.4, 0.57, 2.4))
 	else:
-		t.prop(crate, Vector3(5.6, 0.02, EDGE_Z), Vector3(0, -6, 0), 0.62)
-		_papers(t, Vector3(5.5, 0.24, EDGE_Z), 3)
-		case(t, Vector3(6.6, 0.025, EDGE_Z), Vector3(0.8, 0.3, 0.34), HIDES[1], 8.0)
+		t.prop(crate, Vector3(8.0, 0.02, EDGE_Z), Vector3(0, -6, 0), 0.62)
+		_papers(t, Vector3(7.9, 0.24, EDGE_Z), 3)
+		case(t, Vector3(9.0, 0.025, EDGE_Z), Vector3(0.8, 0.3, 0.34), HIDES[1], 8.0)
 		_spittoon(t, Vector3(3.3, 0.02, EDGE_Z))
 		case(t, Vector3(-2.6, 0.025, EDGE_Z), Vector3(0.86, 0.24, 0.34), HIDES[3], -4.0)
-		lantern(t, Vector3(-3.5, 0.025, EDGE_Z))
+		lantern(t, Vector3(-3.6, 0.025, EDGE_Z))
 	return t
 
 
@@ -241,13 +241,13 @@ static func litter(index: int) -> TinMesh:
 	var t := TinMesh.new()
 	var random := RandomNumberGenerator.new()
 	random.seed = 40 + index
-	for i in 6:  # Öl und verschütteter Schnaps, jeder Fleck aus ein paar Pfützen
-		var at := Vector3(random.randf_range(-6.4, 6.4), 0.0262, random.randf_range(-0.3, 1.5))
+	for i in 9:  # Öl und verschütteter Schnaps, jeder Fleck aus ein paar Pfützen
+		var at := Vector3(random.randf_range(-10.0, 10.0), 0.0262, random.randf_range(-0.3, 1.5))
 		for k in 4:
 			var off := Vector3(random.randf_range(-0.3, 0.3), 0.0003 * (i * 4 + k), random.randf_range(-0.12, 0.12))
 			t.sphere(random.randf_range(0.07, 0.2), Color(0.3, 0.21, 0.145), at + off, Vector3(1.7, 0.004, 0.7), Vector3(0, random.randf_range(-15, 15), 0), Finish.WOOD, 12)
-	for i in 15:
-		var at := Vector3(random.randf_range(-6.9, 6.9), 0.05, random.randf_range(-0.35, 1.95))
+	for i in 24:
+		var at := Vector3(random.randf_range(-10.4, 10.4), 0.05, random.randf_range(-0.35, 2.7))
 		var turn := Vector3(0, random.randf_range(0, 180), 0)
 		if i % 3 == 0:
 			t.box(Vector3(0.1, 0.004, 0.15), PAPER.lightened(0.05), at, turn, Finish.CLOTH)
@@ -255,7 +255,7 @@ static func litter(index: int) -> TinMesh:
 		else:
 			t.barrel(0.011, 0.07, PAPER.darkened(0.15), at, turn + Vector3(90, 0, 0), Finish.CLOTH, 6)
 	for i in 6:
-		var at := Vector3(random.randf_range(-6.6, 6.6), 0.052, random.randf_range(-0.3, 1.9))
+		var at := Vector3(random.randf_range(-10.2, 10.2), 0.052, random.randf_range(-0.3, 2.6))
 		t.cylinder(0.035, 0.035, 0.012, Works.BRASS.darkened(0.2), at, Vector3.ZERO, Finish.METAL, 12)
 	return t
 
@@ -274,7 +274,7 @@ static func straps(from: float, to: float) -> TinMesh:
 ## Samtvorhänge zwischen den Fenstern. free: Wandstücke, vor denen schon etwas steht.
 static func drapes(half: float, back: float, free: Array) -> TinMesh:
 	var t := TinMesh.new()
-	var windows := 9
+	var windows := Works.PANES
 	var gap := half * 2.0 / windows
 	var red := Color(0.46, 0.05, 0.06)
 	for i in windows + 1:

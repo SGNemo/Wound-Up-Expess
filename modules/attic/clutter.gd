@@ -414,7 +414,7 @@ static func _line(t: TinMesh) -> void:
 		_signal(t, stop[0], stop[1])
 	for i in 7:
 		var s := 9.0 + i * 21.0
-		var foot := _beside(s, 1.3 * (1.0 if i % 2 else -1.0))
+		var foot := _beside(s, 1.65 * (1.0 if i % 2 else -1.0))
 		t.box(Vector3(0.3, 0.46, 0.16), Color(0.3, 0.27, 0.22), foot + Vector3(0, 0.23, 0), Vector3(3, 20.0 * i, 0), Finish.CLOTH)
 
 
@@ -440,4 +440,4 @@ static func _signal(t: TinMesh, s: float, side: float) -> void:
 	one.sphere(0.075, Color(0.35, 0.75, 0.4), Vector3(0, 2.36, 0.07), Vector3.ONE, Vector3.ZERO, Finish.GLOW, 12)
 	one.disc(0.12, 0.04, Works.BLACK, Vector3(0, 2.36, 0.03), Finish.LACQUER, 16)
 	one.cylinder(0.05, 0.0, 0.14, Works.BRASS, Vector3(0, 2.84, 0), Vector3.ZERO, Finish.METAL, 10)
-	t.merge(one, _beside(s, 1.45 * side), Vector3(0, -rad_to_deg(atan2(along.y, along.x)) - 90.0, 0))
+	t.merge(one, _beside(s, 1.65 * side), Vector3(0, -rad_to_deg(atan2(along.y, along.x)) - 90.0, 0))

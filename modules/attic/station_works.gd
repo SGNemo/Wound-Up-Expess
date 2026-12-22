@@ -5,9 +5,9 @@ extends RefCounted
 const Finish := TinMesh.Finish
 const Joint := TinMesh.Joint
 const TOP := 0.5
-const NEAR := 0.88
+const NEAR := 0.98
 const DEEP := 1.75
-const BACK := -1.55
+const BACK := -1.8
 
 ## Bahnsteige nach Name. "s" ist die Mitte auf dem Gleis, "flip" legt den Bahnsteig auf die linke
 ## Seite. Alle liegen auf geraden Stücken. "node" kommt beim Bauen dazu.

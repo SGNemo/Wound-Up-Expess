@@ -11,9 +11,9 @@ const KEY_TURNS_PER_UNIT := 0.16  ## Schlüsselumdrehungen pro gefahrener Einhei
 
 ## Drehpunkt-Abstand je Fahrzeug: Lok, Casino-Waggon, Roulette-Waggon. Den letzten zeigt die
 ## Ansicht erst, wenn er gekauft ist.
-const WHEELBASES: Array[float] = [1.62, 2.9, 2.9]
+const WHEELBASES: Array[float] = [1.62, 4.4, 4.4]
 ## Abstand vom hinteren Drehpunkt eines Fahrzeugs zum vorderen des nächsten.
-const COUPLING_DISTANCE := 1.95
+const COUPLING_DISTANCE := 2.4
 const ROULETTE_WAGON := 2
 
 var distance: float = 0.0  ## seit Start gefahren, wächst unbegrenzt

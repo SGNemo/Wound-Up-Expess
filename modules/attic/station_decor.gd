@@ -19,7 +19,7 @@ static func dress(t: TinMesh, name: String, plan: Dictionary) -> void:
 		_bench(t, Vector3(x, TOP, EDGE), color)
 	_bulbs(t, Vector3(-half + 0.35, TOP + 1.46, EDGE - 0.03), Vector3(half - 0.3, TOP + 1.46, EDGE - 0.03))
 	_clock(t, Vector3(half * 0.62, 0, -1.2), 2.5)
-	_board(t, Vector3(-half - 0.75, 0, -1.4), color)
+	_board(t, Vector3(-half - 0.75, 0, -1.75), color)
 	_goods(t, half, name.length(), color)
 	match name:
 		"Reisekoffer":
@@ -61,7 +61,7 @@ static func _goods(t: TinMesh, half: float, seed: int, color: Color) -> void:
 	for i in 1 + seed % 4:
 		Decor.case(t, Vector3(x - 0.36, TOP + 0.13 * i, EDGE), Vector3(0.34 - 0.05 * i, 0.13, 0.17), Decor.HIDES[(seed + i) % Decor.HIDES.size()], 7.0 * sin(i * 2.0 + seed))
 	for i in 9:  # Zettel und Kippen
-		t.box(Vector3(0.05, 0.004, 0.07) if i % 3 == 0 else Vector3(0.045, 0.012, 0.012), Clutter.PAPER, Vector3(random.randf_range(-half * 0.9, half * 0.9), TOP + 0.022, random.randf_range(1.0, 2.5)), Vector3(0, random.randf_range(0, 180), 0), Finish.CLOTH)
+		t.box(Vector3(0.05, 0.004, 0.07) if i % 3 == 0 else Vector3(0.045, 0.012, 0.012), Clutter.PAPER, Vector3(random.randf_range(-half * 0.9, half * 0.9), TOP + 0.022, random.randf_range(1.2, 2.5)), Vector3(0, random.randf_range(0, 180), 0), Finish.CLOTH)
 
 
 static func _bench(t: TinMesh, at: Vector3, color: Color) -> void:

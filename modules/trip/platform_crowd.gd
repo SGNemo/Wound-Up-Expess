@@ -6,7 +6,7 @@ extends Node3D
 const SIZE := 0.28  ## Figuren im Maß des Waggons
 const HURRY := 1.5  ## der Zug wartet nicht ewig
 const INSIDE := Vector3(0, 0, -0.65)  ## von der Bahnsteigkante bis zwischen die Waggons
-const DOORS: Array[float] = [2.82, 7.45]  ## Stirntüren der beiden Waggons, so weit hinter dem Haltepunkt der Lok
+const DOORS: Array[float] = [3.0, 9.8]  ## Stirntüren der beiden Waggons, so weit hinter dem Haltepunkt der Lok
 const STALE_SECONDS := 4.0  ## ältere Ankünfte zeigt niemand mehr nach
 
 var _trip: TripSim
