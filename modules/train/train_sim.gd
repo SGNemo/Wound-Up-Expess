@@ -24,6 +24,7 @@ var vehicles: Array[Pose] = []
 var _planned: Array[Region.Stop] = []
 var _legs: Array[float] = []  ## gefahrene Strecke von Halt i zum nächsten
 var _round_trip := 0.0
+var _placed_at := -1.0  ## Ort der Lok auf dem Gleis, für den vehicles stimmt
 
 
 func _init() -> void:
@@ -41,8 +42,12 @@ func advance_to(simulation: Simulation) -> void:
 	_place_vehicles(distance)
 
 
+## Steht der Zug, stehen auch die Fahrzeuge schon richtig.
 func _place_vehicles(lead: float) -> void:
 	var s := fposmod(lead, TrackPath.LENGTH)
+	if s == _placed_at:
+		return
+	_placed_at = s
 	for i in vehicles.size():
 		if i > 0:
 			s = TrackPath.trail(s, COUPLING_DISTANCE)

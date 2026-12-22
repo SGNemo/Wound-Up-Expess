@@ -172,6 +172,7 @@ func _build_particles() -> void:
 	_sparks.mesh = spark
 	_sparks.amount = 26
 	_sparks.lifetime = 0.45
+	_sparks.local_coords = true
 	_sparks.layers = Patina.INSIDE_LAYER
 	_sparks.emitting = false
 	_sparks.direction = Vector3(0, 0.4, 1)
@@ -190,6 +191,7 @@ func _build_particles() -> void:
 	coin.rings = 0
 	coin.material = Shapes.tin(Color(1.0, 0.72, 0.25), 0.6, 0.25)
 	_coins.mesh = coin
+	_coins.local_coords = true
 	_coins.layers = Patina.INSIDE_LAYER
 	_coins.emitting = false
 	_coins.one_shot = true
@@ -424,7 +426,7 @@ func _celebrate() -> void:
 	_say("%s%s:  +%s" % ["Geruckt! " if _sim.last_jerked else "", name, Hud.number(payout)], Hud.GOLD)
 	_flash.light_energy = clampf(0.5 + times / 8.0, 0.6, 2.2)
 	if stage.back_openness > 0.0:
-		_coins.amount = clampi(6 + times * 6, 8, 80)
+		_coins.amount = clampi(10 + times * 6, 12, 80)
 		_coins.restart()
 	if times >= 9:
 		stage.hud.announce("Volltreffer!", "Die %d bringt %s Knöpfe" % [number, Hud.number(payout)])

@@ -39,6 +39,9 @@ var records: Dictionary[StringName, int] = {}  ## Ertrag der letzten Fahrt je St
 var missed: Dictionary[StringName, int] = {}  ## Spiel -> Gäste, die dort keinen Platz fanden
 var unlocked := false  ## erste Abfahrt bezahlt
 
+var _stops: Array[Region.Stop] = []
+var _stops_of := &""  ## Strecke, zu der _stops gehört
+
 
 func can_depart(simulation: Simulation) -> bool:
 	return phase == Phase.WAITING and (unlocked or simulation.buttons >= FIRST_DEPARTURE_PRICE)
@@ -164,15 +167,16 @@ func _board(simulation: Simulation) -> void:
 	for guest in guests:
 		taken |= 1 << guest.seat
 	var open := spots(simulation)
+	var full := (1 << open * SEATS) - 1
 	var last := stop.pool.size() - 1
 	for i in waiting:
 		var id := stop.pool[rng.randi_range(0, last)]
 		var type := types[id]
-		var seat := _free_seat(taken, open, type.favorite)
+		var seat := _free_seat(taken, open, type.favorite) if taken != full else -1
 		var happy := seat >= 0
 		if not happy:
 			missed[type.favorite] = missed.get(type.favorite, 0) + 1
-			if not only_fitting:
+			if not only_fitting and taken != full:
 				seat = _free_seat(taken, open, &"")
 			if seat < 0:
 				continue
@@ -205,24 +209,28 @@ func _settle_leg(simulation: Simulation, seconds: int) -> void:
 			bored += 1
 	var mood := maxf(1.0 - GRUMBLE * bored, WORST_MOOD)
 	var odds: Array[PayTable] = []
-	for game in tables:
-		odds.append(simulation.games[game].guest_table)
+	for spot in spots(simulation):
+		odds.append(simulation.games[tables[spot]].guest_table)
 	var staying: Array[Guest] = []
 	for guest in guests:
 		var type := types[guest.type]
 		var rounds := int(seconds / type.round_seconds * (mood if guest.happy else type.bored_pace))
-		var net := maxi(odds[guest.seat / SEATS].net_of_rounds(rounds, type.stake, rng), -guest.purse)
-		guest.purse += net
+		var purse := guest.purse
+		var net := maxi(odds[guest.seat / SEATS].net_of_rounds(rounds, type.stake, rng), -purse)
+		guest.purse = purse + net
 		guest.legs_left -= 1
 		till -= net
-		if guest.legs_left > 0 and guest.purse > 0:
+		if guest.legs_left > 0 and purse + net > 0:
 			staying.append(guest)
 	guests = staying
 
 
 ## Halte der gewählten Strecke.
 func stops(simulation: Simulation) -> Array[Region.Stop]:
-	return _region(simulation).route(route).stops
+	if _stops_of != route:
+		_stops_of = route
+		_stops = _region(simulation).route(route).stops
+	return _stops
 
 
 func _region(simulation: Simulation) -> Region:

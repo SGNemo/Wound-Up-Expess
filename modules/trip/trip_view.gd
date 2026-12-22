@@ -535,7 +535,7 @@ class RouteStrip:
 			var at := Vector2(left + gap * i, y)
 			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Hud.EDGE)
 			draw_string(font, at + Vector2(-gap / 2.0, 30), _names[i], HORIZONTAL_ALIGNMENT_CENTER, gap, 15, Hud.DIM)
-		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Hud.symbol_region(9))
+		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Hud.symbol_region(Hud.LOCOMOTIVE))
 
 
 ## Eine Strecke zur Wahl: wer dort wartet und ob es zum Zug passt.

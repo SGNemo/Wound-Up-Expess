@@ -1,26 +1,33 @@
 extends ModuleView
 ## Der Automat, das Prunkstück des Waggons, steckt in einem alten Lokkessel. Nieten heizen
-## das Feuer unten an, die große Druckanzeige zeigt, wie nah die Freispiele sind. Das Ergebnis steht beim Ziehen fest, hier wird es nur gezeigt.
+## das Feuer unten an, die große Druckanzeige zeigt, wie nah die Freispiele sind.
+## Das Ergebnis steht beim Ziehen fest, hier wird es nur gezeigt: Walzen halten, Ketten
+## leuchten, Glutzeichen füllen ihre Walzen, dann erst zählt der Gewinn.
 
 const SPOT := Vector3(-5.1, 0, -1.15)
 const SCREEN := Vector3(0, 2.05, 0.54)
 const GAUGE := Vector3(0, 3.44, 0.56)
 const GAUGE_SWING := 125.0  ## Grad links und rechts der Mitte
-const OVERSHOOT := 0.4  ## Walzen federn beim Halten leicht nach
 const HIT_SECONDS := 1.0  ## so lange bleibt jede Gewinnlinie stehen
-const START_GRID: Array[int] = [0, 5, 3, 1, 5, 4, 7, 5, 6, 4, 5, 2, 3, 5, 0]
+const START_GRID: Array[int] = [0, 7, 4, 1, 7, 6, 9, 7, 2, 5, 7, 3, 6, 7, 1]
 ## Ab diesem Vielfachen des Einsatzes die große Meldung.
 const TITLES: Dictionary[int, String] = {75: "Jackpot!", 30: "Riesengewinn!", 12: "Großer Gewinn!"}
+## Ablauf nach neuen Freispielen, in Sekunden: große Meldung, Ziehung, Glutzeichen steht.
+const DRAW_FROM := 1.9
+const DRAW_TO := 5.2
+const DRAW_LAPS := 4  ## so oft läuft der ganze Satz Symbole durch
 const NORMAL_TINT := Color(0.15, 0.06, 0.045)
 const FREE_TINT := Color(0.34, 0.09, 0.02)
 
 var _sim: SlotSim
-var _reels := ShaderMaterial.new()
+var _reels: ReelScreen
 var _grid := PackedInt32Array(START_GRID)
 var _seen_spin := 0
-var _spinning := false
+var _busy := false  ## der Gewinn des letzten Drehs steht noch nicht fest
+var _drawing := false  ## das neue Glutzeichen ist noch nicht gezogen
 var _shown_free := 0  ## Freispiele vor dem laufenden Dreh, damit nichts verraten wird
-var _shown_factor := 1
+var _shown_glow := PackedInt32Array()
+var _shown_total := 0
 var _shown_pressure := 0
 var _handle: Node3D
 var _needle: Node3D
@@ -30,6 +37,8 @@ var _fire := OmniLight3D.new()
 var _steam: Haze
 var _smoke: Haze
 var _marquee := Label3D.new()
+var _marquee_symbols: Array[Sprite3D] = []
+var _whistle := 0.0  ## Dampfstoß bei großen Gewinnen
 var _flash := OmniLight3D.new()
 var _coins := CPUParticles3D.new()
 var _clock := 0.0
@@ -52,7 +61,8 @@ func setup(sim: SimModule) -> void:
 	_sim = sim
 	_seen_spin = _sim.spin_usec
 	_shown_free = _sim.free_left
-	_shown_factor = _sim.free_factor
+	_shown_glow = _sim.glow.duplicate()
+	_shown_total = _sim.free_total
 	_shown_pressure = _sim.pressure
 	var machine := Node3D.new()
 	machine.position = SPOT
@@ -64,8 +74,7 @@ func setup(sim: SimModule) -> void:
 		"panel": _build_panel(), "primary": _spin,
 	})
 	stage.stations.append(_station)
-	_show_result("10 Linien, von links nach rechts. Gewinne zählen als Vielfaches vom Einsatz.", Hud.DIM, 20)
-	_draw_reels()
+	_show_result("Drei gleiche, die sich auf Nachbarwalzen berühren, zahlen schon.", Hud.DIM, 20)
 
 
 func _build_machine(machine: Node3D) -> void:
@@ -90,7 +99,8 @@ func _build_machine(machine: Node3D) -> void:
 		for y: float in [-1.04, 1.04]:
 			tin.sphere(0.05, brass, SCREEN + Vector3(x, y, 0), Vector3.ONE, Vector3.ZERO, metal, 8)
 	# Schild und Feuerloch
-	tin.box(Vector3(2.3, 0.3, 0.1), Color(0.12, 0.09, 0.08), Vector3(0, 0.79, 0.56), Vector3(0, 0, -0.6))
+	# Das Schild bleibt sauber, sonst liest man die Schrift nicht.
+	tin.box(Vector3(2.3, 0.3, 0.1), Color(0.045, 0.03, 0.025), Vector3(0, 0.79, 0.56), Vector3(0, 0, -0.6), TinMesh.Finish.PLAIN)
 	tin.box(Vector3(2.38, 0.38, 0.06), rusty, Vector3(0, 0.79, 0.54), Vector3(0, 0, -0.6))
 	tin.box(Vector3(2.1, 0.6, 1.15), rusty, Vector3(0, 0.3, 0.02))
 	tin.box(Vector3(1.4, 0.46, 0.04), Figures.SOOT, Vector3(0, 0.32, 0.6), Vector3.ZERO, TinMesh.Finish.PLAIN)
@@ -137,21 +147,26 @@ func _build_machine(machine: Node3D) -> void:
 		.cylinder(0.035, 0.035, 0.03, brass, Vector3.ZERO, facing, metal, 12) \
 		.build(_needle)
 
-	var quad := QuadMesh.new()
-	quad.size = Vector2(3.12, 1.98)
-	_reels.shader = preload("res://modules/slot/reels.gdshader")
-	_reels.set_shader_parameter("symbols", Hud.SYMBOLS)
-	_reels.set_shader_parameter("surfaces", Patina.SURFACES)
-	_reels.set_shader_parameter("grid", _grid)
-	Shapes.add_mesh(machine, quad, _reels, SCREEN)
+	_reels = ReelScreen.new(Hud.SYMBOLS, SlotGame.PAYING, _grid)
+	_reels.position = SCREEN
+	machine.add_child(_reels)
 
 	_marquee.font = Hud.FONT
 	_marquee.font_size = 96
 	_marquee.pixel_size = 0.0026
 	_marquee.outline_size = 0
-	_marquee.modulate = Color(1.0, 0.55, 0.2)
+	_marquee.modulate = Color(1.0, 0.66, 0.3)
 	_marquee.position = Vector3(0, 0.79, 0.625)
 	machine.add_child(_marquee)
+	for i in SlotSim.MAX_GLOW:
+		var sprite := Sprite3D.new()
+		sprite.texture = Hud.SYMBOLS
+		sprite.region_enabled = true
+		sprite.pixel_size = 0.3 / Hud.SYMBOLS.get_width()
+		sprite.position = Vector3(0.92 - 0.34 * i, 0.79, 0.625)
+		sprite.visible = false
+		machine.add_child(sprite)
+		_marquee_symbols.append(sprite)
 
 	_flash.position = Vector3(0, 2.0, 2.0)
 	_flash.light_color = Hud.GOLD
@@ -223,7 +238,7 @@ func _build_coins(machine: Node3D) -> void:
 func _build_panel() -> Control:
 	var panel := Hud.panel()
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 780
+	rows.custom_minimum_size.x = 876
 	rows.add_theme_constant_override("separation", 7)
 	panel.add_child(rows)
 	var prizes := _build_prizes()
@@ -285,29 +300,39 @@ static func _toggle(text: String) -> Button:
 
 ## Gewinne als Vielfaches des Einsatzes.
 func _build_prizes() -> Control:
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 5
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	grid.add_theme_constant_override("h_separation", 26)
+	grid.add_theme_constant_override("h_separation", 24)
 	grid.add_theme_constant_override("v_separation", 4)
-	for symbol: int in [SlotGame.SEVEN, SlotGame.DIAMOND, SlotGame.BELL, SlotGame.CHERRY, SlotGame.HEART, SlotGame.SPADE, SlotGame.WILD, SlotGame.TICKET]:
+	for symbol: int in [SlotGame.SEVEN, SlotGame.WATCH, SlotGame.BELL, SlotGame.LANTERN, SlotGame.WILD, SlotGame.OIL, SlotGame.GEAR, SlotGame.COAL, SlotGame.NUT, SlotGame.TICKET]:
 		var row := HBoxContainer.new()
 		row.add_child(Hud.symbol(symbol, 42))
 		var text := ""
 		if symbol == SlotGame.WILD:
-			text = "ersetzt alles\nFreispiele: Faktor +1"
+			text = "ersetzt alles\naußer Fahrscheine"
 		elif symbol == SlotGame.TICKET:
 			text = "3 / 4 / 5 irgendwo:\n%d / %d / %d Freispiele" % SlotSim.FREE_SPINS
 		else:
 			for i in 3:
-				text += "%d×  %s%s" % [i + 3, String.num(SlotGame.PAYS[symbol][i] / 10.0).trim_suffix(".0").replace(".", ","), "\n" if i < 2 else ""]
+				text += "%d×  %s%s" % [i + 3, _tenths(SlotGame.PAYS[symbol][i]), "\n" if i < 2 else ""]
 		row.add_child(Hud.label(text, 15, Hud.CREAM))
 		grid.add_child(row)
-	return grid
+	rows.add_child(grid)
+	var rules := Hud.label("Ketten zählen überall, auch schräg. In den Freispielen füllt das Glutzeichen seine Walzen,\nsobald es auf %d davon liegt, und zahlt dann %d-fach." % [SlotGame.FILLS_NEEDED, SlotGame.FILL_TIMES], 15, Hud.DIM)
+	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(rules)
+	return rows
+
+
+static func _tenths(value: int) -> String:
+	return String.num(value / 10.0).trim_suffix(".0").replace(".", ",")
 
 
 func _spin() -> void:
-	if not _spinning and simulation.now_usec >= _sim.ready_usec:
+	if simulation.now_usec >= _sim.ready_usec:
 		submitted.emit(&"slot", &"spin", {"stake": _playable_stake()})
 
 
@@ -325,15 +350,21 @@ func refresh(delta: float) -> void:
 	if _sim.spin_usec != _seen_spin:
 		_seen_spin = _sim.spin_usec
 		_start_reels()
-	if _spinning and simulation.now_usec >= _sim.reels_usec:
-		_spinning = false
+	if _busy and simulation.now_usec >= _sim.filled_usec:
+		_busy = false
 		_since_stop = 0.0
 		_shown_hit = -1
 		_shown_free = _sim.free_left
-		_shown_factor = _sim.free_factor
+		_shown_total = _sim.free_total
 		_shown_pressure = _sim.pressure
 		_celebrate()
-	stage.hud.hide_buttons(&"slot", _sim.last_payout if _spinning else 0)
+	if _drawing and _since_filled() >= DRAW_TO:
+		_drawing = false
+		_shown_glow = _sim.glow.duplicate()
+		_whistle = 1.0
+		_show_result("%s ist %sGlutzeichen: Ab %d Walzen füllt es sie ganz." % [
+			SlotGame.NAMES[_sim.last_drawn], "das " if _sim.glow.size() == 1 else "auch ein ", SlotGame.FILLS_NEEDED], Hud.GOLD)
+	stage.hud.hide_buttons(&"slot", _sim.last_payout if _busy else 0)
 	var here := stage.active == _station and not stage.scripted
 	if here and (_auto_button.button_pressed or _shown_free > 0 or _spin_button.button_pressed):
 		_spin()
@@ -342,15 +373,21 @@ func refresh(delta: float) -> void:
 	if stage.openness <= 0.0:
 		return
 	_draw_reels()
-	_chase = fposmod(_chase + delta * lerpf(0.25, 1.6, _festive), 1.0)
-	_reels.set_shader_parameter("chase", _chase)
-	_reels.set_shader_parameter("festive", clampf(_festive, 0.0, 1.0))
-	var pull := (simulation.now_usec - _sim.spin_usec) / 6e5 if _spinning else 1.0
+	_draw_stamp()
+	_chase = fposmod(_chase + delta * lerpf(0.25, 1.6, clampf(_festive, 0.0, 1.0)), 1.0)
+	_reels.animate(0.5 - 0.5 * cos(_clock * 7.0), _chase, clampf(_festive, 0.0, 1.0), 0.5 * stage.wear,
+		FREE_TINT if _shown_free > 0 or (_busy and _sim.last_free) else NORMAL_TINT)
+	var pull := (simulation.now_usec - _sim.spin_usec) / 6e5 if _busy else 1.0
 	_handle.rotation.x = sin(clampf(pull, 0.0, 1.0) * PI) * 1.2
 	_stoke(delta)
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 0.9)
 	_flash.visible = _flash.light_energy > 0.0
 	_write_panel()
+
+
+## Sekunden, seit der Gewinn des letzten Drehs feststeht.
+func _since_filled() -> float:
+	return (simulation.now_usec - _sim.filled_usec) / 1e6
 
 
 ## Feuer, Zeiger und Dampf folgen dem Druck im Kessel.
@@ -361,22 +398,23 @@ func _stoke(delta: float) -> void:
 	_needle.rotation_degrees.z = -lerpf(-GAUGE_SWING, GAUGE_SWING, _heat) + sin(_clock * 31.0) * 2.5 * _heat * _heat
 	_embers.emission_energy_multiplier = lerpf(0.55, 3.2, _heat) * flicker
 	_fire.light_energy = lerpf(0.7, 3.4, _heat) * flicker
-	_steam.set_density(clampf((_heat - 0.55) * 1.6, 0.0, 0.75))
+	_whistle = move_toward(_whistle, 0.0, delta * 0.5)
+	_steam.set_density(clampf(maxf((_heat - 0.55) * 1.6, 0.0) + 0.6 * _whistle, 0.0, 1.0))
 	_smoke.set_density(lerpf(0.4, 0.95, _heat) * lerpf(0.4, 1.0, stage.wear))
 	_smoke.advance(delta)
 	_steam.advance(delta)
-	_reels.set_shader_parameter("aged", 0.5 * stage.wear)
 
 
 func _write_panel() -> void:
 	var free := _shown_free > 0
 	_set_text(_spin_button, "Freispiel" if free else "Drehen")
 	# Nicht bei jedem Dreh sperren: Eine gesperrte Taste vergisst, dass sie gehalten wird.
-	_spin_button.modulate.a = 0.6 if _spinning else 1.0
+	_spin_button.modulate.a = 0.6 if simulation.now_usec < _sim.reels_usec else 1.0
 	for i in _stake_buttons.size():
 		_stake_buttons[i].visible = i < _sim.open_stakes(simulation)
-		_stake_buttons[i].disabled = i > 0 and simulation.buttons < SlotSim.STAKES[i] and not _spinning
+		_stake_buttons[i].disabled = i > 0 and simulation.buttons < SlotSim.STAKES[i] and not _busy
 	var full := _sim.pressure_full(simulation)
+	_kettle.visible = not free
 	_kettle.max_value = full
 	_kettle.value = _shown_pressure
 	var left := full - _shown_pressure
@@ -387,8 +425,29 @@ func _write_panel() -> void:
 		text = "Der Kessel ist voll, der nächste Dreh bringt Freispiele."
 	if _sim.is_lucky():
 		text += " Er klemmt und zahlt zu viel!"
+	if free:
+		text = "Freispiele bisher: +%s Knöpfe" % Hud.number(_shown_total)
 	_set_text(_kettle_label, text)
-	_set_text(_marquee, "NOCH %d   × %d" % [_shown_free, _shown_factor] if free else "GLÜCK")
+	_write_marquee(free or (_busy and _sim.last_free))
+
+
+## Das Schild am Kessel: Glutzeichen und übrige Freispiele, sonst der letzte Gewinn, der hochzählt.
+func _write_marquee(free: bool) -> void:
+	var text := "GLÜCK"
+	if _drawing:
+		text = "GLUTZEICHEN" if _since_filled() >= DRAW_FROM else "FREISPIELE"
+	elif free:
+		text = "NOCH %d" % _shown_free
+	elif not _busy and _sim.last_payout > 0:
+		var counted := 1.0 - pow(1.0 - clampf(_since_stop / clampf(0.12 * _sim.last_payout / _sim.last_stake, 0.3, 1.3), 0.0, 1.0), 2.0)
+		text = "+%s" % Hud.number(ceili(_sim.last_payout * counted))
+	_set_text(_marquee, text)
+	var icons := _shown_glow.size() if free and not _drawing else 0
+	_marquee.position.x = -0.17 * icons
+	for i in _marquee_symbols.size():
+		_marquee_symbols[i].visible = i < icons
+		if i < icons:
+			_marquee_symbols[i].region_rect = Hud.symbol_region(_shown_glow[i])
 
 
 static func _set_text(target: Object, text: String) -> void:
@@ -397,110 +456,193 @@ static func _set_text(target: Object, text: String) -> void:
 
 
 func _start_reels() -> void:
-	_spinning = true
-	_reels.set_shader_parameter("old_grid", _grid)
+	_busy = true
+	_drawing = _sim.last_drawn >= 0
 	_grid = _sim.last_grid
-	_reels.set_shader_parameter("grid", _grid)
+	_reels.spin_to(_grid)
+	_reels.clear_fill()
+	_reels.light([])
+	_shown_free = _sim.free_left - _sim.last_award
+	_shown_glow = _sim.last_glow
 	if _sim.last_free:
-		_shown_free = maxi(_shown_free - 1, 0)
-		_show_result("Freispiel, Gewinne × %d" % _shown_factor, Hud.GOLD)
+		_shown_total = _sim.free_total - _sim.last_payout
+		_show_result("Freispiel. Glutzeichen: %s" % ", ".join(_names(_shown_glow)), Hud.GOLD)
 	else:
 		_show_result("Viel Glück …" if _sim.last_stake <= SlotSim.STAKES[0] else "%d Knöpfe gesetzt …" % _sim.last_stake, Hud.DIM)
 
 
+static func _names(symbols: PackedInt32Array) -> PackedStringArray:
+	var names := PackedStringArray()
+	for symbol in symbols:
+		names.append(SlotGame.NAMES[symbol])
+	return names
+
+
 func _draw_reels() -> void:
-	var rest := PackedFloat32Array([0, 0, 0, 0, 0])
-	var blur := rest.duplicate()
-	var heat := rest.duplicate()
-	var travel := PackedInt32Array([99, 99, 99, 99, 99])
-	if _spinning:
-		var from := SlotSim.suspense_from(_grid)
-		var length := (_sim.reels_usec - _sim.spin_usec) / 1e6
-		var extra := SlotSim.SUSPENSE_USEC / 1e6 if from < SlotGame.REELS else 0.0
-		var now := (simulation.now_usec - _sim.spin_usec) / 1e6
-		var last_stop := 0.0
-		for i in SlotGame.REELS:
-			var stop := (length - extra) * (0.42 + 0.145 * i)
-			if i >= from:
-				stop += extra * (i - from + 1) / (SlotGame.REELS - from)
-			travel[i] = roundi(stop * 11.0) + 3
-			var left := clampf(now / stop, 0.0, 1.0) - 1.0
-			rest[i] = -travel[i] * left * left * ((1.0 + OVERSHOOT) * left + OVERSHOOT)
-			blur[i] = clampf(travel[i] / stop * absf(3.0 * (1.0 + OVERSHOOT) * left * left + 2.0 * OVERSHOOT * left) * 0.02, 0.0, 0.9)
-			if i >= from and now >= last_stop and now < stop:
-				heat[i] = 1.0
-			last_stop = stop
-	_reels.set_shader_parameter("travel", travel)
-	_reels.set_shader_parameter("rest", rest)
-	_reels.set_shader_parameter("blur", blur)
-	_reels.set_shader_parameter("heat", heat)
-	_reels.set_shader_parameter("pulse", 0.5 - 0.5 * cos(_clock * 7.0))
-	_reels.set_shader_parameter("tint", FREE_TINT if _shown_free > 0 or (_spinning and _sim.last_free) else NORMAL_TINT)
-	_show_hits()
+	if not _busy:
+		_reels.rest()
+		_glow_cells(SlotGame.REELS)
+		_show_wins(_since_stop)
+		return
+	var from := SlotSim.suspense_from(_grid, _sim.last_glow)
+	var length := (_sim.reels_usec - _sim.spin_usec) / 1e6
+	var extra := SlotSim.SUSPENSE_USEC / 1e6 if from < SlotGame.REELS else 0.0
+	var now := (simulation.now_usec - _sim.spin_usec) / 1e6
+	var stops := PackedFloat32Array()
+	var stopped := 0
+	for i in SlotGame.REELS:
+		var stop := (length - extra) * (0.42 + 0.145 * i)
+		if i >= from:
+			stop += extra * (i - from + 1) / (SlotGame.REELS - from)
+		stops.append(stop)
+		stopped += int(now >= stop)
+	_reels.roll(now, stops, from)
+	_glow_cells(stopped)
+	if now < length:
+		# Liegende Fahrscheine leuchten schon, während der Rest noch läuft.
+		var lit := PackedFloat32Array()
+		for i in _grid.size():
+			lit.append(0.8 if _grid[i] == SlotGame.TICKET and i / SlotGame.ROWS < stopped else 0.0)
+		_reels.light(lit)
+	else:
+		_show_fills(now - length)
 
 
-## Gewinnlinien nacheinander, danach von vorn. Fahrscheine leuchten zuerst.
-func _show_hits() -> void:
+## Glutzeichen glühen auf allen Walzen, die schon stehen.
+func _glow_cells(stopped: int) -> void:
+	var cells := PackedFloat32Array()
+	for i in _grid.size():
+		cells.append(float(_sim.last_glow.has(_grid[i]) and i / SlotGame.ROWS < stopped))
+	_reels.glow(cells)
+
+
+## Erst kurz die beste Kette, dann füllt jedes Glutzeichen seine Walzen, eine nach der anderen.
+func _show_fills(now: float) -> void:
+	if not _sim.last_hits.is_empty():
+		if now < SlotSim.HITS_USEC / 1e6:
+			_light_hit(_sim.last_hits[0])
+			return
+		now -= SlotSim.HITS_USEC / 1e6
+	var amounts := PackedFloat32Array([0, 0, 0, 0, 0])
+	var symbols := PackedInt32Array([0, 0, 0, 0, 0])
+	for fill in _sim.last_fills:
+		if now < 0.0:
+			break
+		_set_text(_result, "%s füllt %d Walzen!" % [SlotGame.NAMES[fill[0]], fill.size() - 2])
+		for i in range(2, fill.size()):
+			var amount := clampf(now / (SlotSim.FILL_REEL_USEC / 1e6) - (i - 2), 0.0, 1.0)
+			if amount > 0.0:
+				amounts[fill[i]] = amount
+				symbols[fill[i]] = fill[0]
+		now -= SlotSim.fill_usec(fill) / 1e6
+	_reels.light([])
+	_reels.fill(amounts, symbols)
+
+
+## Ketten nacheinander, danach von vorn. Fahrscheine leuchten zuerst.
+## Gefüllte Walzen bleiben stehen, sie sind der größere Gewinn.
+func _show_wins(now: float) -> void:
+	var tickets := _sim.last_award > 0 and _grid.count(SlotGame.TICKET) >= SlotGame.TICKETS_NEEDED
 	var hits: Array[PackedInt32Array] = []
-	if not _spinning:
+	if _sim.last_fills.is_empty():
 		hits = _sim.last_hits
-	var tickets := not _spinning and _sim.last_award > 0 and _grid.count(SlotGame.TICKET) >= SlotGame.TICKETS_NEEDED
 	var steps := hits.size() + int(tickets)
-	var step := int(_since_stop / HIT_SECONDS) % steps if steps > 0 else -1
-	if step == _shown_hit and not _spinning:
+	var step := int(now / HIT_SECONDS) % steps if steps > 0 else -2
+	if step == _shown_hit:
 		return
 	_shown_hit = step
-	var lit := PackedFloat32Array()
-	lit.resize(SlotGame.REELS * SlotGame.ROWS)
-	var strength := 0.0
-	if step >= 0:
-		if tickets and step == 0:
-			for i in lit.size():
-				lit[i] = float(_grid[i] == SlotGame.TICKET)
-		else:
-			var hit: PackedInt32Array = hits[step - int(tickets)]
-			var rows: Array = SlotGame.LINES[hit[0]]
-			for reel in hit[2]:
-				lit[reel * SlotGame.ROWS + rows[reel]] = 1.0
-			_reels.set_shader_parameter("line_rows", PackedInt32Array(rows))
-			_reels.set_shader_parameter("line_length", hit[2])
-			strength = 1.0
-	_reels.set_shader_parameter("lit", lit)
-	_reels.set_shader_parameter("dim", 1.0 if step >= 0 else 0.0)
-	_reels.set_shader_parameter("line_strength", strength)
+	if step < 0:
+		var lit := PackedFloat32Array()
+		for i in _grid.size():
+			lit.append(float(_sim.last_fills.any(func(fill: PackedInt32Array) -> bool: return fill.slice(2).has(i / SlotGame.ROWS))))
+		_reels.light(lit, 0.0 if _sim.last_fills.is_empty() else 1.0)
+		if not _sim.last_fills.is_empty():
+			_fill_completely()
+	elif tickets and step == 0:
+		var lit := PackedFloat32Array()
+		for symbol in _grid:
+			lit.append(float(symbol == SlotGame.TICKET))
+		_reels.light(lit, 1.0)
+	else:
+		_light_hit(hits[step - int(tickets)])
+
+
+## Auch wenn das Bild dazwischen nicht gezeichnet wurde, steht am Ende das volle.
+func _fill_completely() -> void:
+	var amounts := PackedFloat32Array([0, 0, 0, 0, 0])
+	var symbols := PackedInt32Array([0, 0, 0, 0, 0])
+	for fill in _sim.last_fills:
+		for reel in fill.slice(2):
+			amounts[reel] = 1.0
+			symbols[reel] = fill[0]
+	_reels.fill(amounts, symbols)
+
+
+func _light_hit(hit: PackedInt32Array) -> void:
+	_reels.light_chain(hit[2], hit.slice(3))
+
+
+## Die Ziehung: Das Fenster geht auf, alle Symbole laufen durch, immer langsamer, eines bleibt.
+func _draw_stamp() -> void:
+	var now := _since_filled()
+	if _busy or _sim.last_drawn < 0 or now < DRAW_FROM or simulation.now_usec >= _sim.ready_usec:
+		_reels.stamp(0.0)
+		return
+	var closing := (_sim.ready_usec - simulation.now_usec) / 1e6
+	var open := smoothstep(0.0, 1.0, minf((now - DRAW_FROM) / 0.35, closing / 0.35))
+	var left := 1.0 - clampf((now - DRAW_FROM) / (DRAW_TO - 0.25 - DRAW_FROM), 0.0, 1.0)
+	var way := float(DRAW_LAPS * SlotGame.PAYING)
+	# Zahlen bleiben positiv, sonst springt das Bild beim Durchlauf.
+	var at := _sim.last_drawn + way * left * left * left
+	var speed := 3.0 * way * left * left / (DRAW_TO - DRAW_FROM)
+	_reels.stamp(maxf(open, 0.001), at, clampf(speed * 0.02, 0.0, 0.8), smoothstep(0.0, 0.5, now - DRAW_TO))
 
 
 func _celebrate() -> void:
 	var payout := _sim.last_payout
-	var times := payout / _sim.last_stake
+	var stake := _sim.last_stake
+	var times := payout / stake
 	if payout > 0:
-		var best := _sim.last_hits[0]
-		for hit in _sim.last_hits:
-			if hit[3] > best[3]:
-				best = hit
-		var text := "%d× %s" % [best[2], SlotGame.NAMES[best[1]]]
-		if _sim.last_hits.size() > 1:
-			text += ", %d Linien" % _sim.last_hits.size()
-		if _sim.last_factor > 1:
-			text += ", × %d" % _sim.last_factor
-		_show_result("%s:  +%s" % [text, Hud.number(payout)], Hud.GOLD, clampi(26 + times, 26, 38))
-		_festive = maxf(_festive, clampf(times / 4.0, 0.4, 3.0))
-		if payout >= _sim.last_stake and stage.openness > 0.0:
+		var text := ""
+		if _sim.last_fills.is_empty():
+			var best := _sim.last_hits[0]
+			text = "%d× %s" % [SlotGame.hit_length(best), SlotGame.NAMES[best[0]]]
+			if _sim.last_hits.size() > 1:
+				text += " und %d weitere" % (_sim.last_hits.size() - 1)
+		else:
+			var parts := PackedStringArray()
+			for fill in _sim.last_fills:
+				parts.append("%d Walzen voll %s" % [fill.size() - 2, SlotGame.NAMES[fill[0]]])
+			text = ", ".join(parts)
+		# Kleine Gewinne bleiben leise, damit die großen auffallen.
+		var small := payout < stake
+		_show_result("%s:  +%s" % [text, Hud.number(payout)], Hud.CREAM if small else Hud.GOLD, clampi(26 + times, 26, 38) if not small else 24)
+		_festive = maxf(_festive, clampf(times / 4.0, 0.0, 3.0))
+		if not small and stage.openness > 0.0:
 			_coins.amount = clampi(times * 5, 6, 90)
 			_coins.restart()
 		_flash.light_energy = clampf(times / 12.0, 0.0, 1.4)
+		if times >= SlotSim.BIG_WIN:
+			_whistle = 1.0
 	else:
-		_show_result("Niete. Der nächste Dreh geht aufs Haus." if simulation.buttons < SlotSim.STAKES[0] else "Niete. Der Kessel wird heißer.", Hud.DIM)
+		_show_result("Niete. Der nächste Dreh geht aufs Haus." if simulation.buttons < SlotSim.STAKES[0] else "Niete. Der Kessel wird heißer." if not _sim.last_free else "Nichts dabei. Weiter geht’s.", Hud.DIM)
 	if _sim.last_award > 0:
+		if payout == 0:
+			_show_result("Drei Fahrscheine!" if _grid.count(SlotGame.TICKET) >= SlotGame.TICKETS_NEEDED else "Der Kessel kocht über!", Hud.GOLD)
 		_festive = 3.0
 		_flash.light_energy = 1.4
+		_whistle = 1.0
+		var text := "Gleich zieht der Kessel dein Glutzeichen"
 		if _sim.last_free:
-			stage.hud.announce("+%d Freispiele!" % _sim.last_award, "Es geht weiter")
-		else:
-			var why := "%d Freispiele!" if _grid.count(SlotGame.TICKET) >= SlotGame.TICKETS_NEEDED else "Kessel voll: %d Freispiele!"
-			stage.hud.announce(why % _sim.last_award, "Jeder Joker erhöht den Faktor für alle weiteren Gewinne")
+			text = "Und ein weiteres Glutzeichen" if _drawing else "Es geht weiter"
+		var why := "Kessel voll: %d Freispiele!"
+		if _sim.last_free:
+			why = "+%d Freispiele!"
+		elif _grid.count(SlotGame.TICKET) >= SlotGame.TICKETS_NEEDED:
+			why = "%d Freispiele!"
+		stage.hud.announce(why % _sim.last_award, text, DRAW_FROM + 0.2 if _drawing else Hud.MESSAGE_SECONDS)
 	elif _sim.last_free and _sim.free_left == 0:
-		stage.hud.announce("+%s Knöpfe" % Hud.number(_sim.free_total), "Gewinn aus den Freispielen")
+		stage.hud.announce("+%s Knöpfe" % Hud.number(_sim.free_total), "Gewinn aus den Freispielen, das %d-Fache vom Einsatz" % (_sim.free_total / stake))
 	else:
 		for limit in TITLES:
 			if times >= limit:
