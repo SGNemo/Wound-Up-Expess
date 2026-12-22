@@ -1129,6 +1129,9 @@ func _test_necks() -> void:
 
 ## Jeder kommt an, weicht dem Heizer aus und geht sein eigenes Tempo.
 func _test_walks() -> void:
+	for kind: Variant in [GuestSpot.Kind.STAND, &"stand", "STAND"]:
+		var spot := GuestSpot.from({"kind": kind, "back": true, "place": Vector3.ONE, "turn": 90.0})
+		_check(spot.kind == GuestSpot.Kind.STAND and not spot.stool and spot.back and spot.place == Vector3.ONE and spot.is_free(), "Stehplatz falsch gelesen")
 	print("Wege durch den Gang")
 	var room := Node3D.new()
 	var stoker := Figure.new(&"stoker")

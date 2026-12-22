@@ -25,8 +25,12 @@ var user: Figure  ## wer hier ist oder gerade hierher geht
 static func from(data: Dictionary) -> GuestSpot:
 	var spot := GuestSpot.new()
 	for key: StringName in [&"kind", &"back", &"place", &"turn", &"look", &"ledge", &"group"]:
-		if data.has(key):
-			spot.set(key, data[key])
+		if not data.has(key):
+			continue
+		var value: Variant = data[key]
+		if key == &"kind" and (value is String or value is StringName):
+			value = Kind[String(value).to_upper()]
+		spot.set(key, value)
 	spot.stool = spot.kind != Kind.STAND
 	return spot
 
