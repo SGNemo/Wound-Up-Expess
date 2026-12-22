@@ -180,6 +180,11 @@ func _play_second_wagon(stage: Stage) -> void:
 	var train: TrainSim = _sim.get_module(&"train")
 	_sim.buttons += 40_000
 	await _wait(4.0)
+	# Nach dem Vorspulen kann die Kamera noch der letzten Abfahrt nachschauen.
+	var patience := 0.0
+	while not stage.is_inside() and patience < 20.0:
+		await _wait(0.5)
+		patience += 0.5
 	await _click_button("Bar")
 	await _wait(2.5)
 	await _click(_card_center("wagon"))
