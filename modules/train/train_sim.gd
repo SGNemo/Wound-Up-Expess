@@ -41,8 +41,8 @@ func advance_to(simulation: Simulation) -> void:
 	var trip: TripSim = simulation.get_module(&"trip")
 	if trip:
 		var motion := _motion_at(trip, simulation, simulation.now_usec)
-		distance = motion.x
-		speed = motion.y
+		distance = motion[0]
+		speed = motion[1]
 	key_angle = fposmod(distance * KEY_TURNS_PER_UNIT, 1.0) * TAU
 
 
@@ -68,15 +68,15 @@ func lean_at(simulation: Simulation, usec: int) -> float:
 	if trip == null or trip.phase != TripSim.Phase.DRIVING:
 		return 0.0
 	var motion := _motion_at(trip, simulation, usec)
-	var s := _roulette_front(motion.x)
+	var s := _roulette_front(motion[0])
 	var turn := TrackPath.direction_at(s).angle_to(TrackPath.direction_at(TrackPath.trail(s, WHEELBASES[ROULETTE_WAGON])))
 	var full := 2.0 * asin(WHEELBASES[ROULETTE_WAGON] / 2.0 / TrackPath.RADIUS)
-	return clampf(absf(turn) / full * minf(motion.y / (SPEED * 0.9), 1.0) ** 2, 0.0, 1.0)
+	return clampf(absf(turn) / full * minf(motion[1] / (SPEED * 0.9), 1.0) ** 2, 0.0, 1.0)
 
 
 ## Mitte des Roulette-Waggons auf dem Gleis zu einem Zeitpunkt im laufenden Abschnitt.
 func roulette_place(simulation: Simulation, usec: int) -> Vector2:
-	var s := _roulette_front(_motion_at(simulation.get_module(&"trip"), simulation, usec).x)
+	var s := _roulette_front(_motion_at(simulation.get_module(&"trip"), simulation, usec)[0])
 	return (TrackPath.point_at(s) + TrackPath.point_at(TrackPath.trail(s, WHEELBASES[ROULETTE_WAGON]))) / 2.0
 
 
@@ -88,25 +88,26 @@ func _roulette_front(lead: float) -> float:
 
 
 ## Gefahrene Strecke und Tempo zu einem Zeitpunkt im laufenden Abschnitt.
-func _motion_at(trip: TripSim, simulation: Simulation, usec: int) -> Vector2:
+## Kein Vector2: der rechnet nur mit 32 Bit, und die Strecke wächst unbegrenzt.
+func _motion_at(trip: TripSim, simulation: Simulation, usec: int) -> PackedFloat64Array:
 	var stops := trip.stops(simulation)
 	_plan_legs(stops)
 	var reached := stops[0].track_position + trip.trips_done * _round_trip
 	for i in trip.stop_index:
 		reached += _legs[i]
 	if trip.phase != TripSim.Phase.DRIVING:
-		return Vector2(reached, 0.0)
+		return [reached, 0.0]
 	var hold := _hold(trip.stop_index)
 	var seconds := stops[trip.stop_index].leg_seconds - hold
 	var t := clampf((usec - trip.phase_start_usec) / 1e6 - hold, 0.0, seconds)
 	var length := _legs[trip.stop_index]
 	var cruise := length / (seconds - RAMP_SECONDS)
 	if t < RAMP_SECONDS:
-		return Vector2(reached + cruise * t * t / RAMP_SECONDS / 2.0, cruise * t / RAMP_SECONDS)
+		return [reached + cruise * t * t / RAMP_SECONDS / 2.0, cruise * t / RAMP_SECONDS]
 	if t < seconds - RAMP_SECONDS:
-		return Vector2(reached + cruise * (t - RAMP_SECONDS / 2.0), cruise)
+		return [reached + cruise * (t - RAMP_SECONDS / 2.0), cruise]
 	var slow := cruise * (seconds - t) / RAMP_SECONDS
-	return Vector2(reached + length - slow * (seconds - t) / 2.0, slow)
+	return [reached + length - slow * (seconds - t) / 2.0, slow]
 
 
 ## Länge jedes Abschnitts: bis zum nächsten Halt plus so viele ganze Runden, dass

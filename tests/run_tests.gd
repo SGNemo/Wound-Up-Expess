@@ -13,6 +13,7 @@ func _init() -> void:
 	_test_track_is_closed_and_even()
 	_test_vehicles_stay_rigid_and_on_track()
 	_test_commands_reach_module()
+	_test_train_stays_smooth()
 	_test_game_depends_only_on_time()
 	_test_trip_timetable()
 	_test_first_departure()
@@ -174,6 +175,20 @@ func _drive(simulation: Simulation, trips: int) -> void:
 	for i in trips:
 		_check(simulation.submit(&"trip", &"depart"), "Abfahrt %d abgelehnt" % i)
 		simulation.advance_to(simulation.now_usec + TRIP_USEC)
+
+
+## Auch nach Monaten rollt der Zug gleichmäßig, die Strecke wächst ja immer weiter.
+func _test_train_stays_smooth() -> void:
+	print("Zug rollt auch nach vielen Fahrten gleichmäßig")
+	var simulation := _rich()
+	_drive(simulation, 2000)
+	simulation.submit(&"trip", &"depart")
+	simulation.advance_to(simulation.now_usec + 30_000_000)
+	var train: TrainSim = simulation.get_module(&"train")
+	for i in 60:
+		var before := train.distance
+		simulation.advance_to(simulation.now_usec + 16_667)
+		_check(absf((train.distance - before) / 0.016667 - train.speed) < 1e-3, "Schritt %d ungleichmäßig" % i)
 
 
 ## Dieselben Befehle zu denselben Zeiten, dazwischen beliebige Schritte.
