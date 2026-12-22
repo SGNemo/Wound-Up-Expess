@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://r1yy6o8rpfrl"
-path="res://.godot/imported/LilitaOne-Regular.ttf-610295cdd4537237acd33695cf9846cc.fontdata"
+uid="uid://pepb4fyw7hye"
+path="res://.godot/imported/Limelight.woff2-4508287a8b6ad8a78bf65afd358c0939.fontdata"
 
 [deps]
 
-source_file="res://app/fonts/LilitaOne-Regular.ttf"
-dest_files=["res://.godot/imported/LilitaOne-Regular.ttf-610295cdd4537237acd33695cf9846cc.fontdata"]
+source_file="res://app/fonts/Limelight.woff2"
+dest_files=["res://.godot/imported/Limelight.woff2-4508287a8b6ad8a78bf65afd358c0939.fontdata"]
 
 [params]
 

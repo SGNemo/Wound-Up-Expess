@@ -1,12 +1,12 @@
 extends ModuleView
 ## Fahrgäste im Waggon, das Sparschwein mit dem Schlüssel, Fahrplan und Meldungen.
 
-const SEAT_X := -1.45  ## erster Platz an der Automatenbank
-const SEAT_GAP := 0.84
-const BANK_Z := -1.12
-const SEAT_Z := -0.42
-const AISLE_Z := 0.75
-const DOOR := Vector3(4.9, 0, AISLE_Z)
+const SEAT_X := 0.35  ## erster Platz an der Automatenbank
+const SEAT_GAP := 0.82
+const BANK_Z := -1.55
+const SEAT_Z := -0.8
+const AISLE_Z := 0.95
+const DOOR := Vector3(7.0, 0, AISLE_Z)
 const GUEST_SPEED := 2.6
 
 var _trip: TripSim
@@ -14,7 +14,7 @@ var _region: Region
 var _seats: Array[Passenger] = []  ## je Platz, null = frei
 var _leaving: Array[Passenger] = []
 var _screens: Array[MeshInstance3D] = []
-var _screen_on := Shapes.glowing(Color(1.0, 0.72, 0.32), 0.9)
+var _screen_on := Shapes.glowing(Color(1.0, 0.42, 0.2), 1.1)
 var _screen_off := Shapes.matte(Color(0.12, 0.09, 0.07))
 var _key: Node3D
 var _station: Station
@@ -43,8 +43,8 @@ func setup(sim: SimModule) -> void:
 	_build_piggy()
 	_build_top()
 	_station = Station.new({
-		"title": "Sparschwein", "range_x": Vector2(2.55, 9.0), "stand": Vector2(2.65, 0.6), "facing": 105.0,
-		"camera_from": Vector3(2.7, 2.7, 6.0), "camera_at": Vector3(3.1, 0.85, -0.4),
+		"title": "Sparschwein", "range_x": Vector2(4.75, 9.0), "stand": Vector2(4.85, 0.7), "facing": 105.0,
+		"camera_from": Vector3(5.3, 2.9, 6.0), "camera_at": Vector3(5.5, 0.85, -0.4),
 		"panel": _build_panel(), "primary": _press_depart,
 	})
 	stage.stations.append(_station)
@@ -56,11 +56,11 @@ func _build_bank() -> void:
 	var length := SEAT_GAP * _trip.seats
 	var middle := SEAT_X + SEAT_GAP * (_trip.seats - 1) / 2.0
 	var bank := TinMesh.new()
-	bank.box(Vector3(length, 0.6, 0.6), Color(0.36, 0.17, 0.08), Vector3(middle, 0.3, BANK_Z - 0.08))
+	bank.box(Vector3(length, 0.6, 0.6), Color(0.13, 0.045, 0.04), Vector3(middle, 0.3, BANK_Z - 0.08))
 	bank.box(Vector3(length + 0.06, 0.05, 0.7), Figures.GOLD, Vector3(middle, 0.62, BANK_Z - 0.06), Vector3.ZERO, TinMesh.Finish.METAL)
 	for i in _trip.seats:
 		var x := SEAT_X + i * SEAT_GAP
-		var color: Color = [Color(0.14, 0.32, 0.62), Color(0.72, 0.12, 0.1), Color(0.1, 0.4, 0.24)][i % 3]
+		var color: Color = [Color(0.05, 0.04, 0.055), Color(0.3, 0.02, 0.06)][i % 2]
 		bank.box(Vector3(0.52, 0.62, 0.36), color, Vector3(x, 0.95, BANK_Z - 0.1))
 		bank.cylinder(0.26, 0.26, 0.36, color, Vector3(x, 1.26, BANK_Z - 0.1), Vector3(90, 0, 0))
 		bank.cylinder(0.02, 0.02, 0.3, Figures.STEEL, Vector3(x + 0.31, 1.1, BANK_Z), Vector3.ZERO, TinMesh.Finish.METAL)
@@ -71,14 +71,14 @@ func _build_bank() -> void:
 
 
 func _build_piggy() -> void:
-	var corner := Vector3(4.0, 0, -0.75)
+	var corner := Vector3(6.15, 0, -1.05)
 	TinMesh.new() \
-		.box(Vector3(1.15, 0.5, 1.15), Color(0.4, 0.22, 0.1), Vector3(0, 0.25, 0)) \
-		.box(Vector3(1.22, 0.06, 1.22), Color(0.28, 0.14, 0.07), Vector3(0, 0.5, 0)) \
+		.box(Vector3(1.15, 0.5, 1.15), Color(0.13, 0.045, 0.04), Vector3(0, 0.25, 0)) \
+		.box(Vector3(1.22, 0.06, 1.22), Figures.GOLD, Vector3(0, 0.5, 0)) \
 		.build(stage.interior, corner)
 	Figures.piggy_bank().build(stage.interior, corner + Vector3(0, 0.53, 0), -32.0)
 	_key = Node3D.new()
-	_key.position = Vector3(3.7, 0, 0.2)
+	_key.position = Vector3(5.75, 0, -0.05)
 	stage.interior.add_child(_key)
 	Figures.key().build(_key, Vector3(0, 0.12, 0), 20.0).scale = Vector3.ONE * 1.2
 
@@ -108,8 +108,8 @@ func _build_top() -> void:
 	_goal_bar.show_percentage = false
 	_goal_bar.max_value = TripSim.FIRST_DEPARTURE_PRICE
 	_goal_bar.custom_minimum_size.y = 14
-	_goal_bar.add_theme_stylebox_override("background", Hud.plate(Color(0.25, 0.17, 0.12), Color(0.45, 0.33, 0.2), 1, 7, Vector2.ZERO))
-	_goal_bar.add_theme_stylebox_override("fill", Hud.plate(Hud.GOLD, Hud.GOLD, 0, 7, Vector2.ZERO))
+	_goal_bar.add_theme_stylebox_override("background", Hud.plate(Color(0.14, 0.08, 0.1), Hud.EDGE, 1, 3, Vector2.ZERO))
+	_goal_bar.add_theme_stylebox_override("fill", Hud.plate(Hud.GOLD, Hud.GOLD, 0, 3, Vector2.ZERO))
 	_goal_box.add_child(_goal_label)
 	_goal_box.add_child(_goal_bar)
 	rows.add_child(_goal_box)
@@ -151,7 +151,7 @@ func refresh(delta: float) -> void:
 func _react() -> void:
 	var before := _aboard
 	if _trip.trips_done != _seen_trips and _trip.phase == TripSim.Phase.WAITING:
-		stage.hud.announce("Fahrt beendet", "%s waren an Bord. +%d Knöpfe" % [_guests(_trip.guests_carried), _trip.last_income])
+		stage.hud.announce("Fahrt beendet", "%s waren an Bord. +%s Knöpfe" % [_guests(_trip.guests_carried), Hud.number(_trip.last_income)])
 	elif _trip.phase != _seen_phase or _trip.stop_index != _seen_stop:
 		if _trip.phase == TripSim.Phase.AT_STOP:
 			var stayed := _seats.filter(func(seat: Passenger) -> bool: return seat != null and _trip.guests.has(seat.guest)).size()
@@ -164,7 +164,7 @@ func _react() -> void:
 			var first := _trip.trips_done == 0
 			stage.hud.announce("Die erste Abfahrt!" if first else "Abfahrt!", "%s an Bord" % _guests(_trip.guests.size()))
 			# Nah an der Lok: Der Schlüssel dreht sich, der Zug fährt an.
-			stage.play_shot(Vector3(6.4, 2.6, 9.4), 11.0 if first else 6.0)
+			stage.play_shot(Vector3(7.6, 2.9, 10.6), 11.0 if first else 6.0)
 	_seat_guests(stage.openness <= 0.0)
 	_key.visible = not _trip.unlocked
 	_remember()
@@ -188,10 +188,10 @@ static func _moves(count: int, one: String, many: String) -> String:
 func _write_panel() -> void:
 	_depart_button.visible = _trip.phase == TripSim.Phase.WAITING
 	if not _trip.unlocked:
-		_speech.text = "„Den Schlüssel? Gern. Für %d Knöpfe.“" % TripSim.FIRST_DEPARTURE_PRICE
+		_speech.text = "„Den Schlüssel? Gern. Für %s Knöpfe.“" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE)
 		_depart_button.text = "Schlüssel auslösen und losfahren"
 	elif _trip.phase == TripSim.Phase.WAITING:
-		_speech.text = "„%s, %d Knöpfe. Aufziehen, weiterfahren!“" % [_guests(_trip.guests_carried), _trip.last_income]
+		_speech.text = "„%s, %s Knöpfe. Aufziehen, weiterfahren!“" % [_guests(_trip.guests_carried), Hud.number(_trip.last_income)]
 		_depart_button.text = "Aufziehen und losfahren"
 	else:
 		_speech.text = "„Augen auf die Gäste. Die Knöpfe zähle ich am Ende der Fahrt.“"
@@ -205,8 +205,8 @@ func _update_top() -> void:
 	if not _trip.unlocked:
 		var saved := mini(stage.hud.visible_buttons(), TripSim.FIRST_DEPARTURE_PRICE)
 		_goal_bar.value = saved
-		_set_text(_goal_label, "Aufziehschlüssel: %d von %d Knöpfen" % [saved, TripSim.FIRST_DEPARTURE_PRICE])
-		stage.hud.set_small_status("Schlüssel ab %d" % TripSim.FIRST_DEPARTURE_PRICE)
+		_set_text(_goal_label, "Aufziehschlüssel: %s von %s Knöpfen" % [Hud.number(saved), Hud.number(TripSim.FIRST_DEPARTURE_PRICE)])
+		stage.hud.set_small_status("Schlüssel ab %s" % Hud.number(TripSim.FIRST_DEPARTURE_PRICE))
 		return
 	if not driving:
 		_route.show_progress(0.0)
@@ -333,15 +333,15 @@ class RouteStrip:
 		queue_redraw()
 
 	func _draw() -> void:
-		var font := ThemeDB.fallback_font
+		var font := Hud.TEXT_FONT
 		var left := 55.0
 		var gap := (size.x - 2.0 * left) / (_names.size() - 1)
 		var y := 14.0
 		var here := left + gap * _progress
-		draw_line(Vector2(left, y), Vector2(size.x - left, y), Color(0.45, 0.33, 0.2), 4.0)
+		draw_line(Vector2(left, y), Vector2(size.x - left, y), Color(0.33, 0.23, 0.2), 4.0)
 		draw_line(Vector2(left, y), Vector2(here, y), Hud.GOLD, 4.0)
 		for i in _names.size():
 			var at := Vector2(left + gap * i, y)
-			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Color(0.45, 0.33, 0.2))
+			draw_circle(at, 7.0, Hud.GOLD if i <= _progress else Color(0.33, 0.23, 0.2))
 			draw_string(font, at + Vector2(-gap / 2.0, 30), _names[i], HORIZONTAL_ALIGNMENT_CENTER, gap, 15, Hud.DIM)
-		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Rect2(0, 3 * 128, 128, 128))
+		draw_texture_rect_region(Hud.SYMBOLS, Rect2(here - 16, y - 18, 32, 32), Hud.symbol_region(9))

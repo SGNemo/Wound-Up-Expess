@@ -5,10 +5,10 @@ extends Node3D
 ## Spiel nichts, darum laufen sie nicht als Befehl durch die Simulation.
 
 const WALK_SPEED := 3.2
-const WALK_X := 4.1
-const WALK_Z := Vector2(0.35, 1.1)
-const WAGON_FROM := Vector3(0, 7.4, 8.4)
-const WAGON_AT := Vector3(0, 0.75, -0.15)
+const WALK_X := 6.4
+const WALK_Z := Vector2(0.35, 1.5)
+const WAGON_FROM := Vector3(0, 8.8, 12.6)
+const WAGON_AT := Vector3(0, 1.0, -0.1)
 const ZOOM_STEP := 0.25
 
 var hud: Hud
@@ -32,8 +32,8 @@ var _shot_seconds := 0.0
 var _shot_from: Vector3
 var _camera := Camera3D.new()
 var _conductor: Node3D
-var _position := Vector2(1.2, 0.9)
-var _target := Vector2(1.2, 0.9)
+var _position := Vector2(1.6, 1.1)
+var _target := Vector2(1.6, 1.1)
 var _goal_station: Station
 var _facing := 0.0
 var _steps := 0.0
@@ -99,7 +99,7 @@ func refresh(delta: float) -> void:
 	var from := room_from.lerp(wagon * WAGON_FROM.lerp(_focus_from, near), blend)
 	var at := room_at.lerp(wagon * WAGON_AT.lerp(_focus_at, near), blend)
 	var shot := smoothstep(0.0, 1.0, _shot)
-	_camera.look_at_from_position(from.lerp(_shot_from, shot), at.lerp(locomotive.global_position + Vector3(-0.6, 1.25, 0), shot))
+	_camera.look_at_from_position(from.lerp(_shot_from, shot), at.lerp(locomotive.global_position + Vector3(-0.8, 1.35, 0), shot))
 	hud.show_station(active if is_inside() and _zoom > 0.6 and not scripted else null)
 	hud.set_wayfinder_visible(is_inside() and not scripted)
 	var down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)

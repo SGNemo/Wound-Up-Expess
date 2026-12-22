@@ -10,9 +10,9 @@ const BOARDING_SECONDS := 4.0  ## nach dem Aufziehen steigen erst die Gäste ein
 const KEY_TURNS_PER_UNIT := 0.16  ## Schlüsselumdrehungen pro gefahrener Einheit
 
 ## Drehpunkt-Abstand je Fahrzeug: Lok, Waggon.
-const WHEELBASES: Array[float] = [1.35, 1.8]
+const WHEELBASES: Array[float] = [1.62, 2.9]
 ## Abstand vom hinteren Drehpunkt eines Fahrzeugs zum vorderen des nächsten.
-const COUPLING_DISTANCE := 1.55
+const COUPLING_DISTANCE := 1.9
 
 var distance: float = 0.0  ## seit Start gefahren, wächst unbegrenzt
 var speed: float = 0.0

@@ -6,7 +6,8 @@ extends SimModule
 
 enum Phase { WAITING, DRIVING, AT_STOP }
 
-const FIRST_DEPARTURE_PRICE := 130  ## einmalig, spätere Abfahrten kosten nichts
+const FIRST_DEPARTURE_PRICE := 1000  ## einmalig, spätere Abfahrten kosten nichts
+const SEAT_BONUS := 0.5  ## mehr Einnahmen je Stufe Samtsessel
 const REGION := &"attic"
 
 ## Ausstattung des Waggons.
@@ -68,7 +69,7 @@ func _arrive(simulation: Simulation) -> void:
 
 ## Eine Fahrt kostet nie Knöpfe, auch wenn die Gäste Glück hatten.
 func _finish(simulation: Simulation) -> void:
-	last_income = maxi(till, 0)
+	last_income = roundi(maxi(till, 0) * (1.0 + SEAT_BONUS * UpgradeSim.level_of(simulation, &"seats")))
 	simulation.buttons += last_income
 	trips_done += 1
 	guests.clear()

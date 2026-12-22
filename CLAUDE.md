@@ -7,7 +7,7 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Start: `godot --path .`
 - Start mit Vorgaben: `godot --path . --rendering-method gl_compatibility -- --zustand=klein` (alle Parameter: `app/launch_options.gd`)
 - Test: `godot --headless --script res://tests/run_tests.gd`
-- Balance-Zahlen (Zeit bis zur ersten Abfahrt, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`
+- Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`
 - Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
 - Export: `godot --headless --export-release "Windows" build/windows/wound-up-express.exe` (Ordner muss existieren)
@@ -27,5 +27,8 @@ Tasten: WASD oder Klick laufen, Leertaste Hauptaktion am Platz, Mausrad Zoom, Ta
 - Herumlaufen und Zoomen sind reine Darstellung, solange sie im Spiel nichts bewirken.
 - Es gibt immer nur eine große Meldung (`Hud.announce`). Figuren und Möbel als `TinMesh` bauen, das spart Zeichenaufrufe. Was hinter geschlossenem Dach liegt, wird weder gezeichnet noch bewegt.
 - Messwerte nie schätzen. Nicht Gemessenes heißt „offen“.
-- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `trip_sim.gd`.
+- Spielzahlen stehen als Konstanten im jeweiligen Modul: `attic_region.gd`, `slot_game.gd`, `slot_sim.gd`, `trip_sim.gd`, `mouse_sim.gd`, `upgrade_sim.gd`.
+- Es muss immer auch ohne Glück vorangehen: Die Staubmaus (`mouse_sim.gd`) und der Kessel des Automaten (garantierte Freispiele) sind der Pechschutz. Der Automat behält nach dem Startvorrat auch voll ausgebaut einen Hausvorteil (Test prüft das).
+- Look: Nachtcasino aus Blech. Schwarz, Bordeaux, Messing, Samt, Neon; Figuren schlank in Abendgarderobe. Farben aus `hud.gd` und `figures.gd`, nichts Kinderzimmer-Buntes.
+- Alle Symbole liegen untereinander in `modules/slot/symbols.svg`, Reihenfolge wie in `slot_game.gd`, danach Knopf (8) und Lok (9).
 - Spielstand: `user://spielstand.json` plus `.bak`. Läufe mit `--dauer` oder `--screenshot` laden und speichern nichts.
