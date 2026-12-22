@@ -216,7 +216,9 @@ func refresh(delta: float) -> void:
 	_lamp.emission_energy_multiplier = 0.25 + (2.5 * (0.5 + 0.5 * sin(_glow * 22.0)) if _glow > 0.0 else 0.0)
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 1.2)
 	_flash.visible = _flash.light_energy > 0.0
-	_spin_button.disabled = not _can_spin()
+	# Nicht bei jedem Dreh sperren: Eine gesperrte Taste vergisst, dass sie gehalten wird.
+	_spin_button.disabled = _sim.is_empty() and not _spinning
+	_spin_button.modulate.a = 0.6 if _spinning else 1.0
 	if _spin_button.button_pressed:
 		_spin()
 	for i in _stake_buttons.size():

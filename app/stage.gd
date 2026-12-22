@@ -37,6 +37,7 @@ var _target := Vector2(1.2, 0.9)
 var _goal_station: Station
 var _facing := 0.0
 var _steps := 0.0
+var _key_free := false  ## erst wieder loslassen, sonst löst das letzte „Weiter“ gleich etwas aus
 
 
 func _init(new_hud: Hud) -> void:
@@ -101,7 +102,9 @@ func refresh(delta: float) -> void:
 	_camera.look_at_from_position(from.lerp(_shot_from, shot), at.lerp(locomotive.global_position + Vector3(-0.6, 1.25, 0), shot))
 	hud.show_station(active if is_inside() and _zoom > 0.6 and not scripted else null)
 	hud.set_wayfinder_visible(is_inside() and not scripted)
-	if active and is_inside() and not scripted and (Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)):
+	var down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)
+	_key_free = not scripted and (_key_free or not down)
+	if active and is_inside() and down and _key_free:
 		active.primary.call()
 
 

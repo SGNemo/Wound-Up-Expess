@@ -38,7 +38,10 @@ func _run() -> void:
 	await _picture("02-sparschwein")
 	await _click_button("Weiter")
 	await _wait(2.5)
-	await _click_button("Los geht’s")
+	_key(KEY_SPACE, true)
+	await _wait(0.8)
+	_check(_slot.ready_usec == 0, "Das letzte Weiter dreht gleich den Automaten")
+	_key(KEY_SPACE, false)
 	_check(not stage.scripted, "Geschichte endet nicht")
 
 	await _wait(0.6)
@@ -51,6 +54,12 @@ func _run() -> void:
 	_check(_slot.last_stake == 3 and _slot.ready_usec > 0, "Leertaste dreht nicht mit Einsatz 3")
 	await _picture("04-walzen")
 	await _wait(3.2)
+	var first_spin := _slot.ready_usec
+	_mouse(MOUSE_BUTTON_LEFT, _center("Hebel ziehen"), true)
+	await _wait(4.0)
+	_mouse(MOUSE_BUTTON_LEFT, _center("Hebel ziehen"), false)
+	_check(_slot.ready_usec > first_spin + SlotSim.SPIN_USEC * 3 / 2, "Taste halten dreht nicht weiter")
+	await _wait(2.5)
 	var guard := 0
 	while _slot.last_multiplier < 3 and guard < 60:
 		guard += 1
@@ -136,12 +145,17 @@ func _skip_to(phase: TripSim.Phase) -> void:
 
 func _click_button(text: String) -> void:
 	await process_frame
+	await _click(_center(text))
+
+
+## Mitte der sichtbaren Taste in Fensterpunkten.
+func _center(text: String) -> Vector2:
 	for button: Button in _main.find_children("*", "Button", true, false):
 		if button.text == text and button.is_visible_in_tree():
 			_check(not button.disabled, "Taste gesperrt: %s" % text)
-			await _click(root.get_final_transform() * button.get_global_rect().get_center())
-			return
+			return root.get_final_transform() * button.get_global_rect().get_center()
 	_check(false, "Taste fehlt: %s" % text)
+	return Vector2.ZERO
 
 
 func _click(at: Vector2) -> void:
