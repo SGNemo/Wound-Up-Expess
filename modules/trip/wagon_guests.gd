@@ -359,6 +359,10 @@ func _change_wagon(one: Passenger) -> void:
 	one.figure.ledge = Vector2.ZERO
 	one.figure.visible = true
 	one.figure.settle()
+	if one.brings != &"":
+		# Man hat inzwischen selbst den Waggon gewechselt, dann hat er es schon.
+		_give(one, one.brings)
+		one.brings = &""
 	one.walk = Walk.new(one.figure)
 	_way_in(one, one.walk)
 
@@ -402,8 +406,8 @@ func _note_treats() -> void:
 
 
 func wants(one: Passenger, item: StringName, served: bool) -> void:
-	if one.figure.carry != &"":
-		return
+	if one.figure.carry != &"" or one.treat != &"" or one.brings != &"":
+		return  # erst eins nach dem anderen
 	if not _is_open(one.back):
 		# Dort sieht keiner zu, da hat er es eben schon.
 		if served:
@@ -429,10 +433,10 @@ func _fetch(one: Passenger) -> void:
 			return
 		# Die Bar ist vorn: hinaus, und mit dem Gekauften kommt er wieder.
 		var item := one.treat
-		one.treat = &""
 		var front := _choose(one, false, one.served)
 		if front == null:
 			return
+		one.treat = &""
 		if one.served:
 			one.brings = item
 			one.returns_at = _clock + randf_range(14.0, 24.0)

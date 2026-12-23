@@ -2,7 +2,7 @@ extends SceneTree
 ## Lässt die Gäste in beiden Waggons mehrere Minuten wandern und einkaufen, ohne Fenster:
 ## godot --headless --script res://tests/roam_test.gd
 
-const SECONDS := 240
+const SECONDS := 300
 const STEP := 1.0 / 30.0
 
 var _failures := 0
@@ -27,7 +27,7 @@ func _run() -> void:
 
 
 func _roam(back: bool) -> void:
-	seed(3)
+	seed(4)  # damit wird auch vorn etwas gekauft
 	var sim := ModuleRegistry.create_simulation(4)
 	sim.buttons = 900000
 	var trip: TripSim = sim.get_module(&"trip")
@@ -57,11 +57,14 @@ func _roam(back: bool) -> void:
 	var elsewhere := 0
 	var before := {}
 	var bought := {}  ## Gast -> seine Ware, bis er sie in der Hand hat
+	var seen := {}
 	var got := 0
 	for i in roundi(SECONDS / STEP):
 		sim.advance_to(start + int(i * STEP * 1e6))
 		if i % 600 == 300 and not guests._aboard.is_empty():
-			guests.wants(guests._aboard.pick_random(), Figure.CARRY_ACTS.keys()[(i / 600) % 3], i % 1200 != 300)
+			var someone: WagonGuests.Passenger = guests._aboard.pick_random()
+			if not bought.has(someone.guest):
+				guests.wants(someone, Figure.CARRY_ACTS.keys()[(i / 600) % 3], i % 1200 != 300)
 		for view: ModuleView in main._views:
 			view.refresh(STEP)
 		stage.refresh(STEP)
@@ -80,18 +83,18 @@ func _roam(back: bool) -> void:
 				set_off.erase(one)
 				arrived += 1
 				elsewhere += int(one.spot.kind != GuestSpot.Kind.GAME)
-			if one.guest.served and one.guest.treat_stop == trip.stop_index and one.guest.treat != &"" and i * STEP < SECONDS - 90.0:
-				if one.figure.carry == one.guest.treat:
-					got += int(bought.erase(one.guest))
-				elif one.figure.carry == &"" and not bought.has(one.guest) and one.treat != &"":
+			var purchase := [one.guest, one.guest.treat_stop]
+			if one.guest.treat != &"" and one.guest.served and one.guest.treat_stop == trip.stop_index and not seen.has(purchase):
+				seen[purchase] = true
+				if one.treat == one.guest.treat and i * STEP < SECONDS - 90.0:
 					bought[one.guest] = one.guest.treat
-			elif bought.has(one.guest) and one.figure.carry == bought[one.guest]:
+			if bought.has(one.guest) and one.figure.carry == bought[one.guest]:
 				bought.erase(one.guest)
 				got += 1
 			_check(not set_off.has(one) or (i - set_off[one]) * STEP < 70.0, "%s kommt nie an" % one.guest.type)
 	print("%s: %d Wege, davon %d an Sitz- und Stehplätze" % ["hinten" if back else "vorn", arrived, elsewhere])
 	for guest: TripSim.Guest in bought:
 		_check(not trip.guests.has(guest), "%s hat %s gekauft und nie bekommen" % [guest.type, bought[guest]])
-	print("  %d Käufe an der Bar abgeholt" % got)
+	print("  %d Käufe unterwegs abgeholt" % got)
 	_check(arrived >= 8 and elsewhere >= 3, "kaum jemand bewegt sich")
 	main.free()
