@@ -30,6 +30,7 @@ var room_from := Vector3(0, 8, 14)
 var room_at := Vector3.ZERO
 var follow_from := Vector3(0, 8, 14)  ## aus dieser Richtung begleitet die Kamera den Zug im kleinen Fenster
 var stations: Array[Station] = []
+var guest_spots: Array[GuestSpot] = []  ## Sitz- und Stehplätze abseits der Spieltische, trägt ein, wer die Möbel stellt
 var active: Station
 var scripted := false  ## die Geschichte führt Regie, Eingaben ruhen
 var small := false

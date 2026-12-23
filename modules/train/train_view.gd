@@ -374,6 +374,9 @@ func _decorate(interior: Node3D, index: int, half: float, back: float) -> void:
 		Decor.gramophone(fixed, Vector3(-2.15, 0.02, back + 0.5), 14.0)
 	fixed.build(interior)
 	Lounge.stools(index).build(interior)
+	for place in Lounge.PLACES:
+		if int(place["back"]) == index:
+			stage.guest_spots.append(GuestSpot.from(place))
 	for tier in TIERS.size():
 		_add_part(Lounge.tables(index, tier).build(interior), tier, tier)
 	_add_part(Decor.litter(index).build(interior), 0, 1)

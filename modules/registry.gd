@@ -19,6 +19,7 @@ const MODULES: Array[Dictionary] = [
 	{"id": &"debt", "sim": "res://modules/debt/debt_sim.gd", "view": "res://modules/debt/debt_view.gd"},
 	{"id": &"luggage", "sim": "res://modules/luggage/luggage_sim.gd", "view": "res://modules/luggage/luggage_view.gd"},
 	{"id": &"story", "sim": "res://modules/story/story_sim.gd", "view": "res://modules/story/story_view.gd"},
+	{"id": &"sound", "view": "res://modules/sound/sound_view.gd"},
 ]
 
 
@@ -44,9 +45,12 @@ static func create_table(game: StringName) -> GuestTable:
 	return null
 
 
-static func create_views(simulation: Simulation, stage: Stage) -> Array[ModuleView]:
+## `between` läuft nach jeder Ansicht und bekommt den Anteil, der steht. Das Ladebild wartet darin ein Bild ab, ohne es steht alles sofort.
+static func create_views(simulation: Simulation, stage: Stage, between := Callable()) -> Array[ModuleView]:
 	var views: Array[ModuleView] = []
+	var done := 0
 	for entry in MODULES:
+		done += 1
 		if not entry.has("view"):
 			continue
 		var view: ModuleView = load(entry["view"]).new()
@@ -56,4 +60,6 @@ static func create_views(simulation: Simulation, stage: Stage) -> Array[ModuleVi
 		stage.add_child(view)
 		view.setup(simulation.get_module(entry["id"]))
 		views.append(view)
+		if between.is_valid():
+			await between.call(float(done) / MODULES.size())
 	return views

@@ -1,9 +1,11 @@
 extends CanvasLayer
 ## Ladebild. Die Grafikkarte übersetzt jeden Shader erst beim ersten Zeichnen, das dauert auf
-## manchen Rechnern mehrere Sekunden. Darum kommt unter dem Ladebild je Bild nur ein Material dazu,
-## so bewegt sich der Balken, und das Fenster friert nicht am Stück ein.
+## manchen Rechnern mehrere Sekunden. Darum baut `main.gd` dahinter je Bild nur eine Ansicht, und
+## danach kommt je Bild nur ein Material dazu. So bewegt sich der Balken, und das Fenster friert
+## nicht am Stück ein.
 
 const MAIN := "res://app/main.tscn"
+const BUILDING := 0.4  ## so weit kommt der Balken, bis alles aufgebaut ist
 
 var _bar := Hud.bar(420, 16)
 var _cover := ColorRect.new()
@@ -36,14 +38,20 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var main: Node = (load(MAIN) as PackedScene).instantiate()
 	main.loading = true
+	var built := [false]
+	main.progressed.connect(func(done: float) -> void:
+		_bar.value = done * BUILDING
+		built[0] = done >= 1.0)
 	add_child(main)
+	while not built[0]:
+		await get_tree().process_frame
 	_hold_back(main)
 	while not _groups.is_empty():
 		for held: Array in _groups.pop_front():
 			if is_instance_valid(held[0]):
 				held[0].layers = held[1]
 		_step += 1
-		_bar.value = float(_step) / _steps
+		_bar.value = lerpf(BUILDING, 1.0, float(_step) / _steps)
 		await get_tree().process_frame
 	await get_tree().process_frame
 	_cover.queue_free()

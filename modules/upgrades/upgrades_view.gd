@@ -175,6 +175,7 @@ func _tend_bar(delta: float) -> void:
 	if bought != _seen_bought:
 		if bought > _seen_bought and _seen_bought >= 0:
 			_keeper.perform(&"serve")
+			Sound.play(&"lever_pull", -10.0)
 		_seen_bought = bought
 	if _walk != null:
 		if not _walk.advance(delta):

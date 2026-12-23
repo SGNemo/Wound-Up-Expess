@@ -49,6 +49,7 @@ const TESTS: Array[StringName] = [
 	&"_test_walks",
 	&"_test_tables_face_the_game",
 	&"_test_guest_reels_tell_the_truth",
+	&"_test_sounds",
 ]
 
 
@@ -1071,6 +1072,17 @@ func _test_figures() -> void:
 				_check(place.is_finite() and place.length() < 3.0, "%s: Gelenk %d fliegt weg bei %s" % [type, bone, act])
 		_check(Figure._acting.is_empty(), "%s blockiert die Gesten der anderen" % type)
 
+		# Was sie gekauft haben, bleibt bei jeder Geste dazu und beim Gehen in der Hand.
+		for item: StringName in Figure.CARRY_ACTS:
+			figure.carry = item
+			for act: StringName in Figure.CARRY_ACTS[item]:
+				_check(figure.has_method("_do_%s" % act), "Geste %s fehlt" % act)
+				figure.perform(act)
+				for i in ceili(Figure.LENGTHS[act] * 30.0) + 1:
+					figure.advance(1.0 / 30.0)
+				_check(not figure.is_acting(), "%s: %s mit %s endet nicht" % [type, act, item])
+		figure.carry = &""
+
 		# Beim Anfahren kippt der Kopf nach hinten, beim Bremsen nach vorn.
 		figure.seated = false
 		figure.heading = 90.0
@@ -1145,6 +1157,9 @@ func _test_necks() -> void:
 
 ## Jeder kommt an, weicht dem Heizer aus und geht sein eigenes Tempo.
 func _test_walks() -> void:
+	for kind: Variant in [GuestSpot.Kind.STAND, &"stand", "STAND"]:
+		var spot := GuestSpot.from({"kind": kind, "back": true, "place": Vector3.ONE, "turn": 90.0})
+		_check(spot.kind == GuestSpot.Kind.STAND and not spot.stool and spot.back and spot.place == Vector3.ONE and spot.is_free(), "Stehplatz falsch gelesen")
 	print("Wege durch den Gang")
 	var room := Node3D.new()
 	var stoker := Figure.new(&"stoker")
@@ -1172,6 +1187,24 @@ func _test_walks() -> void:
 				paces.append(figure.cruise())
 			figure.free()
 	_check(paces.max() - paces.min() > 0.15, "Alle gehen gleich schnell")
+
+	# Steht jemand genau auf einem Wegpunkt oder am Ziel, kreist man nicht endlos um ihn herum.
+	for type: StringName in [&"crow", &"pig", &"goat", &"fox", &"owl"]:
+		for blocked: Vector3 in [Vector3(0.6, 0, 1.15), Vector3(0.7, 0, 1.25), Vector3(5, 0, 1.15)]:
+			for from: Vector3 in [Vector3(0.35, 0, -0.3), Vector3(0.9, 0, 0.0), Vector3(-1.5, 0, 0.9)]:
+				stoker.position = blocked
+				var figure := Figure.new(type)
+				figure.position = from
+				figure.settle()
+				room.add_child(figure)
+				var walk := Walk.new(figure, [Vector3(0.6, 0, 1.15), Vector3(5, 0, 1.15)])
+				var others: Array[Figure] = [stoker]
+				var seconds := 0.0
+				while walk.advance(1.0 / 30.0, others, Vector2(0.45, 1.65)) and seconds < 40.0:
+					figure.advance(1.0 / 30.0)
+					seconds += 1.0 / 30.0
+				_check(seconds < 20.0, "%s kreist um den Heizer auf %s, von %s aus" % [type, blocked, from])
+				figure.free()
 	room.free()
 
 
@@ -1547,6 +1580,44 @@ func _test_pacing() -> void:
 		usec += gap
 	pacing.tick(usec)
 	_check(pacing.summary() == "ruckler median=16.0 p99=80.0 max=200.0 ueber50=2", pacing.summary())
+
+
+## Jeder Klang, den der Code nennt, muss in der Datei stecken, sonst bleibt er unbemerkt still.
+func _test_sounds() -> void:
+	print("Klänge")
+	for id: String in ["chuff", "rail_slow", "rail_fast", "platform", "reels", "ball", "fire"]:
+		_check((load(Sound.FOLDER + id + ".wav") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s läuft nicht im Kreis" % id)
+	var pattern := RegEx.create_from_string("(?:Sound\\.play|Sound\\.keep|_hear|\\bplay)\\(&\"(\\w+)\"")
+	var named := 0
+	for path in _scripts("res://app") + _scripts("res://modules"):
+		for found in pattern.search_all(FileAccess.get_file_as_string(path)):
+			named += 1
+			_check(ResourceLoader.exists(Sound.FOLDER + found.get_string(1) + ".wav"), "%s: Klang %s fehlt" % [path, found.get_string(1)])
+	var slot := load("res://modules/slot/slot_view.gd")
+	for id: StringName in slot.REEL_STOPS + slot.SWALLOWS:
+		_check(ResourceLoader.exists(Sound.FOLDER + id + ".wav"), "Klang %s fehlt" % id)
+	_check(named > 30, "Nur %d Klänge im Code gefunden" % named)
+	var sound := Sound.new(false)
+	root.add_child(sound)
+	Sound.play(&"gibt_es_nicht")
+	sound.set_window(WindowStates.State.SMALL)
+	_check(not sound.is_audible(), "Im kleinen Fenster ist von selbst Ton an")
+	sound.set_in_small(true)
+	_check(sound.is_audible(), "Ton im kleinen Fenster lässt sich nicht anschalten")
+	sound.set_window(WindowStates.State.MINIMIZED)
+	_check(not sound.is_audible(), "Minimiert ist noch Ton an")
+	sound.free()
+	Sound.play(&"tick")  # ohne Knoten bleibt es still
+
+
+func _scripts(folder: String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for name in DirAccess.get_files_at(folder):
+		if name.ends_with(".gd"):
+			paths.append(folder.path_join(name))
+	for name in DirAccess.get_directories_at(folder):
+		paths.append_array(_scripts(folder.path_join(name)))
+	return paths
 
 
 class Probe:

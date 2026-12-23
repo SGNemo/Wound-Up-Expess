@@ -1,6 +1,8 @@
 extends Node3D
 ## Verbindet Uhr, Simulation, Ansichten und Fensterzustand.
 
+signal progressed(done: float)  ## Aufbau hinter dem Ladebild, 1 heißt fertig
+
 const SAVE_INTERVAL_USEC := 5_000_000
 
 static var _imported := false  ## diese Szene wurde nach einem Import neu geladen
@@ -13,6 +15,7 @@ var save_path := "user://spielstand.json"
 
 var hud := Hud.new()
 var stage := Stage.new(hud)
+var sound: Sound
 
 var _views: Array[ModuleView] = []
 var _options: LaunchOptions
@@ -36,13 +39,24 @@ func _ready() -> void:
 	if _options.riding:
 		simulation.buttons += TripSim.FIRST_DEPARTURE_PRICE
 		simulation.submit(&"trip", &"depart")
+	sound = Sound.new(save_path != "")
+	add_child(sound)
 	add_child(hud)
 	add_child(stage)
-	_views = ModuleRegistry.create_views(simulation, stage)
+	if loading:
+		set_process(false)  # erst rechnen und zeigen, wenn alle Ansichten stehen
+		hide()
+		_views = await ModuleRegistry.create_views(simulation, stage, func(done: float) -> void:
+			progressed.emit(done * 0.99)
+			await get_tree().process_frame)
+		show()
+		set_process(true)
+	else:
+		_views = await ModuleRegistry.create_views(simulation, stage)
 	for view in _views:
 		view.submitted.connect(simulation.submit)
 	stage.start()
-	var menu := GameMenu.new()
+	var menu := GameMenu.new(sound)
 	menu.opened.connect(func(sheet: Control) -> void:
 		stage.scripted = true
 		hud.show_sheet(sheet))
@@ -66,6 +80,7 @@ func _ready() -> void:
 	window_states.start(_options.state)
 	_session_start_usec = Time.get_ticks_usec()
 	_start_usec = _session_start_usec - simulation.now_usec
+	progressed.emit(1.0)
 
 
 func _process(delta: float) -> void:
@@ -161,6 +176,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _on_state_changed(state: WindowStates.State) -> void:
+	sound.set_window(state)
 	if state != WindowStates.State.MINIMIZED:
 		stage.set_small(state == WindowStates.State.SMALL)
 		hud.set_small(state == WindowStates.State.SMALL)

@@ -42,6 +42,13 @@ jobs:
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --headless --script res://tools/dauerlauf.gd -- --millionen=0.005
           exit $LASTEXITCODE
+      - name: Gäste wandern und einkaufen lassen
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --headless --script res://tests/roam_test.gd
+          exit $LASTEXITCODE
       - name: Anfang durchspielen, von der Geschichte bis zum Ende der ersten Fahrt
         shell: pwsh
         timeout-minutes: 12  # ohne Grafikkarte, gemessen 3 bis 7,5 Minuten
