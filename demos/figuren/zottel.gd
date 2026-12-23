@@ -9,6 +9,7 @@ static var LAYERS := 20  ## Fellschichten, weniger = schneller
 
 static var _sheet: Dictionary = {}
 static var _meshes: Dictionary = {}
+static var _shades: Dictionary = {}
 
 var kind := ""
 var sheet: Dictionary
@@ -52,6 +53,15 @@ func _init(which: String) -> void:
 	body.extra_cull_margin = 1.0
 	skeleton.add_child(body)
 	body.skeleton = ^".."
+	# Schatten wirft nur der Körper. Täten es alle Fellschichten, stünden dunkle Punkte im Fell, die bei jeder Bewegung springen.
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shade := MeshInstance3D.new()
+	shade.mesh = _shades[which]
+	shade.material_override = StandardMaterial3D.new()
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shade.extra_cull_margin = 1.0
+	skeleton.add_child(shade)
+	shade.skeleton = ^".."
 	for node: Node3D in [head, jaw, tuft]:
 		skeleton.add_child(node)
 	head.position = joints["head"]
@@ -107,6 +117,17 @@ static func _mesh(which: String) -> ArrayMesh:
 		custom[i * 4 + 1] = points[i].y
 		custom[i * 4 + 2] = points[i].z
 		custom[i * 4 + 3] = paint[i * 4]
+	if not _shades.has(which):
+		var plain := []
+		plain.resize(Mesh.ARRAY_MAX)
+		plain[Mesh.ARRAY_VERTEX] = points
+		plain[Mesh.ARRAY_NORMAL] = normals
+		plain[Mesh.ARRAY_BONES] = bones
+		plain[Mesh.ARRAY_WEIGHTS] = weights
+		plain[Mesh.ARRAY_INDEX] = tris
+		var shade := ArrayMesh.new()
+		shade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
+		_shades[which] = shade
 	var hairy := PackedInt32Array()  # nur wo Fell wächst, braucht es Schichten
 	for i in range(0, m, 3):
 		if maxf(paint[tris[i] * 4], maxf(paint[tris[i + 1] * 4], paint[tris[i + 2] * 4])) > 0.04:

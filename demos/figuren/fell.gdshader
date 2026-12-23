@@ -44,32 +44,42 @@ void vertex() {
 	VERTEX += way * len * high;
 }
 
+// Ein Haar an dieser Stelle: x = wie dicht am Haar, y = wie hoch es wächst, zw = Würfel für die Farbe.
+vec4 hair_at(vec3 p, vec3 up, float tuft, float far) {
+	vec3 dice = hash3(floor(p));
+	vec3 off = fract(p) - 0.5 - (dice - 0.5) * 0.35;
+	off -= up * dot(off, up);
+	float tall = (0.40 + 0.60 * dice.x) * (0.62 + 0.6 * tuft);
+	float wide = 0.52 * (1.0 - pow(high / tall, 1.6));
+	return vec4(high > tall ? 0.0 : 1.0 - smoothstep(wide - 0.10 - far, wide + 0.10 + far, length(off)), tall, dice.yz);
+}
+
 void fragment() {
 	float coarse = noise(rest * 9.0);
+	// Haare je Bildpunkt. PROJECTION_MATRIX ist in y gespiegelt, darum abs.
+	float dense = 2.0 * -VERTEX.z / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * thick;
+	// Ein Haar, das schmaler als das Raster ist, flimmert bei jeder Bewegung. Darum wird der Haarstrich mit dem
+	// Abstand gröber, weich übergeblendet zwischen zwei Größen, und die Unterschiede von Haar zu Haar kleiner.
+	float level = max(log2(dense * 3.6), 0.0);
+	float calm = smoothstep(0.0, 1.5, level);
 	if (high > 0.001) {
+		if (len < 0.0015) discard;
 		vec3 up = normalize(cross(dFdx(rest), dFdy(rest)));
 		// Strähnen: benachbarte Haare neigen sich oben zusammen
 		vec3 lock = (vec3(noise(rest * 38.0), noise(rest * 38.0 + 11.0), noise(rest * 38.0 + 23.0)) - 0.5) * len * 1.5 * high;
 		lock += (vec3(noise(rest * 95.0), noise(rest * 95.0 + 5.0), noise(rest * 95.0 + 17.0)) - 0.5) * len * 0.7 * high;
-		vec3 p = (rest + lock + vec3(0.0, len * 1.25 * high, 0.0)) * thick;
-		vec3 cell = floor(p);
-		vec3 dice = hash3(cell);
-		vec3 off = fract(p) - 0.5 - (dice - 0.5) * 0.35;
-		off -= up * dot(off, up);
-		float tall = (0.40 + 0.60 * dice.x) * (0.62 + 0.6 * noise(rest * 21.0));
-		float wide = 0.52 * (1.0 - pow(high / tall, 1.6));
-		float far = clamp(fwidth(p.x) + fwidth(p.y) + fwidth(p.z), 0.0, 6.0);  // fern: weicher Flaum statt Flimmern
-		float solid = smoothstep(wide + 0.10 + far * 0.10, wide - 0.10 - far * 0.10, length(off));
-		if (len < 0.0015 || high > tall) discard;
-		if (solid < mix(0.35, 0.12, smoothstep(0.4, 1.8, far))) discard;
-		vec3 tone = mix(fur, fur_light, smoothstep(0.25, 1.0, kind.g + (coarse - 0.5) * 0.9 + (noise(rest * 60.0) - 0.5) * 0.7 + (dice.z - 0.5) * 0.5));
-		tone *= 0.78 + 0.44 * dice.y;
-		tone = mix(tone, tone.grb * vec3(1.25, 0.95, 0.9), (dice.z - 0.5) * 0.25);
+		vec3 p = (rest + lock + vec3(0.0, len * 1.25 * high, 0.0)) * thick * exp2(-floor(level));
+		float tuft = noise(rest * 21.0);
+		vec4 strand = mix(hair_at(p, up, tuft, calm * 0.12), hair_at(p * 0.5, up, tuft, calm * 0.12), smoothstep(0.0, 1.0, fract(level)));
+		if (strand.x < mix(0.35, 0.10, calm)) discard;
+		vec2 dice = mix(strand.zw, vec2(0.5), calm * 0.70);
+		vec3 tone = mix(fur, fur_light, smoothstep(0.25, 1.0, kind.g + (coarse - 0.5) * 0.9 + (noise(rest * 60.0) - 0.5) * 0.7 + (dice.y - 0.5) * 0.5));
+		tone *= 0.78 + 0.44 * dice.x;
+		tone = mix(tone, tone.grb * vec3(1.25, 0.95, 0.9), (dice.y - 0.5) * 0.25);
 		tone *= 0.82 + 0.36 * coarse;
-		float calm = smoothstep(0.3, 1.6, far);  // fern verschwimmen Haare und Lücken
-		ALBEDO = tone * mix(mix(0.10, 0.55, calm), mix(1.25, 1.12, calm), smoothstep(0.0, 0.8, high / tall) * smoothstep(0.0, 0.5, high));
+		ALBEDO = tone * mix(mix(0.10, 0.77, calm), mix(1.25, 1.12, calm), smoothstep(0.0, 0.8, high / max(strand.y, 0.05)) * smoothstep(0.0, 0.5, high));
 		BACKLIGHT = tone * 0.35 * high;
-		AO = mix(0.35, 1.0, high);
+		AO = mix(mix(0.35, 0.85, calm), 1.0, high);
 		AO_LIGHT_AFFECT = 0.4;
 		ROUGHNESS = 0.85;
 		SPECULAR = 0.12 * high;
@@ -77,7 +87,7 @@ void fragment() {
 		float pores = noise(rest * 230.0) * 0.5 + noise(rest * 90.0) * 0.5;
 		vec3 bare = skin * (0.80 + 0.30 * coarse) * (0.90 + 0.2 * pores);
 		bare = mix(bare, bare * vec3(1.12, 0.72, 0.70), smoothstep(0.45, 0.8, noise(rest * 26.0)) * 0.5);
-		vec3 under = mix(fur, fur_light, kind.g) * mix(0.25, 0.6, smoothstep(0.3, 1.6, (fwidth(rest.x) + fwidth(rest.y) + fwidth(rest.z)) * thick));
+		vec3 under = mix(fur, fur_light, kind.g) * mix(0.25, 0.6, calm);
 		float maw = smoothstep(0.0, 0.3, kind.b);
 		vec3 mouth = mix(vec3(0.42, 0.10, 0.10), vec3(0.030, 0.004, 0.008), smoothstep(0.35, 0.95, kind.b)) * (0.7 + 0.5 * pores);
 		ALBEDO = mix(mix(under, bare, kind.r), mouth, maw);

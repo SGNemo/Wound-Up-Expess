@@ -9,6 +9,7 @@ const TOO_SLOW := 50.0
 
 static var fixed := -1  ## -1: von selbst
 static var level := 0
+static var smooth := false  ## über mehrere Bilder glätten, für Fell
 
 var _wait := 5.0
 var _time := 0.0
@@ -70,6 +71,9 @@ func apply() -> void:
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if level > 0 else Viewport.SCALING_3D_MODE_BILINEAR
 	view.scaling_3d_scale = [1.0, 0.77, 0.67, 0.5][level]
 	view.msaa_3d = Viewport.MSAA_4X if level < 2 else Viewport.MSAA_DISABLED
+	view.use_taa = smooth
+	if smooth and level > 0:
+		view.msaa_3d = Viewport.MSAA_DISABLED
 	view.mesh_lod_threshold = [1.0, 2.0, 4.0, 8.0][level]
 	for node in get_parent().find_children("*", "WorldEnvironment", true, false):
 		var world := (node as WorldEnvironment).environment
