@@ -47,7 +47,7 @@ function Hole-Godot {
 # Pfad und Änderungszeit aller Projektdateien. Anders als letztes Mal heißt: neu aufbereiten.
 function Lies-Stand {
     $dateien = @(Get-ChildItem -LiteralPath $projekt -File)
-    $namen = if ($Demos) { 'bilder', 'fonts', 'sounds', 'textures' } else { 'app', 'core', 'modules', 'schraeglage', 'tests', 'tools' }
+    $namen = if ($Demos) { 'bilder', 'fonts', 'modelle', 'sounds', 'textures' } else { 'app', 'core', 'modules', 'schraeglage', 'tests', 'tools' }
     foreach ($name in $namen) {
         $dateien += Get-ChildItem -LiteralPath (Join-Path $projekt $name) -File -Recurse
     }

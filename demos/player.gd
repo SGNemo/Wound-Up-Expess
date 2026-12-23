@@ -20,6 +20,7 @@ var tool: Object  ## Werkzeug in der Hand, bekommt Maus und Tasten zuerst (handl
 var seat: Node3D  ## sitzt hier, etwa im Karussell; Sitze sehen nach +z
 var seat_yaw := PI
 var seat_speed := Vector3.ZERO
+var wade := 0.0  ## steht im Wasser
 var flying := false  ## rausgeworfen, bis zur Landung
 
 var building := &""
@@ -94,6 +95,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				turn_piece()
 			KEY_X:
 				tear_down()
+			KEY_F:
+				if not demo.paused:
+					Kit.noise(demo, "swish", -10.0, 0.8)
+					if not demo.elsewhere(&"schubsen"):
+						demo.shove()
 			_:
 				var number: int = event.physical_keycode - KEY_1
 				var list := demo.build_list
@@ -145,6 +151,7 @@ func _physics_process(delta: float) -> void:
 	if not demo.paused:
 		wish = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length()
 	var speed := RUN if Input.is_physical_key_pressed(KEY_SHIFT) else WALK
+	speed *= 1.0 - 0.6 * wade
 	var goal := basis * Vector3(wish.x, 0, wish.y) * speed
 	if is_on_floor() and flying and velocity.y <= 0.0:
 		flying = false
@@ -173,7 +180,7 @@ func _physics_process(delta: float) -> void:
 			_step = 0.0
 			Kit.noise(demo, "knock", -17.0, 0.8)
 	shake = move_toward(shake, 0.0, delta * 1.2)
-	camera.position = Vector3(cos(_bob * 0.5) * 0.02, 1.6 + sin(_bob) * 0.03, 0)
+	camera.position = Vector3(cos(_bob * 0.5) * 0.02, lerpf(camera.position.y, 1.6 - 0.75 * wade + sin(_bob) * 0.03, minf(delta * 12.0, 1.0)), 0)
 	camera.rotation = Vector3(_pitch + randf_range(-1, 1) * shake * 0.05, 0, randf_range(-1, 1) * shake * 0.05)
 	for i in hands.size():
 		var goal_at := _slot.global_transform * Vector3((i % 2) * 0.12 - 0.06, _stack_height(i), 0)

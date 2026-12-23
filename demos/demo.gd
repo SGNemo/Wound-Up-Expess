@@ -18,6 +18,7 @@ var paused := false
 var clock := 0.0
 var done := false
 var hud := Hud.new()
+var quality: Quality
 
 
 func _ready() -> void:
@@ -26,12 +27,16 @@ func _ready() -> void:
 	add_child(factory)
 	add_child(player)
 	Kit.usables.clear()
+	Kit.seats.clear()
 	setup()
 	player.position = player.home
 	hud.demo = self
+	if DisplayServer.get_name() != "headless":
+		quality = Quality.new()
+		add_child(quality)
 	add_child(hud)
 	pause(false)
-	say("WASD laufen, E oder Klick greifen, Rechtsklick werfen", 7.0)
+	say("WASD laufen, E greifen, Rechtsklick werfen", 4.0)
 
 
 func setup() -> void:
@@ -49,6 +54,11 @@ func status() -> String:
 
 ## Tasten, während die Figur irgendwo mitfährt.
 func on_seat_key(_code: Key) -> void:
+	pass
+
+
+## Taste F: Wer oder was steht vor einem?
+func shove() -> void:
 	pass
 
 

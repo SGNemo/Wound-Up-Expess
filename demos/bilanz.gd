@@ -2,7 +2,7 @@ extends SceneTree
 ## Spielt den Jahrmarkt per Zug allein mit Laufwegen durch und meldet, wann was erreicht ist.
 ## godot --headless --fixed-fps 60 --path demos --script res://bilanz.gd [-- --minuten=60 --los=1]
 
-const SPOTS: Array[Vector3] = [Vector3(16, 0, -12), Vector3(5, 0, -14), Vector3(-4, 0, -11), Vector3(27, 0, -12), Vector3(40, 0, -8), Vector3(-15, 0, -12), Vector3(-26, 0, -12)]
+const SPOTS := preload("res://nachtzug.gd").SPOTS
 const TRACK: Array[Vector3] = [Vector3(3, 6, -11), Vector3(12, 8, -11), Vector3(17, 5, -2), Vector3(12, 3, 10), Vector3(0, 0.9, 4.5)]
 
 var game: Object

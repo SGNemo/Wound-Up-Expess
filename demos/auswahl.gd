@@ -220,6 +220,20 @@ func _picture() -> void:
 		var demo := get_child(-1) as Demo
 		demo.player.position = Vector3(float(view[0]), float(view[1]), float(view[2]))
 		demo.player.look(deg_to_rad(float(view[3])), deg_to_rad(float(view[4])))
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--bilder="):  # mehrere Blicke in einem Lauf: name:x,y,z,yaw,pitch;...
+			await get_tree().create_timer(after).timeout
+			var shown := get_child(-1) as Demo
+			for entry in argument.trim_prefix("--bilder=").split(";"):
+				var spot := entry.get_slice(":", 1).split_floats(",")
+				shown.player.position = Vector3(spot[0], spot[1], spot[2])
+				shown.player.look(deg_to_rad(spot[3]), deg_to_rad(spot[4]))
+				await get_tree().create_timer(0.6).timeout
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(path.get_basename() + "_" + entry.get_slice(":", 0) + ".png")
+				print("%s: %d Zeichenaufrufe, %d Tsd. Dreiecke, %d Objekte" % [entry.get_slice(":", 0), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
+			get_tree().quit()
+			return
 	if path != "":
 		await get_tree().create_timer(after).timeout
 		await RenderingServer.frame_post_draw
