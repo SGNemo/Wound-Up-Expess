@@ -873,6 +873,20 @@ func _figures() -> void:
 			room._reach(1.0 / 60)
 			step.call(1)
 		check(room.all[1].state != Puppe.State.UP and room.all[3].state == Puppe.State.UP, "Nach dem Schubs liegt die Kugel, der Schrank steht")
+	# Teile tauschen: Kugel bekommt vom Schrank reihum Fell, Ohren, Hände
+	room.me.place(Vector3.ZERO, 0.0)
+	var mate := room.all[3]
+	mate.place(Vector3(0, 0, 1.0), PI)
+	for part in Zottel.PARTS:
+		room.swap()
+	step.call(90)
+	check(room.me.wears.values() == ["schrank", "schrank", "schrank"] and mate.wears.values() == ["kugel", "kugel", "kugel"], "Kugel und Schrank tauschen Fell, Ohren und Hände")
+	check(room.me.swell[&"haende"].x > 1.8 and mate.swell[&"haende"].x < 0.6, "Die Kugel hat Pranken (%.1f), der Schrank Händchen (%.1f)" % [room.me.swell[&"haende"].x, mate.swell[&"haende"].x])
+	mate.place(room.me.pos + Vector3(0, 0, 1.0), PI)
+	room.pluck()
+	check(mate.wears[&"fell"] == "", "Der Schrank ist kahl")
+	room.pluck()
+	check(mate.wears[&"fell"] == "schrank", "Sein Fell wächst nach")
 	var acts: Dictionary[StringName, bool] = {}
 	var far := 0.0
 	room.choose(0)

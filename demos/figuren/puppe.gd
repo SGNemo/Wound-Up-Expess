@@ -759,6 +759,11 @@ func _show(delta: float) -> void:
 	var t_hips := hips * _frames["hips"]
 	var t_chest := chest * _frames["chest"]
 	var t_head := skull * _frames["head"]
+	for part: StringName in swell:  # neue Teile ploppen auf und wackeln nach
+		var now := swell[part]
+		now.y += ((fit(part) - now.x) * 260.0 - now.y * 9.0) * minf(delta, 0.03)
+		now.x = maxf(now.x + now.y * minf(delta, 0.03), 0.15)
+		swell[part] = now
 	var butt := _jelly("butt", t_hips * joints["hips"], 3.4, 0.16, 0.055, delta)
 	_bone(&"hips", t_hips.basis, t_hips * joints["hips"] + butt)
 	var home := (t_hips * joints["belly"]).lerp(t_chest * joints["belly"], 0.45)
@@ -778,7 +783,7 @@ func _show(delta: float) -> void:
 		var tip := points[HAND_L + i] + fore * finger * 1.3
 		var flop := _jelly("hand" + tail, tip, 3.0, 0.3, finger.length() * 1.1, delta)
 		var palm := fore * _arc(finger, fore.inverse() * (fore * finger * 1.3 + flop + Vector3.DOWN * finger.length() * 0.35))
-		_bone(StringName("hand" + tail), palm, points[HAND_L + i])
+		_bone(StringName("hand" + tail), palm * Basis.from_scale(Vector3.ONE * swell[&"haende"].x), points[HAND_L + i])
 		var leg := t_hips.basis * _arc(_rest[KNEE_L + i] - _rest[HIP_L + i], t_hips.basis.inverse() * (points[KNEE_L + i] - points[HIP_L + i]))
 		_bone(StringName("leg" + tail), leg, points[HIP_L + i])
 		var shin := leg * _arc(_rest[FOOT_L + i] - _rest[KNEE_L + i], leg.inverse() * (points[FOOT_L + i] - points[KNEE_L + i]))
@@ -791,7 +796,7 @@ func _show(delta: float) -> void:
 		var hang := Vector3(s * 0.12, -0.05, -0.02) if kind != "kugel" else Vector3(s * 0.08, 0.12, -0.03)
 		var ear_tip := t_head * (ear + hang)
 		var lag := _jelly("ear" + tail, ear_tip, 2.6 if kind == "birne" else 4.5, 0.16, 0.12 if kind == "birne" else 0.05, delta)
-		_bone(StringName("ear" + tail), t_head.basis * _arc(hang, hang + t_head.basis.inverse() * lag), t_head * ear)
+		_bone(StringName("ear" + tail), t_head.basis * _arc(hang, hang + t_head.basis.inverse() * lag) * Basis.from_scale(Vector3.ONE * swell[&"ohren"].x), t_head * ear)
 	var crest := joints["tuft"]
 	var bend := _jelly("tuft", t_head * (crest + Vector3.UP * 0.14), 3.0, 0.13, 0.12, delta)
 	var tuft_turn := t_head.basis * _arc(Vector3.UP * 0.14, Vector3.UP * 0.14 + t_head.basis.inverse() * bend)

@@ -28,6 +28,7 @@ var _hint: Label
 var _name: Label
 var _menu := CenterContainer.new()
 var _next_act := 0
+var _next_part := 0
 
 
 func _ready() -> void:
@@ -193,6 +194,31 @@ func _reach(delta: float) -> void:
 				me.shove(-basis_.z * 1.8, force < 1.6)
 
 
+## Tauscht reihum Fell, Ohren und Hände mit dem, der vor einem steht.
+func swap() -> void:
+	var other := before_me()
+	if other == null:
+		return
+	Zottel.swap(me, other, Zottel.PARTS[_next_part % Zottel.PARTS.size()])
+	_next_part += 1
+	_startle(other)
+
+
+## Rupft den vor einem kahl. Wer schon kahl ist, bekommt sein eigenes Fell zurück.
+func pluck() -> void:
+	var other := before_me()
+	if other == null:
+		return
+	other.wear(&"fell", "" if other.wears[&"fell"] != "" else other.kind)
+	_startle(other)
+
+
+func _startle(other: Puppe) -> void:
+	Kit.noise(self, "swish", -14.0, 1.5, other.pos)
+	other.hop(1.6)
+	minds[other].scare(me.points[Puppe.HEAD])
+
+
 func gesture() -> void:
 	var known := Puppe.ACTS.keys()
 	me.act(known[_next_act % known.size()])
@@ -201,6 +227,15 @@ func gesture() -> void:
 
 ## Wer gegen die Wand rennt, liegt.
 func _wall(one: Puppe) -> void:
+	for i in one.points.size():  # auch wer liegt, ragt nicht durch die Wand
+		var at := one.points[i]
+		var flat := Vector2(at.x, at.z)
+		var edge := Raum.WIDE + 0.6
+		if flat.length() > edge:
+			var side := flat.normalized()
+			one.points[i] = Vector3(side.x * edge, at.y, side.y * edge)
+			var outward := maxf(one.speeds[i].dot(Vector3(side.x, 0, side.y)), 0.0)
+			one.speeds[i] -= Vector3(side.x, 0, side.y) * outward
 	var out := one.pos * Vector3(1, 0, 1)
 	var room := Raum.WIDE - one.girth()
 	if out.length() <= room:
@@ -285,6 +320,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					me.fall(Basis(Vector3.UP, me.yaw).z * 1.2)
 			KEY_Q:
 				gesture()
+			KEY_T:
+				swap()
+			KEY_G:
+				pluck()
 			KEY_V:
 				inside = not inside
 			KEY_M:
@@ -335,6 +374,8 @@ func _tell() -> void:
 		"Leertaste  hüpfen, Strg ducken",
 		"R  hinfallen",
 		"Q  Quatsch machen",
+		"T  Fell, Ohren, Hände tauschen",
+		"G  kahl rupfen",
 		"V  aus den Augen der Figur",
 		"M  Mund folgt dem Mikrofon: %s" % ("an" if voice.on else "aus"),
 		"H  Hilfe weg, Esc Menü",
