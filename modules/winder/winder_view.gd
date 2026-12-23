@@ -188,7 +188,7 @@ func _wind(delta: float, winding: bool, passed: float, left: float) -> void:
 		var stroke := floori((passed - CLIMBS) / STROKE)
 		if stroke != _heard_stroke:
 			_heard_stroke = stroke
-			Sound.play(&"gear_engage", lerpf(-12.0, -20.0, maxf(stage.openness, stage.back_openness)), randf_range(0.72, 0.82))
+			Sound.play(&"pawl", lerpf(-12.0, -20.0, maxf(stage.openness, stage.back_openness)), randf_range(0.94, 1.04))
 		var turn := stage.key_turn
 		for side in 2:
 			var out := side * 2.0 - 1.0

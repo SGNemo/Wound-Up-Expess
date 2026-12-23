@@ -357,7 +357,7 @@ func refresh(delta: float, buttons: int) -> void:
 	if roundi(_shown) != _written:
 		if roundi(_shown) > _written and _written >= 0 and Time.get_ticks_msec() >= _next_clink:
 			_next_clink = Time.get_ticks_msec() + randi_range(55, 95)
-			Sound.play(&"button", -17.0, randf_range(0.85, 1.25))
+			Sound.play(&"scrap", -21.0, randf_range(0.85, 1.05))
 		_written = roundi(_shown)
 		_count.text = number(_written)
 		_small_count.text = _count.text

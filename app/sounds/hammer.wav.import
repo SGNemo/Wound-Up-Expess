@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cbjkcoaxcnw1i"
-path="res://.godot/imported/ui_confirm.wav-004961d18ec1ef2d3336f5a9309a31d8.sample"
+uid="uid://c164qb00gvwae"
+path="res://.godot/imported/hammer.wav-1227e1a418c257906d238bc0532dd8ef.sample"
 
 [deps]
 
-source_file="res://app/sounds/ui_confirm.wav"
-dest_files=["res://.godot/imported/ui_confirm.wav-004961d18ec1ef2d3336f5a9309a31d8.sample"]
+source_file="res://app/sounds/hammer.wav"
+dest_files=["res://.godot/imported/hammer.wav-1227e1a418c257906d238bc0532dd8ef.sample"]
 
 [params]
 

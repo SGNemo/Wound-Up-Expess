@@ -48,11 +48,8 @@ func _cues(now: float, left: float) -> void:
 			var hold := 0.0
 			if _trip.stop_index == 0:
 				hold = TrainSim.BOARDING_SECONDS
-				for i in 3:
-					if _at(now, 0.25 + 0.42 * i):
-						Sound.play(&"gear_engage", _outside(-6.0, -12.0), 0.8 + 0.07 * i)
-				if _at(now, 1.7):
-					Sound.play(&"guard_whistle", _outside(-13.0, -20.0))
+				if _at(now, 0.05):
+					Sound.play(&"winding", _outside(-6.0, -13.0))
 				if _at(now, hold - 1.4):
 					Sound.play(&"chime_whistle", _outside(-7.0, -14.0))
 			if _at(now, hold):
@@ -68,7 +65,7 @@ func _cues(now: float, left: float) -> void:
 				Sound.play(&"door_slam", _outside(-14.0, -13.0), randf_range(0.93, 1.05))
 		TripSim.Phase.WAITING:
 			if _at(now, 0.4) and _trip.trips_done > 0:
-				Sound.play(&"hour_chime", _outside(-9.0, -11.0))
+				Sound.play(&"vent", _outside(-8.0, -14.0))
 
 
 ## Kam dieser Zeitpunkt der Phase seit dem letzten Bild vorbei?

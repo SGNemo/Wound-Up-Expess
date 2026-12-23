@@ -71,11 +71,11 @@ static func keep(id: StringName, db := 0.0, pitch := 1.0) -> void:
 ## Für jede Blechtaste.
 static func click(button: Button) -> void:
 	if button.get_meta(&"big", false):
-		play(&"ui_confirm", -11.0)
+		play(&"switch", -11.0)
 	elif button.toggle_mode and not button.button_pressed:
-		play(&"ui_cancel", -15.0)
+		play(&"switch_off", -15.0)
 	else:
-		play(&"ui_confirm", -15.0, 1.22)
+		play(&"switch", -16.0, 1.06)
 
 
 func set_level(value: int) -> void:

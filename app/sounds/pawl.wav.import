@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cb0fu7ucpdfjq"
-path="res://.godot/imported/tick.wav-c88a27cdfa01742dbb4339c5cdae2f99.sample"
+uid="uid://dt1feg78uh2xy"
+path="res://.godot/imported/pawl.wav-d85cfed684527565b96a91001f09ef03.sample"
 
 [deps]
 
-source_file="res://app/sounds/tick.wav"
-dest_files=["res://.godot/imported/tick.wav-c88a27cdfa01742dbb4339c5cdae2f99.sample"]
+source_file="res://app/sounds/pawl.wav"
+dest_files=["res://.godot/imported/pawl.wav-d85cfed684527565b96a91001f09ef03.sample"]
 
 [params]
 

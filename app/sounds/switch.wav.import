@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://hcnp0yovvgol"
-path="res://.godot/imported/hour_chime.wav-6eb29a5401d623b6c68973b27467560b.sample"
+uid="uid://clc3jbyn63m1u"
+path="res://.godot/imported/switch.wav-362a7009d42a9a81b02129e6ebf92bfb.sample"
 
 [deps]
 
-source_file="res://app/sounds/hour_chime.wav"
-dest_files=["res://.godot/imported/hour_chime.wav-6eb29a5401d623b6c68973b27467560b.sample"]
+source_file="res://app/sounds/switch.wav"
+dest_files=["res://.godot/imported/switch.wav-362a7009d42a9a81b02129e6ebf92bfb.sample"]
 
 [params]
 

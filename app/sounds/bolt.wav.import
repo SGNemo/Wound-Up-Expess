@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cs3nuen8p51dy"
-path="res://.godot/imported/button.wav-fca9adfb8a0bb110120c0fbbf747b119.sample"
+uid="uid://bhtv2phuo7he6"
+path="res://.godot/imported/bolt.wav-27368ef45bc588375d2fbc1688ad51c1.sample"
 
 [deps]
 
-source_file="res://app/sounds/button.wav"
-dest_files=["res://.godot/imported/button.wav-fca9adfb8a0bb110120c0fbbf747b119.sample"]
+source_file="res://app/sounds/bolt.wav"
+dest_files=["res://.godot/imported/bolt.wav-27368ef45bc588375d2fbc1688ad51c1.sample"]
 
 [params]
 

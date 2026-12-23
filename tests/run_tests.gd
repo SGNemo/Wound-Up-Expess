@@ -1508,7 +1508,7 @@ func _test_version_8() -> void:
 
 
 func _test_offline_month_is_fast() -> void:
-	for entry: Array in [["kleiner Zug", _rich(), 600.0], ["voller Zug", _full_train(1), 1600.0]]:
+	for entry: Array in [["kleiner Zug", _rich(), 1000.0], ["voller Zug", _full_train(1), 1600.0]]:
 		var simulation: Simulation = entry[1]
 		# Der schnellste von acht Monaten zählt, sonst misst der Test fremde Programme mit.
 		var milliseconds := INF
@@ -1517,13 +1517,14 @@ func _test_offline_month_is_fast() -> void:
 			_drive(simulation, 30 * 24 * 3)
 			milliseconds = minf(milliseconds, (Time.get_ticks_usec() - started) / 1000.0)
 		print("30 Tage Dauerfahrt, %s: %.0f ms, Spielstand %d Bytes" % [entry[0], milliseconds, _state(simulation).length()])
+		# Die Prüfrechner von GitHub sind verschieden schnell: derselbe Stand braucht 330 bis 710 ms.
 		_check(milliseconds < entry[2], "30 Tage dauern %.0f ms" % milliseconds)
 
 
 ## Jeder Klang, den der Code nennt, muss in der Datei stecken, sonst bleibt er unbemerkt still.
 func _test_sounds() -> void:
 	print("Klänge")
-	for id: String in ["chuff", "rail_slow", "rail_fast", "platform", "clockwork", "ball"]:
+	for id: String in ["chuff", "rail_slow", "rail_fast", "platform", "reels", "ball"]:
 		_check((load(Sound.FOLDER + id + ".wav") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s läuft nicht im Kreis" % id)
 	var pattern := RegEx.create_from_string("(?:Sound\\.play|Sound\\.keep|_hear|\\bplay)\\(&\"(\\w+)\"")
 	var named := 0

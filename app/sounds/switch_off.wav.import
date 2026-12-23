@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dvprtdl2534jj"
-path="res://.godot/imported/brass.wav-f619160e8be4b9a10272b31487de98c6.sample"
+uid="uid://k2m06cjl3e7b"
+path="res://.godot/imported/switch_off.wav-9f113a6bf7b56208f94b18b184ced8cc.sample"
 
 [deps]
 
-source_file="res://app/sounds/brass.wav"
-dest_files=["res://.godot/imported/brass.wav-f619160e8be4b9a10272b31487de98c6.sample"]
+source_file="res://app/sounds/switch_off.wav"
+dest_files=["res://.godot/imported/switch_off.wav-9f113a6bf7b56208f94b18b184ced8cc.sample"]
 
 [params]
 

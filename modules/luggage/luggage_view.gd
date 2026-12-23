@@ -202,14 +202,14 @@ func _auction(delta: float) -> void:
 	if _step == 1 and _since >= FOX:
 		_step = 2
 		_hint.text = fox
-		Sound.play(&"latch", -8.0)
+		Sound.play(&"bolt", -12.0)
 	if _step == 2 and _since >= CROW:
 		_step = 3
 		_hint.text = "%s   ·   %s" % [fox, crow]
-		Sound.play(&"latch", -8.0, 0.9)
+		Sound.play(&"bolt", -12.0, 0.94)
 	if _step == 3 and _since >= HAMMER:
 		_step = 4
-		Sound.play(&"tock", 0.0, 0.55)  # der Hammer
+		Sound.play(&"hammer", -5.0)  # der Hammer
 		var winner := LuggageGame.RIVALS[0] if result.case.rivals[0] >= result.case.rivals[1] else LuggageGame.RIVALS[1]
 		_title.text = "Zum Dritten! Der Koffer gehört dir." if result.won else "Zum Dritten! Der Koffer geht an: %s" % winner
 		if not result.won:
@@ -231,7 +231,7 @@ func _auction(delta: float) -> void:
 
 func _reveal(result: LuggageSim.Result) -> void:
 	stage.hud.hide_buttons(&"luggage", 0)
-	Sound.play(&"latch", -5.0, 0.7)
+	Sound.play(&"bolt", -6.0, 0.8)
 	var gain := result.value - result.bid
 	_title.text = "%s: %s Knöpfe wert" % [result.words, Hud.number(result.value)] if result.value > 0 else "%s. Nichts wert." % result.words
 	_hint.text = "Bezahlt %s, %s %s" % [Hud.number(result.bid), "Gewinn" if gain >= 0 else "Verlust", Hud.number(absi(gain))]
@@ -242,7 +242,7 @@ func _reveal(result: LuggageSim.Result) -> void:
 	_prize.region_rect = PieceIcon.region(result.piece)
 	_prize.position = COUNTER + Vector3(-0.08, COUNTER_TOP + 0.55, 0.1)
 	_prize.visible = true
-	Sound.play(&"bell", -10.0)
+	Sound.play(&"forge", -11.0)
 	_write_sets()
 	if result.completed != &"":
 		var full := LuggageSim.SETS[result.completed]

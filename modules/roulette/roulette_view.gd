@@ -330,7 +330,7 @@ func refresh(delta: float) -> void:
 		_say("Die Kugel rollt …", Hud.DIM)
 		if stage.active == _station:
 			stage.stoker.perform(&"throw")
-		_hear(&"lever_throw", -14.0, 1.2)
+		_hear(&"lever_throw", -14.0)
 	if _rolling and simulation.now_usec >= _sim.fall_usec:
 		_rolling = false
 		_jerked_at = -10.0
@@ -399,7 +399,7 @@ func _place_ball() -> void:
 		Sound.keep(&"ball", lerpf(-13.0, -30.0, fallen), lerpf(0.8, 1.25, clampf(ahead / (TURNS * TAU), 0.0, 1.0)))
 	if fallen > 0.0 and part < DROP.y and floori(ahead / one) != _heard_pocket:
 		_heard_pocket = floori(ahead / one)
-		_hear(&"tick", lerpf(-16.0, -9.0, fallen), randf_range(1.3, 1.6))
+		_hear(&"knock", lerpf(-17.0, -10.0, fallen), randf_range(1.0, 1.12))
 	if _rolling and fallen <= 0.0:
 		at += 0.012 * sin(_clock * 23.0)
 	_ball.position = RouletteWheel.at(_turn + pocket + ahead, at, lerpf(0.105, 0.11, fallen) + hop)
@@ -428,9 +428,9 @@ func _celebrate() -> void:
 	var color := "" if number == 0 else ", Rot" if RouletteGame.covers(RouletteGame.RED, number) else ", Schwarz"
 	var name := "%d%s" % [number, color]
 	var payout := _sim.last_payout
-	_hear(&"tock", -8.0, 1.2)
+	_hear(&"bolt", -8.0)
 	if payout > 0:
-		_hear(&"bell", -12.0, 1.2)
+		_hear(&"steam_burst", -14.0)
 	if stage.active == _station:
 		stage.react(clampf(0.35 + payout / (12.0 * _sim.last_chip), 0.0, 1.0) if payout > 0 else -0.7 if randf() < 0.3 else 0.0, SPOT + _tilt.position)
 	if payout == 0:
@@ -446,7 +446,7 @@ func _celebrate() -> void:
 		_coins.amount = clampi(10 + times * 6, 12, 80)
 		_coins.restart()
 	if times >= 9:
-		_hear(&"hour_chime", -7.0, 1.25)
+		_hear(&"forge", -6.0)
 		stage.hud.announce("Volltreffer!", "Die %d bringt %s Knöpfe" % [number, Hud.number(payout)])
 
 

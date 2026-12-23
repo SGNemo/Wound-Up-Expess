@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://bj203gqqv2osh"
-path="res://.godot/imported/clockwork.wav-d8e4293c6057bfa19ae6b91128692c34.sample"
+uid="uid://cpm61yt8cygn"
+path="res://.godot/imported/reels.wav-8c32ffd721b9d67381b3f0c89d735940.sample"
 
 [deps]
 
-source_file="res://app/sounds/clockwork.wav"
-dest_files=["res://.godot/imported/clockwork.wav-d8e4293c6057bfa19ae6b91128692c34.sample"]
+source_file="res://app/sounds/reels.wav"
+dest_files=["res://.godot/imported/reels.wav-8c32ffd721b9d67381b3f0c89d735940.sample"]
 
 [params]
 

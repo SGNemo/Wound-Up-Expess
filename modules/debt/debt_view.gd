@@ -94,7 +94,7 @@ func _hang() -> void:
 	if shown == _shown:
 		return
 	if _shown >= 0 and shown > _shown:
-		Sound.play(&"piston", -7.0, 0.7)  # der Stempel
+		Sound.play(&"piston", -7.0, 0.85)  # der Stempel
 	_shown = shown
 	if _paper != null:
 		_paper.queue_free()

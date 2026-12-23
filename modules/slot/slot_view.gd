@@ -355,8 +355,8 @@ func refresh(delta: float) -> void:
 		_drawing = false
 		_shown_glow = _sim.glow.duplicate()
 		_whistle = 1.0
-		_hear(&"brass", -6.0)
-		_hear(&"steam_burst", -8.0)
+		_hear(&"forge", -6.0)
+		_hear(&"steam_burst", -9.0)
 		_show_result("%s ist %sGlutzeichen: Ab %d Walzen füllt es sie ganz." % [
 			SlotGame.NAMES[_sim.last_drawn], "das " if _sim.glow.size() == 1 else "auch ein ", SlotGame.FILLS_NEEDED], Hud.GOLD)
 	stage.hud.hide_buttons(&"slot", _sim.last_payout if _busy else 0)
@@ -599,7 +599,7 @@ func _show_fills(now: float) -> void:
 		filled += int(amount > 0.0)
 	if filled > _heard_fills:
 		_heard_fills = filled
-		_hear(&"piston", -11.0, 0.9 + 0.09 * filled)
+		_hear(&"piston", -9.0, randf_range(0.95, 1.04))
 	_reels.light([])
 	_reels.fill(amounts, symbols)
 
@@ -662,7 +662,7 @@ func _draw_stamp() -> void:
 	var speed := 3.0 * way * left * left / (DRAW_TO - DRAW_FROM)
 	if floori(at) != _heard_symbol:
 		_heard_symbol = floori(at)
-		_hear(&"tick", -12.0, 1.1)
+		_hear(&"knock", -12.0, randf_range(0.96, 1.04))
 	_reels.stamp(maxf(open, 0.001), at, clampf(speed * 0.02, 0.0, 0.8), smoothstep(0.0, 0.5, now - DRAW_TO))
 
 
@@ -728,32 +728,33 @@ func _hear(id: StringName, db: float, pitch := 1.0) -> void:
 		Sound.play(id, db, pitch)
 
 
-## Jede Walze rastet etwas höher ein, Fahrscheine läuten. Wer noch hoffen darf, hört es am Ticken.
+## Jede Walze wird von einem Bolzen gestoppt, Fahrscheine bekommen einen Hammerschlag dazu, jeder
+## schwerer als der letzte. Wer noch hoffen darf, hört die Walzen lauter rumpeln. Keine Melodie.
 func _hear_reels(stopped: int, from: int) -> void:
 	if stopped < SlotGame.REELS:
-		Sound.keep(&"clockwork", -15.0 if stopped >= from else -21.0, 1.5 if stopped >= from else 1.25)
+		Sound.keep(&"reels", -12.0 if stopped >= from else -19.0, 1.1 if stopped >= from else 1.0)
 	while _heard_reels < stopped:
-		_hear(&"tock", -7.0, 0.85 + 0.07 * _heard_reels)
+		_hear(&"reel_stop", -7.0, randf_range(0.95, 1.05))
 		if SlotGame.on_reel(_grid, _heard_reels, SlotGame.TICKET):
 			var tickets := 0
 			for reel in _heard_reels + 1:
 				tickets += int(SlotGame.on_reel(_grid, reel, SlotGame.TICKET))
-			_hear(&"bell", -14.0, 0.84 + 0.16 * tickets)
+			_hear(&"hammer", -15.0 + 3.0 * tickets, randf_range(0.94, 0.98))
 		_heard_reels += 1
 
 
 ## Nur ein Klang je Ergebnis. Nieten bleiben still, die Knöpfe klimpern im Geldbeutel.
 func _hear_result(times: int) -> void:
 	if _sim.last_award > 0:
-		_hear(&"chime_whistle", -8.0, 1.12)
+		_hear(&"chime_whistle", -9.0, 0.94)
 		_hear(&"safety_valve", -15.0)
 	elif times >= TITLES.keys().min():
-		_hear(&"hour_chime", -6.0, 1.25)
-		_hear(&"safety_valve", -14.0)
+		_hear(&"forge", -4.0, 0.88)
+		_hear(&"vent", -8.0)
 	elif times >= SlotSim.BIG_WIN:
-		_hear(&"brass", -8.0)
+		_hear(&"forge", -9.0)
 	elif times >= 1:
-		_hear(&"bell", -15.0, 1.4)
+		_hear(&"steam_burst", -14.0)
 
 
 func _show_result(text: String, color := Hud.CREAM, size := 24) -> void:
