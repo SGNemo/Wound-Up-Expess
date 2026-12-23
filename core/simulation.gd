@@ -2,7 +2,7 @@ class_name Simulation
 extends RefCounted
 ## Spielzustand ohne Nodes. Kennt nur die vergangene Zeit, Ereignisse und Befehle.
 
-const SAVE_VERSION := 8
+const SAVE_VERSION := 9
 
 var now_usec: int = 0
 var buttons: int = 0  ## Knöpfe, die Spielwährung
@@ -96,6 +96,8 @@ func load_state(data: Dictionary) -> void:
 		data = _from_version_6(data)
 	if int(data["version"]) < 8:
 		data = _from_version_7(data)
+	if int(data["version"]) < 9:
+		data = _from_version_8(data)
 	now_usec = int(data["now_usec"])
 	buttons = int(data["buttons"])
 	for id in _modules:
@@ -194,4 +196,16 @@ static func _from_version_7(old: Dictionary) -> Dictionary:
 	if modules.has("upgrades"):
 		upgrades.load_state(modules["upgrades"], null)
 	modules["story"] = {"told": StorySim.passed(upgrades), "rng": "1"}
+	return data
+
+
+## Version 9 kennt Vorräte. Wer schon mitfährt, will erst nach dem nächsten Einsteigen etwas.
+static func _from_version_8(old: Dictionary) -> Dictionary:
+	var data := old.duplicate(true)
+	if data["modules"].has("trip"):
+		var trip: Dictionary = data["modules"]["trip"]
+		trip["last_sales"] = 0
+		trip["report"].merge(TripReport.new().pantry_state())
+		for guest: Array in trip["guests"]:
+			guest.append_array([0, "", -1, false])
 	return data

@@ -408,6 +408,17 @@ func _play_debt(stage: Stage) -> void:
 	await _picture("53-hausvorteil")
 	await _click(_middle(_buttons("18 %")[0]))
 	_check(_trip.edges[0] == 2, "Hausvorteil nicht gestellt")
+	var pantry: PantrySim = _sim.get_module(&"pantry")
+	await _click_button("Vorräte")
+	await _wait(4.0)
+	await _picture("53b-vorraete")
+	await _click(_card_center("weniger-cards"))
+	await _click(_card_center("mehr-food"))
+	_check(pantry.plan[&"cards"] == 3 and pantry.plan[&"food"] == 5, "Zettel nicht geändert: %s" % pantry.plan)
+	await _click_button("Auffüllen: %s Knöpfe" % Hud.number(pantry.bill(_sim, pantry.missing(_sim))))
+	_check(pantry.stock[&"food"] == 100 and pantry.stock[&"cards"] == 60, "Regal nicht aufgefüllt: %s" % pantry.stock)
+	await _wait(0.5)
+	await _picture("53c-aufgefuellt")
 	(_sim.get_module(&"upgrades") as UpgradeSim).levels[&"wagon"] = 1
 	(_sim.get_module(&"story") as StorySim).told.append(&"wagon")
 	_sim.revision += 1

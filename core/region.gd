@@ -59,6 +59,14 @@ class GuestType:
 	var legs_happy: int  ## bleibt so viele Abschnitte, wenn das Lieblingsspiel da ist
 	var legs_bored: int  ## sonst
 	var bored_pace: float  ## Spieltempo ohne Lieblingsspiel
+	var tastes: Dictionary:  ## Ware -> Gewicht, siehe PantrySim.GOODS
+		set(value):
+			tastes = value
+			taste_pool.clear()
+			for good: StringName in value:
+				for i: int in value[good]:
+					taste_pool.append(good)
+	var taste_pool: Array[StringName] = []
 
 	func _init(values: Dictionary) -> void:
 		for key: String in values:

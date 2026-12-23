@@ -40,6 +40,8 @@ const TESTS: Array[StringName] = [
 	&"_test_debt_and_story",
 	&"_test_luggage",
 	&"_test_version_7",
+	&"_test_pantry",
+	&"_test_version_8",
 	&"_test_offline_month_is_fast",
 	&"_test_figures",
 	&"_test_necks",
@@ -1377,6 +1379,131 @@ func _test_version_7() -> void:
 	loaded.advance_to(loaded.now_usec + TRIP_USEC)
 	var trip: TripSim = loaded.get_module(&"trip")
 	_check(trip.trips_done == 3 and trip.edges.size() == TripSim.MAX_SPOTS, "Fahrt geht nach dem Umrechnen nicht zu Ende")
+
+
+## Ertrag je Fahrt nach Abzug des Einkaufs, aufgefüllt alle so viele Fahrten.
+func _income_stocked(route: StringName, roulettes: int, mix: Array, level: int, every: int, trips := 90) -> int:
+	var simulation := _full_train(3)
+	simulation.buttons = 50_000_000
+	var pantry: PantrySim = simulation.get_module(&"pantry")
+	var trip: TripSim = simulation.get_module(&"trip")
+	trip.route = route
+	for spot in TripSim.MAX_SPOTS:
+		trip.tables[spot] = &"curve_roulette" if spot < roulettes else &"slot"
+	pantry.price_level = level
+	for i in 3:
+		pantry.plan[PantrySim.GOODS.keys()[i]] = mix[i]
+	var before := simulation.buttons
+	for i in trips:
+		if every > 0 and i % every == 0:
+			simulation.submit(&"pantry", &"fill")
+		_drive(simulation, 1)
+	return (simulation.buttons + pantry.bill(simulation, pantry.stock) - before) / trips
+
+
+func _test_pantry() -> void:
+	print("Vorräte: Einkauf, Zettel, Preise, leeres Regal")
+	var fresh := ModuleRegistry.create_simulation(1)
+	_check(not fresh.submit(&"pantry", &"fill"), "Einkauf vor der ersten Abfahrt")
+	var simulation := _full_train(3)
+	var trip: TripSim = simulation.get_module(&"trip")
+	var pantry: PantrySim = simulation.get_module(&"pantry")
+	var before := _state(simulation)
+	for bad: Array in [
+		[&"plan", {}], [&"plan", {"good": "gold", "change": 1}], [&"plan", {"good": "food", "change": 1}], [&"plan", {"good": "food", "change": -2}],
+		[&"plan", {"good": "food", "change": -1.0}], [&"price", {"level": 3}], [&"price", {"level": -1}], [&"price", {"level": null}], [&"quatsch", {}],
+	]:
+		_check(not simulation.submit(&"pantry", bad[0], bad[1]), "%s angenommen" % [bad])
+	_check(_state(simulation) == before, "abgelehnter Befehl ändert den Stand")
+
+	# Wenig Geld: So weit es reicht, nie ins Minus.
+	simulation.buttons = 1000
+	var bill := pantry.bill(simulation, pantry.delivery(simulation))
+	_check(bill > 800 and bill <= 1000 and simulation.submit(&"pantry", &"fill") and simulation.buttons == 1000 - bill, "Einkauf mit wenig Geld stimmt nicht: %d" % bill)
+	simulation.buttons = 1_000_000
+	simulation.submit(&"pantry", &"fill")
+	_check(pantry.stock == ({&"drink": 80, &"food": 80, &"cards": 80} as Dictionary[StringName, int]), "Regal nicht voll: %s" % pantry.stock)
+	_check(not simulation.submit(&"pantry", &"fill"), "volles Regal kauft weiter ein")
+	# Umgeplant: Was noch steht, nimmt weiter Platz weg.
+	for i in 4:
+		simulation.submit(&"pantry", &"plan", {"good": "food", "change": -1})
+		simulation.submit(&"pantry", &"plan", {"good": "drink", "change": 1})
+	_check(pantry.plan[&"drink"] == 8 and pantry.free_shelves() == 0, "Zettel stimmt nicht")
+	_check(not simulation.submit(&"pantry", &"fill"), "mehr im Regal, als hineinpasst")
+
+	# Jeder Kauf steht am Gast, geht vom Vorrat ab und landet am Ziel in der Kasse.
+	var wishes := 0
+	for i in 12:
+		if i % 4 == 0:
+			simulation.submit(&"pantry", &"fill")
+		var stock := TripReport.total(pantry.stock)
+		var seen := {}
+		var served := 0
+		simulation.submit(&"trip", &"depart")
+		while trip.phase != TripSim.Phase.WAITING:
+			if trip.phase == TripSim.Phase.DRIVING:
+				for guest in trip.guests:
+					if guest.treat_stop == trip.stop_index and guest.treat != &"":
+						served += int(guest.served)
+						wishes += 1
+						_check(not seen.has([guest, guest.treat_stop]), "zwei Käufe in einem Abschnitt")
+						seen[[guest, guest.treat_stop]] = true
+			simulation.advance_to(trip.phase_end_usec)
+		_check(stock - TripReport.total(pantry.stock) == served and TripReport.total(pantry.sold) == served, "Verkauft %d, gezeigt %d" % [TripReport.total(pantry.sold), served])
+		_check(pantry.stock.values().min() >= 0, "Vorrat unter null")
+		_check(trip.last_income >= trip.last_sales and (trip.last_sales > 0) == (served > 0), "Verkauf fehlt in der Kasse")
+	_check(wishes > 12 * 20 and wishes < 12 * 90, "%d Wünsche in zwölf Fahrten" % wishes)
+
+	# Ein leeres Regal kostet nur den Verkauf, die Spiele laufen genau gleich.
+	var tills: Array[int] = []
+	for full: bool in [true, false]:
+		var other := _full_train(6)
+		var shelf: PantrySim = other.get_module(&"pantry")
+		for good in PantrySim.GOODS:
+			shelf.stock[good] = 10_000 if full else 0
+		_drive(other, 30)
+		tills.append(other.buttons - (other.get_module(&"trip") as TripSim).report.sales)
+	_check(tills[0] == tills[1], "leeres Regal verändert die Spiele: %s" % [tills])
+
+	# Der Zettel muss zur Strecke passen, und kein Preis ist immer der beste.
+	for entry: Array in [[&"stove", 0, [5, 6, 1], [2, 1, 9]], [&"moon", 4, [5, 1, 6], [2, 9, 1]]]:
+		var empty := _income_stocked(entry[0], entry[1], [0, 0, 0], 0, 0)
+		var fitting := _income_stocked(entry[0], entry[1], entry[2], 0, 6)
+		var wrong := _income_stocked(entry[0], entry[1], entry[3], 0, 6)
+		print("  %s: leer %d, passender Zettel %d, unpassender %d Knöpfe je Fahrt" % [entry[0], empty, fitting, wrong])
+		_check(fitting - empty > (wrong - empty) * 1.2 and wrong > empty, "%s: Zettel macht keinen Unterschied" % entry[0])
+		_check(fitting < empty * 1.45, "%s: Vorräte sind wichtiger als die Spiele" % entry[0])
+	var often: Array[int] = []
+	var seldom: Array[int] = []
+	for level in PantrySim.PRICES.size():
+		often.append(_income_stocked(&"grand", 2, [4, 4, 4], level, 3))
+		seldom.append(_income_stocked(&"grand", 2, [4, 4, 4], level, 36))
+	print("  fair/gepfeffert/Halsabschneider, oft aufgefüllt %s, selten %s" % [often, seldom])
+	_check(often[0] > often[1] and often[1] > often[2], "fair lohnt sich nie")
+	_check(seldom[2] > seldom[0], "teuer lohnt sich nie")
+
+
+func _test_version_8() -> void:
+	print("Spielstand von Version 8 bekommt das Vorratsregal")
+	var old := _full_train(5)
+	_drive(old, 2)
+	old.submit(&"trip", &"depart")
+	old.advance_to(old.now_usec + 300_000_000)
+	var data: Dictionary = JSON.parse_string(_state(old))
+	data["version"] = 8
+	data["modules"].erase("pantry")
+	data["modules"]["trip"].erase("last_sales")
+	for key: String in ["sales", "sold", "short"]:
+		data["modules"]["trip"]["report"].erase(key)
+	for guest: Array in data["modules"]["trip"]["guests"]:
+		guest.resize(5)
+	var loaded := ModuleRegistry.create_simulation(9)
+	loaded.load_state(data)
+	var trip: TripSim = loaded.get_module(&"trip")
+	var aboard := trip.guests.size()
+	_check(aboard > 0 and aboard == (old.get_module(&"trip") as TripSim).guests.size(), "Gäste gingen verloren")
+	loaded.advance_to(loaded.now_usec + TRIP_USEC)
+	_check(trip.trips_done == 3 and (loaded.get_module(&"pantry") as PantrySim).stock.size() == 3, "Fahrt geht nach dem Umrechnen nicht zu Ende")
 
 
 func _test_offline_month_is_fast() -> void:
