@@ -23,12 +23,12 @@ jobs:
         shell: cmd
         timeout-minutes: 4
         run: NEU-ANFANGEN.cmd -Warten -Argumente "--screenshot=build/start.png --dauer=8" < nul
-      - name: Spaßtest „Schräglage“ starten und eine Runde bedienen
+      - name: Schräglage starten, bedienen und zu zweit übers Netz fahren
         shell: cmd
         timeout-minutes: 4
         run: |
           call SCHRAEGLAGE.cmd -Warten -Argumente "--dauer=5" < nul || exit /b 1
-          for /r build\godot %%g in (*_console.exe) do "%%g" --headless --path prototyp\schraeglage --script res://test.gd || exit /b 1
+          for /r build\godot %%g in (*_console.exe) do "%%g" --headless --script res://tests/schraeglage_test.gd || exit /b 1
       - name: Regeltests
         shell: pwsh
         run: |

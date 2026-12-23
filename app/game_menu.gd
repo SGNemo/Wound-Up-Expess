@@ -9,6 +9,8 @@ signal import_wanted(path: String)
 signal small_wanted
 signal quit_wanted
 
+const RIDE := "res://schraeglage/main.tscn"
+
 const FILTER := "*.json;Spielstand"
 const KEYS: Array[Array] = [
 	["Klick, WASD", "laufen"],
@@ -48,6 +50,7 @@ func _build() -> void:
 	back.pressed.connect(_close)
 	actions.add_child(back)
 	for entry: Array in [
+		["Schräglage fahren", Hud.Icon.WAGON, _ride],
 		["Kleines Fenster", Hud.Icon.SMALL, func() -> void:
 			_close()
 			small_wanted.emit()],
@@ -70,6 +73,18 @@ func _build() -> void:
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		keys.add_child(name)
 		keys.add_child(Hud.label(key[1], 18, Hud.CREAM))
+
+
+## Die Fahrt zum Selbstfahren bekommt ein eigenes Fenster. Der Zug hier fährt weiter.
+func _ride() -> void:
+	_close()
+	var arguments := PackedStringArray()
+	if OS.has_feature("editor"):
+		arguments.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	if OS.get_name() == "Windows":
+		arguments.append_array(["--audio-driver", "WASAPI"])
+	arguments.append(RIDE)
+	OS.create_instance(arguments)
 
 
 func _close() -> void:
