@@ -18,7 +18,7 @@ const Overlay := preload("overlay.gd")
 
 enum Screen { MENU, LOBBY, PLAY }
 
-const VERSION := 2  ## Nur gleiche Versionen fahren zusammen.
+const VERSION := 3  ## Nur gleiche Versionen fahren zusammen.
 const SEND_EVERY := 1.0 / 25.0
 const SAVE := "user://schraeglage.json"
 const BOT_NAMES: Array[String] = ["Schraube", "Niete", "Bolzen", "Mutter"]
@@ -68,6 +68,7 @@ func _ready() -> void:
 	_overlay = Overlay.new()
 	_overlay.main = self
 	add_child(_overlay)
+	add_child(Sound.new(_keep))
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(func() -> void: _give_up("Keine Antwort. Stimmt die Adresse, und wartet dein Freund schon?"))
 	multiplayer.server_disconnected.connect(func() -> void: _give_up("Die Verbindung zum Gastgeber ist weg."))
@@ -414,7 +415,8 @@ func _process(delta: float) -> void:
 			take_input.rpc_id(1, _direction(0), _holds(0), _pads[&"presses"][0], _pads[&"calls"][0], _vote)
 	var still := paused and not online
 	view.show_state(state, 0.0001 if still else delta, not hosting and screen == Screen.PLAY, screen != Screen.PLAY)
-	_sounds.roll(delta, 0.0 if still else state.values[&"speed"], screen == Screen.PLAY)
+	if screen == Screen.PLAY and not still and int(state.values[&"game"]) == World.Game.RIDE:
+		_sounds.hold(state.values, state.fires.size() / 3)
 	var game := int(state.values[&"game"])
 	if game != World.Game.CHOOSE:
 		_vote = -1

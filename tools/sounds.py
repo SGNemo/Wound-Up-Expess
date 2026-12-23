@@ -387,6 +387,96 @@ def ball():
     return noise(2.0, 150, 1100, -0.6) * (0.62 + 0.38 * np.sin(2 * np.pi * 2 * t)) + 0.5 * noise(2.0, 60, 200)
 
 
+# --- Schräglage ---
+
+def glass():
+    """Eine Flasche zerschellt: der Bauch platzt dumpf, die Scherben knirschen kurz nach, nichts klingelt."""
+    x = np.zeros(int(0.7 * RATE))
+    put(x, thud(0.2, 210 * rng.uniform(0.9, 1.1), 0.03, 1.4, 2200, 0.4), 0.0, 0.6)
+    put(x, puff(0.3, 900, 5200, 0.002, 0.045, -0.5), 0.003, 0.8)
+    for _ in range(26):
+        long = rng.uniform(0.006, 0.02)
+        shard = noise(long, 900, rng.uniform(2500, 5500), -0.3) * np.exp(-time(long) / (long / 4))
+        put(x, shard, 0.03 + abs(rng.normal(0, 0.16)), rng.uniform(0.1, 0.45))
+    return room(x, 0.25, 0.12)
+
+
+def swish():
+    """Etwas Schweres fliegt durch die Luft."""
+    t = time(0.4)
+    return breath(0.4, [(0, 260), (0.12, 900), (0.4, 220)], 0.6) * np.sin(np.pi * t / 0.4) ** 2
+
+
+def grunt():
+    """Jemand ächzt unter der Gasmaske: ein rauer Kehlton, die Luft schlägt ans Blech."""
+    seconds = 0.42
+    t = time(seconds)
+    pitch = 118 * rng.uniform(0.9, 1.1) * (1 + 0.25 * np.exp(-t / 0.05) - 0.3 * t / seconds)
+    phase = 2 * np.pi * np.cumsum(pitch * (1 + 0.03 * noise(seconds, 10, 60))) / RATE
+    x = np.zeros(len(t))
+    for part in range(1, 16):  # Resonanzen einer Kehle in einer engen Dose
+        f = 118 * part
+        x += (np.exp(-((f - 420) / 170) ** 2) + 0.5 * np.exp(-((f - 980) / 220) ** 2) + 0.1) * np.sin(part * phase)
+    x = np.tanh(1.2 * x) * (1 + 0.25 * noise(seconds, 20, 70)) + 0.35 * noise(seconds, 300, 1500, -0.4)
+    return room(x * (1 - np.exp(-t / 0.012)) * np.exp(-t / 0.13) * np.clip((seconds - t) / 0.05, 0, 1), 0.2, 0.15)
+
+
+def snarl():
+    """Der Dieb knurrt durch seine Blechmaske."""
+    seconds = 0.9
+    t = time(seconds)
+    phase = 2 * np.pi * np.cumsum(72 * (1 + 0.12 * np.sin(2 * np.pi * 1.1 * t)) * (1 + 0.08 * noise(seconds, 8, 40))) / RATE
+    x = sum(np.sin(part * phase) * (np.exp(-((72 * part - 380) / 240) ** 2) + 0.15) for part in range(1, 18))
+    rattle = 0.55 + 0.45 * np.sin(2 * np.pi * 27 * t + noise(seconds, 2, 9))
+    x = np.tanh(x) * rattle + 0.4 * noise(seconds, 250, 1800, -0.5) * rattle
+    return room(x * np.sin(np.pi * np.sqrt(t / seconds)) ** 1.2, 0.3, 0.18)
+
+
+def piano_crash():
+    """Das Klavier rammt etwas: erst das Holz, dann stöhnen alle tiefen Saiten."""
+    seconds = 2.0
+    t = time(seconds)
+    x = np.zeros(len(t))
+    for f in [41, 46, 55, 62, 73.5, 82, 98, 110, 123, 139, 155, 196]:
+        f *= rng.uniform(0.985, 1.015)
+        for part in range(1, 8):
+            x += rng.uniform(0.5, 1) / part ** 1.4 * np.sin(2 * np.pi * f * part * (1 + 0.0004 * part ** 2) * t + rng.uniform(0, 6)) * np.exp(-t * (1 + 0.5 * part) / 0.9)
+    x *= 0.16 * (1 - np.exp(-t / 0.006))
+    put(x, thud(0.5, 78, 0.1, 1.2, 1300), 0.0, 1.2)
+    put(x, thud(0.2, 160, 0.03, 0.9, 1200, 0.4), 0.11, 0.4)
+    return room(x * np.clip((seconds - t) / 0.4, 0, 1), 0.5, 0.2)
+
+
+def splash():
+    """Ein Eimer Wasser auf Glut: der Schwall, dann zischt der Dampf."""
+    x = np.zeros(int(1.5 * RATE))
+    t = time(0.5)
+    put(x, breath(0.5, [(0, 1100), (0.1, 600), (0.5, 260)], 0.8) * (1 + 0.5 * noise(0.5, 12, 45)) * (1 - np.exp(-t / 0.01)) * np.exp(-t / 0.13), 0.0, 1.0)
+    put(x, thud(0.3, 85, 0.06, 0.5, 700), 0.01, 0.5)
+    put(x, puff(1.25, 700, 5000, 0.09, 0.3, -0.5), 0.15, 0.55)
+    return x
+
+
+def flare():
+    """Glut fliegt aus dem Ofen, es fängt an zu brennen."""
+    x = np.zeros(int(1.5 * RATE))
+    t = time(1.4)
+    put(x, thud(0.4, 70, 0.09, 0.4, 600), 0.0, 0.8)
+    put(x, breath(1.4, [(0, 200), (0.2, 520), (1.4, 160)], 0.7) * (1 + 0.35 * noise(1.4, 7, 24)) * (1 - np.exp(-t / 0.09)) * np.exp(-t / 0.42) * np.clip((1.4 - t) / 0.2, 0, 1), 0.02, 0.9)
+    crackle(x, 40, until=1.3)
+    return room(x, 0.3, 0.14)
+
+
+def sneeze():
+    """Kurt niest in seine Maske: Luft holen, dann knallt es ins Blech."""
+    x = np.zeros(int(0.9 * RATE))
+    t = time(0.34)
+    put(x, breath(0.34, [(0, 420), (0.34, 1000)], 0.45) * (t / 0.34) ** 1.5 * np.clip((0.34 - t) / 0.03, 0, 1), 0.0, 0.3)
+    put(x, puff(0.4, 350, 3200, 0.004, 0.07, -0.4), 0.37, 1.0)
+    put(x, thud(0.25, 150, 0.04, 0.9, 1000, 0.5), 0.375, 0.6)
+    return room(x, 0.25, 0.16)
+
+
 SOUNDS = {
     # Schleifen
     "chuff": lambda: chuff_loop(8, 2.4), "chuff_slow": lambda: chuff_loop(4, 2.8), "chuff_quick": lambda: chuff_loop(12, 2.0),
@@ -407,6 +497,9 @@ SOUNDS = {
     "slot_pull": slot_pull, "swell": swell, "swell_big": swell_big,
     "reel_stop_1": reel_stop, "reel_stop_2": reel_stop, "reel_stop_3": reel_stop,
     "swallow_1": swallow, "swallow_2": swallow, "swallow_3": swallow,
+    # Schräglage
+    "glass_1": glass, "glass_2": glass, "glass_3": glass, "grunt_1": grunt, "grunt_2": grunt, "grunt_3": grunt,
+    "swish": swish, "snarl": snarl, "piano_crash": piano_crash, "splash": splash, "flare": flare, "sneeze": sneeze,
 }
 
 

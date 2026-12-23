@@ -418,11 +418,11 @@ func _play_reels(delta: float) -> void:
 		return
 	if random.randf() < 0.14 + 0.5 * smoothstep(3.0, 15.0, absf(tilt)):
 		var amount: int = [60, 60, 90, 90, 150][random.randi() % 5]
-		happened.emit([&"sound", &"win", 0.0, 1.3])
+		happened.emit([&"sound", &"jackpot", 0.0, 1.0])
 		_say("Der Automat spuckt %d aus!" % amount, 0)
 		_scatter(amount / WORTH, REELS + Vector3(0, 1.0, 0.6))
 	else:
-		happened.emit([&"sound", &"rumble", -6.0, 1.6])
+		happened.emit([&"sound", &"lose", 0.0, 1.0])
 		_say("Niete. In der Kurve rüttelt es besser.", 2)
 
 
@@ -941,7 +941,7 @@ func _use(actor: Actor) -> void:
 		Offer.REELS:
 			till -= 10
 			reels = 2.6
-			happened.emit([&"sound", &"reels", 0.0, 1.0])
+			happened.emit([&"sound", &"lever", 0.0, 1.0])
 
 
 func _pull_in(actor: Actor) -> void:
@@ -1082,7 +1082,7 @@ func _arrive() -> void:
 		return
 	till -= rate()
 	total += rate()
-	happened.emit([&"sound", &"win", 0.0, 0.8])
+	happened.emit([&"sound", &"jackpot", 0.0, 1.0])
 	offers = Perks.offer(perks, random, leg)
 	if offers.is_empty():
 		leg += 1
