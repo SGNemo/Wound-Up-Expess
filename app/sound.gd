@@ -30,6 +30,7 @@ var _played: Dictionary[StringName, int] = {}
 var _loops: Dictionary[StringName, AudioStreamPlayer] = {}
 var _loudness: Dictionary[StringName, float] = {}  ## gerade zu hören, 0 bis 1
 var _wanted: Dictionary[StringName, Vector2] = {}  ## in diesem Bild verlangt: Lautstärke, Tonhöhe
+var _other := -1  ## Prozess, der gerade selbst Ton macht, zum Beispiel die Schräglage
 var _state := WindowStates.State.LARGE
 
 
@@ -94,8 +95,20 @@ func set_window(state: WindowStates.State) -> void:
 		_silence()
 
 
+## Schweigt, solange ein anderes Fenster des Spiels läuft.
+func hush_for(process: int) -> void:
+	if process <= 0:
+		return
+	_other = process
+	_silence()
+	while _other == process and OS.is_process_running(process):
+		await get_tree().create_timer(1.0).timeout
+	if _other == process:
+		_other = -1
+
+
 func is_audible() -> bool:
-	return level > 0 and (_state == WindowStates.State.LARGE or _state == WindowStates.State.SMALL and in_small)
+	return level > 0 and _other < 0 and (_state == WindowStates.State.LARGE or _state == WindowStates.State.SMALL and in_small)
 
 
 func _save() -> void:
