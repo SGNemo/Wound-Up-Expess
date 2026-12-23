@@ -1071,6 +1071,17 @@ func _test_figures() -> void:
 				_check(place.is_finite() and place.length() < 3.0, "%s: Gelenk %d fliegt weg bei %s" % [type, bone, act])
 		_check(Figure._acting.is_empty(), "%s blockiert die Gesten der anderen" % type)
 
+		# Was sie gekauft haben, bleibt bei jeder Geste dazu und beim Gehen in der Hand.
+		for item: StringName in Figure.CARRY_ACTS:
+			figure.carry = item
+			for act: StringName in Figure.CARRY_ACTS[item]:
+				_check(figure.has_method("_do_%s" % act), "Geste %s fehlt" % act)
+				figure.perform(act)
+				for i in ceili(Figure.LENGTHS[act] * 30.0) + 1:
+					figure.advance(1.0 / 30.0)
+				_check(not figure.is_acting(), "%s: %s mit %s endet nicht" % [type, act, item])
+		figure.carry = &""
+
 		# Beim Anfahren kippt der Kopf nach hinten, beim Bremsen nach vorn.
 		figure.seated = false
 		figure.heading = 90.0
@@ -1145,6 +1156,9 @@ func _test_necks() -> void:
 
 ## Jeder kommt an, weicht dem Heizer aus und geht sein eigenes Tempo.
 func _test_walks() -> void:
+	for kind: Variant in [GuestSpot.Kind.STAND, &"stand", "STAND"]:
+		var spot := GuestSpot.from({"kind": kind, "back": true, "place": Vector3.ONE, "turn": 90.0})
+		_check(spot.kind == GuestSpot.Kind.STAND and not spot.stool and spot.back and spot.place == Vector3.ONE and spot.is_free(), "Stehplatz falsch gelesen")
 	print("Wege durch den Gang")
 	var room := Node3D.new()
 	var stoker := Figure.new(&"stoker")
@@ -1172,6 +1186,24 @@ func _test_walks() -> void:
 				paces.append(figure.cruise())
 			figure.free()
 	_check(paces.max() - paces.min() > 0.15, "Alle gehen gleich schnell")
+
+	# Steht jemand genau auf einem Wegpunkt oder am Ziel, kreist man nicht endlos um ihn herum.
+	for type: StringName in [&"crow", &"pig", &"goat", &"fox", &"owl"]:
+		for blocked: Vector3 in [Vector3(0.6, 0, 1.15), Vector3(0.7, 0, 1.25), Vector3(5, 0, 1.15)]:
+			for from: Vector3 in [Vector3(0.35, 0, -0.3), Vector3(0.9, 0, 0.0), Vector3(-1.5, 0, 0.9)]:
+				stoker.position = blocked
+				var figure := Figure.new(type)
+				figure.position = from
+				figure.settle()
+				room.add_child(figure)
+				var walk := Walk.new(figure, [Vector3(0.6, 0, 1.15), Vector3(5, 0, 1.15)])
+				var others: Array[Figure] = [stoker]
+				var seconds := 0.0
+				while walk.advance(1.0 / 30.0, others, Vector2(0.45, 1.65)) and seconds < 40.0:
+					figure.advance(1.0 / 30.0)
+					seconds += 1.0 / 30.0
+				_check(seconds < 20.0, "%s kreist um den Heizer auf %s, von %s aus" % [type, blocked, from])
+				figure.free()
 	room.free()
 
 
