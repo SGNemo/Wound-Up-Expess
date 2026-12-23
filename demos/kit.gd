@@ -25,6 +25,81 @@ static func paint(color: Color, rough := 0.7, metal := 0.0, glow := 0.0) -> Stan
 	return _paints[key]
 
 
+## Stoff, von beiden Seiten zu sehen.
+static func cloth(color: Color) -> StandardMaterial3D:
+	var key := "stoff %s" % color
+	if not _paints.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.9
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.backlight_enabled = true
+		material.backlight = color * 0.4
+		_paints[key] = material
+	return _paints[key]
+
+
+## Ein Material für alles, was seine Farbe in den Eckpunkten trägt (Mold.tint).
+static func colored() -> StandardMaterial3D:
+	if not _paints.has("bunt"):
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
+		material.roughness = 0.75
+		material.rim_enabled = true
+		material.rim = 0.16
+		material.rim_tint = 0.4
+		_paints["bunt"] = material
+	return _paints["bunt"]
+
+
+## Wie colored, aber lackiert: Karussellpferde, Gondeln, Wagen.
+static func lacquer() -> StandardMaterial3D:
+	if not _paints.has("lack"):
+		var material := colored().duplicate() as StandardMaterial3D
+		material.roughness = 0.34
+		material.metallic_specular = 0.7
+		material.clearcoat_enabled = true
+		material.clearcoat = 0.6
+		material.clearcoat_roughness = 0.2
+		_paints["lack"] = material
+	return _paints["lack"]
+
+
+## Fototextur für alles, was sich bewegt: Sie klebt am Ding statt an der Welt.
+static func own_skin(what: String, tint := Color.WHITE, size := 2.0, metal := 0.0) -> StandardMaterial3D:
+	var key := "eigen %s %s %s" % [what, tint, size]
+	if not _paints.has(key):
+		var material := skin(what, tint, size, metal).duplicate() as StandardMaterial3D
+		material.uv1_world_triplanar = false
+		_paints[key] = material
+	return _paints[key]
+
+
+## Weicher Fleck für Rauch und Feuer.
+static func puff(shining := false) -> StandardMaterial3D:
+	var key := "fleck %s" % shining
+	if not _paints.has(key):
+		var look := StandardMaterial3D.new()
+		look.vertex_color_use_as_albedo = true
+		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if shining:
+			look.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		var soft := Gradient.new()
+		soft.set_color(0, Color.WHITE)
+		soft.set_color(1, Color(1, 1, 1, 0))
+		var spot := GradientTexture2D.new()
+		spot.gradient = soft
+		spot.fill = GradientTexture2D.FILL_RADIAL
+		spot.fill_from = Vector2(0.5, 0.5)
+		spot.fill_to = Vector2(1.0, 0.5)
+		look.albedo_texture = spot
+		_paints[key] = look
+	return _paints[key]
+
+
 ## Fototextur (Poly Haven, CC0), von allen Seiten aufgelegt. size: Meter je Kachel.
 static func skin(what: String, tint := Color.WHITE, size := 2.0, metal := 0.0) -> StandardMaterial3D:
 	var key := "%s %s %s" % [what, tint, size]
@@ -165,6 +240,10 @@ static func block(parent: Node3D, size: Vector3, at: Vector3, material: Material
 static var usables: Array[CollisionObject3D] = []
 
 
+## Alle Sitze außerhalb der Bahnen, auf allen Rechnern in derselben Reihenfolge.
+static var seats: Array[Node3D] = []
+
+
 static func usable(body: CollisionObject3D, hint: Variant, use: Callable) -> CollisionObject3D:
 	usables.append(body)
 	body.set_meta(&"hint", hint)
@@ -194,6 +273,7 @@ static func lamp(parent: Node3D, at: Vector3, color: Color, energy: float, reach
 	light.light_energy = energy
 	light.omni_range = reach
 	light.shadow_enabled = shadow
+	light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 	parent.add_child(light)
 	return light
 
@@ -251,12 +331,19 @@ static func world(parent: Node, sky_top: Color, horizon: Color, light: float, fo
 static var gate: Callable
 
 
-static func noise(parent: Node, what: String, loud := 0.0, pitch := 1.0) -> void:
-	if gate.is_valid() and not gate.call(&"ton", [what, loud, pitch]):
+static func noise(parent: Node, what: String, loud := 0.0, pitch := 1.0, at := Vector3.INF) -> void:
+	if gate.is_valid() and not gate.call(&"ton", [what, loud, pitch] if at == Vector3.INF else [what, loud, pitch, at]):
 		return
 	var path := "res://sounds/%s.wav" % what
 	if not ResourceLoader.exists(path) or not parent.is_inside_tree():
 		return
+	if at != Vector3.INF:  # weiter weg heißt leiser
+		var ear := parent.get_viewport().get_camera_3d()
+		if ear != null:
+			var far := ear.global_position.distance_to(at)
+			if far > 45.0:
+				return
+			loud -= maxf(0.0, far - 4.0) * 0.62
 	var player := AudioStreamPlayer.new()
 	player.stream = load(path)
 	player.volume_db = loud - 6.0

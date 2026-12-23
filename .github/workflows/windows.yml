@@ -31,7 +31,7 @@ jobs:
           for /r build\godot %%g in (*_console.exe) do "%%g" --headless --script res://tests/schraeglage_test.gd || exit /b 1
       - name: Demos starten und jede bis zum Ziel durchspielen
         shell: cmd
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           call DEMOS.cmd -Warten -Argumente "--ende" < nul || exit /b 1
           for /r build\godot %%g in (*_console.exe) do "%%g" --headless --fixed-fps 60 --path demos --script res://test.gd || exit /b 1

@@ -102,7 +102,7 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 12)
 	_pause.add_child(column)
 	column.add_child(text(demo.title, 44, demo.accent))
-	column.add_child(text("WASD laufen, Umschalt rennen, Leertaste springen\nE oder Linksklick greifen und benutzen, Rechtsklick werfen\nZifferntasten bauen, R oder Mausrad drehen, X abreißen", 20))
+	column.add_child(text("WASD laufen, Umschalt rennen, Leertaste springen\nE oder Linksklick greifen und benutzen, Rechtsklick werfen\nZifferntasten bauen, R oder Mausrad drehen, X abreißen\nF schubsen, U Unfugliste", 20))
 	column.add_child(button("Weiter", demo.accent, func() -> void: demo.pause(false)))
 	column.add_child(button("Von vorn", demo.accent, func() -> void: demo.again()))
 	column.add_child(button("Zur Auswahl", demo.accent, func() -> void: demo.leave()))
@@ -126,6 +126,52 @@ func _place(root: Control, label: Label, x: float, y: float) -> void:
 func say(content: String, seconds: float) -> void:
 	_said.text = content
 	_said_for = seconds
+
+
+## Ein Abzug aus der Fotowand, kurz in der Ecke.
+func polaroid(picture: Texture2D) -> void:
+	var frame := PanelContainer.new()
+	var look := plate(Color(0.95, 0.94, 0.9))
+	look.set_corner_radius_all(3)
+	look.content_margin_bottom = 46
+	frame.add_theme_stylebox_override("panel", look)
+	var shown := TextureRect.new()
+	shown.texture = picture
+	frame.add_child(shown)
+	get_child(0).add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	frame.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	frame.offset_right = -40
+	frame.rotation = 0.05
+	frame.pivot_offset = Vector2(260, 200)
+	frame.scale = Vector2.ONE * 0.2
+	var tween := frame.create_tween()
+	tween.tween_property(frame, "scale", Vector2.ONE * 0.85, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(4.5)
+	tween.tween_property(frame, "modulate:a", 0.0, 0.6)
+	tween.tween_callback(frame.queue_free)
+
+
+## Torte im eigenen Gesicht.
+func cream() -> void:
+	var root := get_child(0) as Control
+	for i in 11:
+		var blob := Panel.new()
+		var look := StyleBoxFlat.new()
+		look.bg_color = Color(1.0, 0.96, 0.88, 0.97)
+		look.set_corner_radius_all(400)
+		look.shadow_color = Color(0.5, 0.4, 0.35, 0.35)
+		look.shadow_size = 14
+		blob.add_theme_stylebox_override("panel", look)
+		blob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var wide := randf_range(150, 420)
+		blob.size = Vector2(wide, wide * randf_range(0.7, 1.0))
+		blob.position = Vector2(randf_range(-60, root.size.x - 200), randf_range(-60, root.size.y - 200))
+		root.add_child(blob)
+		var tween := blob.create_tween()
+		tween.tween_interval(randf_range(0.5, 1.6))
+		tween.tween_property(blob, "position:y", root.size.y + 80.0, randf_range(1.4, 2.6)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.tween_callback(blob.queue_free)
 
 
 func show_pause(on: bool) -> void:
@@ -170,6 +216,10 @@ func _process(delta: float) -> void:
 		_build_hint.text = player.tool.call(&"hint")
 	elif player.seat != null:
 		_build_hint.text = "W schneller   S langsamer   Leertaste abspringen"
+		if player.seat.has_meta(&"cart"):
+			_build_hint.text = "WASD fahren   E hupen   Leertaste aussteigen"
+		elif player.seat in Kit.seats:
+			_build_hint.text = "Leertaste aufstehen"
 	elif player.building != &"":
 		_build_hint.text = "Linksklick bauen   R drehen   Rechtsklick abreißen   Esc fertig"
 	for i in _cards.size():

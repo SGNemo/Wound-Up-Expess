@@ -56,7 +56,7 @@ func _host() -> void:
 		quit(1)
 		return
 	_start()
-	game.unpack(game.cargo[0], Vector3(12, 0, -8))
+	game.unpack(game.cargo[0], Vector3(14.5, 0, -11))
 	game.money = 40
 	game.buy()
 	game.capacity = 30
@@ -129,7 +129,10 @@ func _guest() -> void:
 	check(await until(func() -> bool: return coop.mates.size() == 2, 30.0), "Zwei andere zu sehen")
 	check(await until(func() -> bool: return game.cargo[4].owned, 20.0), "Neue Wagen kommen an")
 	if guest_name == "Ada":
+		await _toys()
 		await _play()
+	else:
+		await _watch()
 	check(await until(func() -> bool: return game.driving, 120.0), "Der Zug fährt auch hier")
 	check(game.player.position.y > 1.0 or await until(func() -> bool: return game.player.position.y > 1.0), "Mitgenommen")
 	check(await until(func() -> bool: return not game.driving, 40.0), "Angekommen")
@@ -140,11 +143,39 @@ func _guest() -> void:
 	quit(0 if failed == 0 else 1)
 
 
+## Ada fährt das Motorsofa und nimmt sich eine Banane, Bo sieht zu und findet einen Zwerg.
+func _toys() -> void:
+	var player: Player = game.player
+	var sofa: Cart = game.toys.carts[0]
+	await use_at(sofa.position + Vector3(0, 0.5, 0), sofa.position + Vector3(-1.6, 0, 1.6))
+	check(await until(func() -> bool: return player.seat == sofa.seats[0]), "Sitzt am Steuer vom Sofa")
+	sofa.position = Vector3(-2, 0.2, -16)
+	sofa.rotation = Vector3(0, PI / 2.0, 0)
+	var start := sofa.position
+	sofa.gas = 1.0
+	check(await until(func() -> bool: return sofa.position.distance_to(start) > 5.0, 8.0), "Das Sofa fährt")
+	sofa.gas = 0.0
+	await create_timer(1.5).timeout
+	check(sofa.position.distance_to(start) > 4.0, "Es bleibt, wo es ist (%.1f m)" % sofa.position.distance_to(start))
+	game.on_seat_key(KEY_SPACE)
+	check(await until(func() -> bool: return player.seat == null), "Vom Sofa abgestiegen")
+	await until(func() -> bool: return player.is_on_floor())
+	check(await until(func() -> bool: return game.toys.progress[-1] == 1, 20.0), "Bos Zwerg zählt auch bei Ada")
+
+
+func _watch() -> void:
+	var sofa: Cart = game.toys.carts[0]
+	check(await until(func() -> bool: return absf(sofa.position.z + 16.0) < 2.0 and sofa.position.x > 1.0, 30.0), "Sofa fährt auch bei Bo")
+	var dwarf: Vector3 = Booths.DWARVES[7]
+	await use_at(dwarf + Vector3(0, 0.35, 0), dwarf + Vector3(1.5, 0, 0.3))
+	check(await until(func() -> bool: return game.toys.progress[-1] == 1), "Zwerg gefunden")
+
+
 func _play() -> void:
 	var player: Player = game.player
 	var bottle: Item
 	for item: Item in game.items:
-		if item.kind == &"flasche" and not item.held and item.global_position.distance_to(Vector3(12, 0, -8)) > 6.0:
+		if item.kind == &"flasche" and not item.held and item.global_position.distance_to(Vector3(14.5, 0, -11)) > 6.0:
 			bottle = item
 	await use_at(bottle.global_position, bottle.global_position * Vector3(1, 0, 1) + Vector3(0, 0, 1.2))
 	check(await until(func() -> bool: return player.hands.size() == 1), "Flasche in der Hand")
@@ -162,7 +193,7 @@ func _play() -> void:
 	await until(func() -> bool: return player.is_on_floor())
 	await use_at(Vector3(x, 1.0, -25.1), Vector3(x, 0, -23.2))
 	check(player.tool == game, "Achterbahn in der Hand")
-	await look_at(Vector3(34, 0, -4), Vector3(34, 0, 3.5))
+	await look_at(Vector3(-5, 0, 0), Vector3(-5, 0, 7.8))
 	game.set_down()
 	check(await until(func() -> bool: return game.cargo[4].out), "Achterbahn steht")
 	for spot: Vector3 in [Vector3(5, 6, -13), Vector3(17, 9, -13), Vector3(22, 6, -2), Vector3(14, 3, 12), Vector3(0, 0.9, 4.5)]:

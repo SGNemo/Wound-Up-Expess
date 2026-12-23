@@ -16,6 +16,8 @@ const NIGHT := 260.0  ## Sekunden von 21 bis 6 Uhr
 const DEBT := 6000
 const GRADES: Array[float] = [1.0, 2.0, 4.0, 8.0, 16.0]
 const BOTTLES := 16
+## So passen alle sieben Bahnen auf jeden Platz, für Bilder und Rechnerspieler.
+const SPOTS: Array[Vector3] = [Vector3(14.5, 0, -11), Vector3(7, 0, -2.5), Vector3(-19.5, 0, -12.5), Vector3(3.6, 0, -12.5), Vector3(-5, 0, 0), Vector3(-8.5, 0, -11.5), Vector3(-17, 0, -1)]
 const PLACES: Array[Dictionary] = [
 	{"title": "Waldlichtung", "ground": "laub", "tint": Color(0.55, 0.55, 0.62), "top": Color(0.015, 0.02, 0.06), "horizon": Color(0.09, 0.09, 0.2), "fog": Color(0.65, 0.6, 0.9), "thick": 0.014, "pay": 1.0, "police": 80.0},
 	{"title": "Wüstenrand", "ground": "wueste", "tint": Color(0.75, 0.55, 0.5), "top": Color(0.05, 0.02, 0.09), "horizon": Color(0.34, 0.13, 0.12), "fog": Color(1.0, 0.65, 0.5), "thick": 0.008, "pay": 1.6, "police": 60.0},
@@ -47,6 +49,9 @@ var coins: Array[Dictionary] = []
 var cannon: Ride
 var fun := {}  ## eingeschalteter Unsinn
 var place := 0
+var clearing: Clearing  ## der erste Ort, bleibt immer geladen
+var toys: Fun  ## alles zum Herumtrödeln
+var my_hat := &""
 var next_place := 1
 var halts := 1
 var driving := false
@@ -103,6 +108,8 @@ func setup() -> void:
 	_torch()
 	_land()
 	_speaker(Vector3(21.4, 5.2, RAIL + 1.5))
+	clearing = Clearing.new(_bulb_glow)
+	add_child(clearing)
 	_scene = _dress(place)
 	_train()
 	_office()
@@ -134,6 +141,12 @@ func setup() -> void:
 	_own(cargo[0])
 	if not guest():
 		_litter()
+	toys = Fun.new(self)
+	clearing.add_child(toys)
+	if not guest():
+		toys.scatter()
+		for i in 14:
+			toys.tempt(new_guest(), true)
 	_ring_look = Kit.paint(Color(0.5, 1.0, 0.7, 0.6), 0.5, 0.0, 1.5).duplicate()
 	_ring = Kit.ring(self, 0.95, 1.0, Vector3.ZERO, _ring_look)
 	_ring.visible = false
@@ -253,6 +266,8 @@ var _numbers := 0
 
 
 func make_item(kind: StringName) -> Item:
+	if Fun.THINGS.has(kind):
+		return Fun.make(kind)
 	if kind != &"flasche":
 		return super(kind)
 	var item := Item.new(&"flasche", 0.13, "Pfandflasche")
@@ -292,13 +307,113 @@ func _leave_seat(push: Vector3) -> void:
 		coop.stood.rpc_id(acting.id, push, acting.sits)
 
 
+## Setzt jemanden auf etwas, das keine Bahn ist.
+func sit_on(seat: Node3D, by: Player) -> void:
+	by.sit(seat)
+	_seat_ride = null
+	if acting != null:
+		acting.sits += 1
+
+
+func stand_up(push := Vector3(0, 1.5, 0)) -> void:
+	_step_off(push)
+	if acting != null:
+		coop.stood.rpc_id(acting.id, push, acting.sits)
+
+
+func _step_off(push: Vector3) -> void:
+	var seat := player.seat
+	var beside := seat.global_transform * Vector3(1.1 if seat.has_meta(&"cart") else 0.0, 0.25, 0.0 if seat.has_meta(&"cart") else 0.85)
+	player.stand(push)
+	player.position = beside
+	player.flying = false
+
+
+## Wirft eine Spielfigur durch die Gegend, egal an welchem Rechner sie sitzt.
+func hurl(who: Player, push: Vector3) -> void:
+	if coop != null:
+		for mate: Coop.Mate in coop.playing():
+			if mate.player == who:
+				coop.shoved.rpc_id(mate.id, push)
+				return
+	fling(who, push)
+
+
+func fling(who: Player, push: Vector3) -> void:
+	if who.seat != null:
+		return
+	who.position.y += 0.15
+	who.velocity = push
+	who.flying = true
+	Kit.noise(self, "grunt_1", 0.0, 0.9)
+
+
+func cream(who: Player) -> void:
+	if coop != null:
+		for mate: Coop.Mate in coop.playing():
+			if mate.player == who:
+				coop.happened.rpc_id(mate.id, &"sahne", [])
+				return
+	hud.cream()
+
+
+func hat_of(who: Player) -> StringName:
+	if coop != null:
+		for mate: Coop.Mate in coop.mates.values():
+			if mate.player == who:
+				return mate.hat
+	return my_hat
+
+
+func next_hat() -> void:
+	var fresh := Fun.HATS[(Fun.HATS.find(acting.hat if acting != null else my_hat) + 1) % Fun.HATS.size()]
+	if acting != null:
+		acting.hat = fresh
+	else:
+		my_hat = fresh
+
+
+func my_color() -> Color:
+	return coop.my_color if coop != null else Coop.COLORS[0]
+
+
+## Erst aus der Tasche, dann aus dem Tresor. Negativ heißt zurück.
+func take_money(sum: int) -> void:
+	if sum <= 0:
+		money -= sum
+		return
+	var pocket := mini(purse, sum)
+	purse -= pocket
+	money -= sum - pocket
+
+
+func fine(reason: String) -> void:
+	var sum := mini(5, money + purse)
+	take_money(sum)
+	say("%s: %d € Bußgeld." % [reason, sum], 3.0)
+	Kit.noise(self, "whistle", 0.0, 1.4)
+
+
+func lose_coin(at: Vector3, speed: Vector3, value := 1) -> void:
+	var node := _coin()
+	node.position = at
+	coins.append({"node": node, "value": maxi(1, roundi(value * pay)), "speed": speed * 0.6 + Vector3(randf_range(-1, 1), randf_range(1, 3), randf_range(-1, 1))})
+
+
+func shove() -> void:
+	toys.shove()
+
+
 func sit_here(ride: Ride, seat: Node3D) -> void:
 	_seat_ride = ride
 	player.sit(seat)
 
 
 func leave_seat_here(push: Vector3) -> void:
-	_leave_seat(push)
+	if player.seat in Kit.seats:
+		_step_off(push)
+	else:
+		_leave_seat(push)
 
 
 func values() -> Array:
@@ -422,6 +537,8 @@ func _physics_process(delta: float) -> void:
 func _land() -> void:
 	_moon = DirectionalLight3D.new()
 	_moon.shadow_enabled = true
+	_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_moon.directional_shadow_max_distance = 48.0
 	_moon.rotation_degrees = Vector3(-38, 30, 0)
 	add_child(_moon)
 	var plane := PlaneMesh.new()
@@ -473,6 +590,13 @@ func _dress(which: int) -> Node3D:
 	if _world != null:
 		_world.queue_free()
 	_world = Kit.world(self, theme["top"], theme["horizon"], 0.85, theme["thick"], theme["fog"])
+	if which == 0:
+		var night_sky := ShaderMaterial.new()
+		night_sky.shader = load("res://modelle/nacht.gdshader")
+		night_sky.set_shader_parameter(&"oben", theme["top"])
+		night_sky.set_shader_parameter(&"unten", theme["horizon"])
+		_world.environment.sky.sky_material = night_sky
+		_world.environment.volumetric_fog_sky_affect = 0.35
 	_moon.light_color = Color(0.55, 0.65, 1.0)
 	_moon.light_energy = 0.9
 	_ground_look = Kit.skin(theme["ground"], theme["tint"], 4.0).duplicate()
@@ -480,23 +604,17 @@ func _dress(which: int) -> Node3D:
 	pay = theme["pay"]
 	var node := Node3D.new()
 	add_child(node)
-	var wood := Kit.skin("dielen", Color(0.6, 0.45, 0.42), 1.5)
-	for x: float in [-3.4, 3.4]:
-		Kit.box(node, Vector3(0.6, 5.0, 0.6), Vector3(x, 2.5, 18), wood)
-	Kit.box(node, Vector3(9.0, 1.3, 0.3), Vector3(0, 5.2, 18), Kit.paint(Color(0.35, 0.1, 0.25), 0.7))
-	Kit.sign(node, (theme["title"] as String).to_upper(), Vector3(0, 5.2, 17.82), 0.75, Color(1.0, 0.8, 0.5), Vector3(0, 180, 0), 1.2)
+	clearing.visible = which == 0
+	clearing.position = Vector3(0, 0.0 if which == 0 else -300.0, 0)
+	if which != 0:
+		var wood := Kit.skin("dielen", Color(0.6, 0.45, 0.42), 1.5)
+		for x: float in [-3.4, 3.4]:
+			Kit.box(node, Vector3(0.6, 5.0, 0.6), Vector3(x, 2.5, 18), wood)
+		Kit.box(node, Vector3(9.0, 1.3, 0.3), Vector3(0, 5.2, 18), Kit.paint(Color(0.35, 0.1, 0.25), 0.7))
+		Kit.sign(node, (theme["title"] as String).to_upper(), Vector3(0, 5.2, 17.82), 0.75, Color(1.0, 0.8, 0.5), Vector3(0, 180, 0), 1.2)
 	match which:
 		0:
-			var leaf := Kit.paint(Color(0.06, 0.1, 0.1), 1.0)
-			for i in 90:
-				var angle := i * TAU / 90.0
-				var far := 34.0 + (i * 7 % 9)
-				var at := Vector3(10.0 + cos(angle) * (far + 30.0), 0, sin(angle) * far)
-				if absf(at.z - RAIL) < 6.0 or absf(at.x) < 5.0 and at.z > 0.0:
-					continue
-				var tall := 7.0 + (i * 5 % 6)
-				for level in 3:
-					Kit.tube(node, tall * (0.32 - level * 0.08), tall * 0.45, at + Vector3(0, tall * (0.35 + level * 0.24), 0), leaf, Vector3.ZERO, 0.05)
+			pass  # steht in Clearing
 		1:
 			var rock := Kit.skin("wueste", Color(0.55, 0.32, 0.3), 3.0)
 			var green := Kit.paint(Color(0.16, 0.3, 0.2), 0.9)
@@ -565,21 +683,19 @@ func _wagon(slot: int) -> Node3D:
 		shape.shape = form
 		shape.position = part[1]
 		node.add_child(shape)
-		Kit.box(node, part[0], part[1], planks)
-	Kit.box(node, Vector3(9.5, 0.55, 0.12), Vector3(0, DECK - 0.3, 1.66), planks)
+	Looks.wagon(node, DECK, slot, planks, steel)
 	for x: float in [-3.4, -2.2, 2.2, 3.4]:
 		for z: float in [-1.0, 1.0]:
 			TrainParts.wheel(node, Vector3(x, 0.82, z), 0.42, _wheels)
-	Kit.tube(node, 0.07, 3.4, Vector3(-4.6, DECK + 1.7, 1.5), steel)
-	Kit.ball(node, 0.16, Vector3(-4.6, DECK + 3.5, 1.5), Kit.paint(Color(1.0, 0.8, 0.5), 0.4, 0.0, 4.0))
 	Kit.lamp(node, Vector3(-4.6, DECK + 3.2, 2.2), Color(1.0, 0.75, 0.45), 1.1, 8.0)
 	return node
 
 
 ## Klappe an der Zugseite, vom Boden aus zu greifen.
 func _hatch(at: Vector3, name_shown: String, color: Color, hint: Variant, use: Callable, parent: Node3D = null) -> StaticBody3D:
-	var body := Kit.block(self if parent == null else parent, Vector3(1.3, 0.85, 0.25), at, Kit.paint(color, 0.45, 0.2))
-	Kit.sign(body, name_shown, Vector3(0, 0.02, 0.14), 0.28 if name_shown.length() < 7 else (0.21 if name_shown.length() < 9 else 0.15), Color(1, 0.95, 0.85), Vector3.ZERO, 1.2)
+	var body := Kit.solid(self if parent == null else parent, Vector3(1.3, 0.85, 0.25), at)
+	Looks.hatch(body, color)
+	Kit.sign(body, name_shown, Vector3(0, 0.06, 0.12), 0.28 if name_shown.length() < 7 else (0.21 if name_shown.length() < 9 else 0.15), Color(1, 0.95, 0.85), Vector3.ZERO, 1.2)
 	Kit.usable(body, hint, use)
 	return body
 
@@ -613,8 +729,8 @@ func _office() -> void:
 		return "Der Zug ist komplett" if next == null else "%s anhängen (%d €)" % [next.ride.title, next.cost], func(_by: Player) -> void: buy())
 	_hatch(Vector3(22.0, 0.95, z), "SCHULDEN", Color(0.45, 0.12, 0.15), func() -> String:
 		return "" if debt <= 0 else "%d € abzahlen (noch %d €)" % [mini(money, debt), debt], func(_by: Player) -> void: pay_debt())
-	var crate := Kit.block(self, Vector3(1.5, 0.8, 1.1), Vector3(19.4, 0.4, FLANK + 0.9), Kit.skin("dielen", Color(0.9, 0.7, 0.4), 0.8))
-	Kit.box(crate, Vector3(1.3, 0.04, 0.9), Vector3(0, 0.4, 0), Kit.paint(Color(0.05, 0.04, 0.03)))
+	var crate := Kit.solid(self, Vector3(1.5, 0.8, 1.1), Vector3(19.4, 0.4, FLANK + 0.9))
+	Looks.bottle_crate(crate)
 	Kit.sign(crate, "PFAND", Vector3(0, 0.85, 0), 0.32, Color(0.7, 1.0, 0.6), Vector3.ZERO, 1.3).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	Kit.usable(crate, func() -> String: return "Flaschen abgeben" if player.hands.any(func(item: Item) -> bool: return item.kind == &"flasche") else "", func(_by: Player) -> void:
 		for item: Item in player.hands.duplicate():
@@ -656,7 +772,7 @@ func _add_cargo(ride: Ride, cost: int, reach: float, step_cost: int) -> void:
 	piece.reach = reach
 	ride.visible = false
 	cargo.append(piece)
-	var post := Kit.block(ride, Vector3(0.4, 1.0, 0.4), ride.till.position + Vector3(0.85, 0.1, 0), Kit.paint(Color(0.95, 0.72, 0.15), 0.3, 0.6, 0.35))
+	var post := Looks.workshop(ride, ride.till.position + Vector3(0.85, 0.1, 0))
 	Kit.sign(post, "★", Vector3(0, 0.75, 0), 0.5, Color(1, 0.85, 0.3), Vector3.ZERO, 1.6).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	piece.stars = post
 	Kit.usable(post, func() -> String:
@@ -748,8 +864,9 @@ func _bottle(at: Vector3) -> void:
 
 func _deposit(item: Item) -> void:
 	drop(item)
-	bottles += 1
-	earn(roundi(pay), Vector3(19.4, 1.6, FLANK + 0.9))
+	if item.kind == &"flasche":
+		bottles += 1
+	earn(roundi(pay * (1 if item.kind == &"flasche" else item.value)), Vector3(19.4, 1.6, FLANK + 0.9))
 	Kit.noise(self, "glass_1", -8.0)
 
 
@@ -823,18 +940,12 @@ func _coins(delta: float) -> void:
 
 func _cannon(at: Vector3) -> void:
 	cannon = _ride("Menschenkanone", at, 3, 12, Vector3(2.6, 0.65, 2.0), Color(1.0, 0.35, 0.2), 0)
-	var iron := Kit.skin("rost", Color(0.4, 0.35, 0.42), 1.5, 0.6)
-	Kit.block(cannon, Vector3(2.2, 0.8, 3.0), Vector3(0, 0.4, 0), Kit.skin("dielen", Color(0.8, 0.35, 0.3), 1.2))
-	for x: float in [-1.25, 1.25]:
-		Kit.tube(cannon, 0.8, 0.2, Vector3(x, 0.8, -0.5), Kit.paint(Color(0.9, 0.7, 0.2), 0.5), Vector3(0, 0, 90))
+	Looks.cannon_base(cannon, cannon.glow)
 	var barrel := Node3D.new()
 	cannon.add_child(barrel)
 	barrel.position = Vector3(0, 1.3, -0.6)
 	barrel.rotation_degrees.x = 40.0
-	Kit.tube(barrel, 0.62, 3.6, Vector3(0, 1.2, 0), iron, Vector3.ZERO, 0.52)
-	Kit.ball(barrel, 0.64, Vector3(0, -0.6, 0), iron)
-	Kit.ring(barrel, 0.5, 0.66, Vector3(0, 3.0, 0), cannon.glow)
-	Kit.sign(cannon, "MENSCHENKANONE", Vector3(0, 4.9, 0), 0.6, Color(1, 0.6, 0.4), Vector3.ZERO, 1.4).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	Looks.cannon_barrel(barrel, cannon.glow)
 	cannon.seats.append(_seat(barrel, Vector3(0, 2.4, 0)))
 	_gate(cannon, Vector3(-2.2, 0, 2.0))
 	cannon.move = func(_delta: float) -> void: pass
@@ -850,6 +961,9 @@ func _bang() -> Vector3:
 
 func on_seat_key(code: Key) -> void:
 	if elsewhere(&"taste", code):
+		return
+	if player.seat in Kit.seats:
+		toys.seat_key(code)
 		return
 	if _seat_ride == cannon and code in [KEY_SPACE, KEY_E]:
 		if not is_on(cannon):
@@ -908,11 +1022,7 @@ func _own(piece: Cargo, rolling := false) -> void:
 	piece.wall.shape = form
 	piece.wall.position = piece.bundle.position + Vector3(0, 1.05, 0)
 	node.add_child(piece.wall)
-	for i in 8:
-		Kit.box(piece.bundle, Vector3(0.9, 2.1, 2.7), Vector3(-3.15 + i * 0.9, 1.05, 0), Kit.paint(color.darkened(0.25) if i % 2 == 0 else Color(0.85, 0.8, 0.72), 0.85))
-	for x: float in [-2.2, 2.2]:
-		Kit.box(piece.bundle, Vector3(0.12, 2.2, 2.8), Vector3(x, 1.06, 0), Kit.paint(Color(0.3, 0.2, 0.12), 0.9))
-	Kit.sign(piece.bundle, piece.ride.title.to_upper(), Vector3(0, 2.6, 0.6), 0.5, color.lightened(0.45), Vector3.ZERO, 1.3)
+	Looks.bundle(piece.bundle, piece.ride.title.to_upper(), color, piece.ride.glow)
 	_hatch(Vector3(0, 0.95, 1.9), piece.ride.title, color.darkened(0.55), func() -> String:
 		if driving or piece.busy:
 			return ""
@@ -976,6 +1086,10 @@ func fits(piece: Cargo, at: Vector3) -> bool:
 	for other in cargo:
 		if other != piece and (other.out or other.busy) and Vector2(at.x - other.ride.position.x, at.z - other.ride.position.z).length() < piece.reach + other.reach:
 			return false
+	if place == 0:
+		for spot in clearing.blocks:
+			if Vector2(at.x - spot.x, at.z - spot.y).length() < piece.reach + spot.z - 0.6:
+				return false
 	return Vector2(at.x - player.position.x, at.z - player.position.z).length() > piece.reach * 0.8
 
 
@@ -1029,10 +1143,11 @@ func unpack(piece: Cargo, at: Vector3) -> void:
 			piece.busy = false
 			piece.out = true
 			piece.ride.wired = true
+			_mow()
 			piece.garland = Node3D.new()
 			add_child(piece.garland)
 			var toward := Vector3(_x_of(piece.slot) - at.x, 0, RAIL - at.z).normalized()
-			_string(piece.garland, Vector3(_x_of(piece.slot) - 4.6, DECK + 3.5, RAIL + 1.5), at + Vector3(0, 3.7, 0) + toward * minf(piece.reach - 1.2, 4.0))
+			_string(piece.garland, Vector3(_x_of(piece.slot) - 4.6, DECK + 3.5, RAIL + 1.5), at + (Vector3(0, 2.9, 0) + toward * 4.0 if piece.ride.title == "Wahrsagerzelt" else Vector3(0, 3.7, 0) + toward * minf(piece.reach - 1.2, 4.0)))
 			if piece.ride.title == "Dosenwerfen":
 				for i in _cans.size():
 					_can_home[i] = at + _can_home[i] - _cans_at
@@ -1044,6 +1159,14 @@ func unpack(piece: Cargo, at: Vector3) -> void:
 
 
 var _cans_at := Vector3(0, -60, 0)
+
+
+func _mow() -> void:
+	var rings: Array[Vector3] = []
+	for piece in cargo:
+		if piece.out and piece.ride != coaster_ride:
+			rings.append(Vector3(piece.ride.position.x, piece.ride.position.z, piece.reach))
+	clearing.mow(rings)
 
 
 func _move_to(piece: Cargo, at: Vector3) -> void:
@@ -1075,6 +1198,7 @@ func pack(piece: Cargo) -> void:
 	ride.wired = false
 	piece.out = false
 	piece.busy = true
+	_mow()
 	if piece.garland != null:
 		piece.garland.queue_free()
 		piece.garland = null
@@ -1114,6 +1238,16 @@ func _around(from: Vector3, to: Vector3) -> Array[Vector3]:
 			var off := gap.dot(side)
 			if absf(off) < piece.reach - 0.4:
 				hits.append({"along": along, "at": piece.ride.position * Vector3(1, 0, 1) - side * (signf(off) if off != 0.0 else 1.0) * (piece.reach + 0.6)})
+		if place == 0 and toys != null:
+			for wall in toys.walls:
+				var gap := Vector3(wall.x - from.x, 0, wall.y - from.z)
+				var along := gap.dot(ahead)
+				if along < 0.5 or along > far - 0.5:
+					continue
+				var side := ahead.cross(Vector3.UP)
+				var off := gap.dot(side)
+				if absf(off) < wall.z:
+					hits.append({"along": along, "at": Vector3(wall.x, 0, wall.y) - side * (signf(off) if off != 0.0 else 1.0) * (wall.z + 0.5)})
 	hits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["along"] < b["along"])
 	for hit in hits:
 		path.append(hit["at"])
@@ -1145,6 +1279,8 @@ func depart() -> void:
 		say("Noch nicht eingepackt: %s" % ", ".join(left.map(func(piece: Cargo) -> String: return piece.ride.title)), 4.0)
 		return
 	each_player(func() -> void:
+		if player.seat != null and player.seat in Kit.seats:
+			stand_up()
 		if purse > 0:
 			work(_safe_body, player))
 	for someone in guests:
@@ -1192,6 +1328,8 @@ func _drive(delta: float) -> void:
 	_tunnel.position.x = FRONT + 60.0 - way
 	if not _swapped:
 		_scene.position.x = -way
+		if place == 0:
+			clearing.position.x = -way
 		if way > 60.0 + 110.0:
 			_swapped = true
 			_scene.queue_free()
@@ -1199,6 +1337,8 @@ func _drive(delta: float) -> void:
 			_scene = _dress(place)
 	if _swapped:
 		_scene.position.x = total_way() - way
+		if place == 0:
+			clearing.position.x = _scene.position.x
 	if player.position.z > FLANK + 0.3 or player.position.y < 0.6:  # wer abspringt, wird eingesammelt
 		player.position = Vector3(27.0, DECK + 0.1, RAIL)
 		player.velocity = Vector3.ZERO
@@ -1209,6 +1349,7 @@ func _drive(delta: float) -> void:
 func _arrive() -> void:
 	driving = false
 	_scene.position.x = 0.0
+	clearing.position.x = 0.0
 	_tunnel.visible = false
 	_rail.stop()
 	_chuff.stop()
@@ -1221,6 +1362,10 @@ func _arrive() -> void:
 	next_place = (place + 1) % PLACES.size()
 	(get_meta(&"write") as Callable).call()
 	_litter()
+	if place == 0:
+		for cart in toys.carts:
+			cart.reset()
+		toys.scatter()
 	Kit.noise(self, "coupling", 4.0)
 	Kit.noise(self, "vent", 0.0)
 	say("%s. Hier zahlen sie x%.1f." % [PLACES[place]["title"], pay], 5.0)
@@ -1236,22 +1381,10 @@ func is_on(ride: Ride) -> bool:
 
 func _tent(at: Vector3) -> void:
 	var ride := _ride("Wahrsagerzelt", at, 1, 4, Vector3(2.4, 0.65, 2.7), Color(0.75, 0.35, 1.0), 0)
-	var cloth := Kit.paint(Color(0.35, 0.12, 0.45), 0.9)
-	var pale := Kit.paint(Color(0.85, 0.75, 0.55), 0.9)
-	Kit.tube(ride, 3.4, 0.08, Vector3(0, 0.04, 0), Kit.skin("dielen", Color(0.6, 0.35, 0.4), 1.5))
+	Looks.tent(ride, ride.glow)
 	for i in 14:  # Wände, vorn offen
 		var angle := deg_to_rad(38.0 + i * (284.0 / 13.0))
-		var wall := Kit.block(ride, Vector3(1.55, 2.7, 0.1), Vector3(sin(angle) * 3.4, 1.35, cos(angle) * 3.4), cloth if i % 2 == 0 else pale)
-		wall.rotation.y = angle
-	for i in 14:
-		var angle := i * TAU / 14.0
-		var roof := PrismMesh.new()
-		roof.size = Vector3(1.75, 4.3, 0.08)
-		var panel := Kit.show(ride, roof, Vector3(sin(angle) * 1.85, 3.6, cos(angle) * 1.85), cloth if i % 2 == 0 else pale)
-		panel.rotation_order = EULER_ORDER_YXZ
-		panel.rotation = Vector3(-1.1, angle, 0)
-		Kit.ball(ride, 0.1, Vector3(sin(angle) * 3.7, 2.62, cos(angle) * 3.7), ride.glow)
-	Kit.sign(ride, "MADAME ZUKUNFT", Vector3(0, 3.2, 3.6), 0.5, Color(0.9, 0.7, 1.0), Vector3.ZERO, 1.4)
+		Kit.solid(ride, Vector3(1.55, 2.7, 0.1), Vector3(sin(angle) * 3.4, 1.35, cos(angle) * 3.4), Vector3(0, rad_to_deg(angle), 0))
 	ride.light.position = Vector3(0, 2.3, 0.4)
 	ride.light.omni_range = 7.0
 	_machines = Node3D.new()
@@ -1262,20 +1395,15 @@ func _tent(at: Vector3) -> void:
 	for i in 3:
 		var stake: int = [2, 20, 200][i]
 		var x := -1.55 + i * 1.55
-		var shell := Kit.paint(Color.from_hsv([0.95, 0.55, 0.12][i], 0.75, 0.7), 0.3, 0.4)
-		var body := Kit.block(_machines, Vector3(0.9, 1.7, 0.7), Vector3(x, 0.93, -2.0), shell)
-		Kit.box(body, Vector3(0.95, 0.3, 0.75), Vector3(0, 0.9, 0), Kit.paint(Color.from_hsv([0.95, 0.55, 0.12][i], 0.5, 1.0), 0.4, 0.0, 1.3))
-		Kit.box(body, Vector3(0.7, 0.45, 0.05), Vector3(0, 0.35, 0.35), Kit.paint(Color(0.95, 0.7, 0.3), 0.25, 0.9))
+		var body := Kit.solid(_machines, Vector3(0.9, 1.7, 0.7), Vector3(x, 0.93, -2.0))
+		Looks.bandit(body, Color.from_hsv([0.95, 0.55, 0.12][i], 0.75, 0.7))
 		var wheels := Kit.sign(body, "7 7 7", Vector3(0, 0.35, 0.39), 0.24, Color(1, 0.95, 0.8), Vector3.ZERO, 1.5)
 		wheel_texts.append(wheels)
 		var data := {"busy": false}
 		Kit.usable(body, func() -> String: return "" if data["busy"] or covered else "selbst zocken (%d €)" % stake, func(_by: Player) -> void: _gamble(wheels, data, stake))
-		Kit.sign(body, "%d €" % stake, Vector3(0, -0.1, 0.38), 0.2, Color(1, 0.9, 0.6), Vector3.ZERO, 1.2)
+		Kit.sign(body, "%d €" % stake, Vector3(0, -0.42, 0.37), 0.24, Color(1, 0.9, 0.6), Vector3.ZERO, 1.2)
 		ride.seats.append(_seat(ride, Vector3(x, 0.05, -1.1), PI))
-	Kit.tube(_disguise, 0.8, 0.75, Vector3(0, 0.4, -1.5), Kit.paint(Color(0.25, 0.1, 0.4), 0.9), Vector3.ZERO, 0.65)
-	Kit.ball(_disguise, 0.32, Vector3(0, 1.05, -1.5), Kit.paint(Color(0.6, 0.8, 1.0), 0.05, 0.2, 1.2))
-	for x: float in [-1.7, 1.7]:
-		Kit.box(_disguise, Vector3(0.9, 1.9, 0.4), Vector3(x, 0.95, -2.2), Kit.skin("dielen", Color(0.5, 0.35, 0.35), 1.0))
+	Looks.fortune(_disguise)
 	var rope := Kit.block(ride, Vector3(0.3, 1.5, 0.3), Vector3(-2.7, 0.75, 2.9), Kit.paint(Color(0.9, 0.1, 0.1), 0.6, 0.0, 0.5))
 	Kit.ball(rope, 0.22, Vector3(0, 0.85, 0), Kit.paint(Color(1.0, 0.75, 0.3), 0.3, 0.7))
 	Kit.sign(rope, "SEIL", Vector3(0, 1.3, 0), 0.24, Color(1, 0.5, 0.4), Vector3.ZERO, 1.3).billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1376,6 +1504,11 @@ func _visitors(delta: float) -> void:
 		for guest in guests:
 			guest.data["left"] = mini(guest.data["left"], 0)
 			guest.pace = 4.5
+	elif place == 0:  # auch ohne Bahn hängen hier immer ein paar herum
+		_loafers -= delta
+		if _loafers <= 0.0 and guests.size() < 13:
+			_loafers = 3.0
+			new_guest()
 	var before := guests.size()
 	super(delta)
 	if guests.size() > before and fun.has(&"kopf"):
@@ -1384,6 +1517,21 @@ func _visitors(delta: float) -> void:
 		var guest: Folk = guests.pick_random()
 		if guest.position.y < 0.1 and guest.position.z < 14.0:
 			_bottle(guest.position + Vector3(0, 0.6, 0))
+
+
+var _loafers := 3.0
+
+
+func _busy(guest: Folk, delta: float) -> bool:
+	return toys.busy(guest, delta)
+
+
+func _loiter(guest: Folk, bored: bool) -> bool:
+	return not dawn and place == 0 and (bored or randf() < 0.42) and toys.tempt(guest)
+
+
+func _landed(guest: Folk) -> void:
+	toys.landed(guest)
 
 
 func goal() -> String:
@@ -1440,9 +1588,10 @@ func tick(delta: float) -> void:
 			charge = maxf(0.0, charge - delta)
 			rides[0].level = 1 + int(charge > 12.0) + int(charge > 20.0)
 		for item: Item in items.duplicate():
-			if item.kind == &"flasche" and not item.held and absf(item.global_position.x - 19.4) < 1.1 and absf(item.global_position.z - FLANK - 0.9) < 0.9:
+			if (item.kind == &"flasche" or Fun.THINGS.has(item.kind) and Fun.THINGS[item.kind][6] > 0) and not item.held and absf(item.global_position.x - 19.4) < 1.1 and absf(item.global_position.z - FLANK - 0.9) < 0.9:
 				_deposit(item)
 		_aim_ring()
+		toys.run(delta)
 	super(delta)
 
 
@@ -1454,7 +1603,6 @@ func pose() -> void:
 			place = int(argument.trim_prefix("--ort="))
 			_scene.queue_free()
 			_scene = _dress(place)
-	var spots: Array[Vector3] = [Vector3(16, 0, -12), Vector3(-4, 0, -11), Vector3(5, 0, -14), Vector3(27, 0, -12), Vector3(40, 0, -8), Vector3(-15, 0, -12), Vector3(-26, 0, -12)]
 	if guest():
 		return
 	while _for_sale() != null:
@@ -1469,6 +1617,6 @@ func pose() -> void:
 		depart.call_deferred()
 		return
 	for i in cargo.size():
-		unpack(cargo[i], spots[i])
+		unpack(cargo[i], SPOTS[i])
 	step = 8
 	halts = 2

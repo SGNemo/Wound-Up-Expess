@@ -116,6 +116,7 @@ func _torch() -> void:
 	torch.spot_range = 22.0
 	torch.spot_angle = 27.0
 	torch.shadow_enabled = true
+	torch.shadow_caster_mask &= ~(1 << 10)  # nicht am eigenen Körper hängen bleiben
 	player.camera.add_child(torch)
 
 
@@ -254,8 +255,7 @@ func _ride(name_shown: String, at: Vector3, power: int, price: int, panel: Vecto
 	ride.glow.emission = color
 	ride.light = Kit.lamp(ride, Vector3(0, 3.2, 2.0), color, 0.0, 13.0)
 	ride.hum = Kit.hum(ride, "rail_quick", -14.0, 16.0) as AudioStreamPlayer3D
-	var box := Kit.block(ride, Vector3(0.7, 1.3, 0.4), panel, Kit.paint(Color(0.9, 0.7, 0.15), 0.5, 0.0, 0.35))
-	Kit.sign(box, "!", Vector3(0, 0.1, 0.22), 0.6, Color(0.15, 0.1, 0.05))
+	var box := Looks.panel(ride, panel, ride.glow)
 	box.set_meta(&"ride", ride)
 	Kit.usable(box, _panel_hint.bind(ride), _panel_use.bind(ride))
 	_till(ride, panel + Vector3(0.95, -panel.y, 0.0))
@@ -323,14 +323,9 @@ func _garland(ride: Ride) -> void:
 
 ## Durchhängendes Kabel mit Glühbirnen.
 func _string(parent: Node3D, from: Vector3, to: Vector3) -> void:
-	var count := int(from.distance_to(to) / 0.9)
-	var last := from
-	for i in range(1, count + 1):
-		var share := float(i) / count
-		var at := from.lerp(to, share) + Vector3(0, -sin(share * PI) * 1.1, 0)
-		_lay(Kit.box(parent, Vector3(0.05, 0.05, 1.0), Vector3.ZERO, Kit.paint(Color(0.05, 0.05, 0.05))), last, at)
-		Kit.ball(parent, 0.085, at - Vector3(0, 0.12, 0), _bulb_glow)
-		last = at
+	var mold := Mold.new(parent)
+	mold.bulbs(from, to, Kit.paint(Color(0.05, 0.05, 0.05)), _bulb_glow, 1.1, 0.7)
+	mold.done(false)
 
 
 func _lay(piece: MeshInstance3D, from: Vector3, to: Vector3) -> void:
@@ -361,36 +356,17 @@ func _carousel(at: Vector3) -> void:
 	form.height = 0.3
 	shape.shape = form
 	plate.add_child(shape)
-	Kit.tube(plate, 4.0, 0.3, Vector3.ZERO, Kit.skin("dielen", Color(0.8, 0.5, 0.5), 1.5))
-	Kit.ring(plate, 3.9, 4.1, Vector3(0, 0.1, 0), ride.glow)
-	Kit.tube(plate, 0.7, 4.0, Vector3(0, 2.0, 0), Kit.paint(Color(0.85, 0.75, 0.55), 0.4, 0.3))
-	for i in 12:
-		var angle := i * TAU / 12.0
-		var stripe := Kit.paint(Color(0.75, 0.12, 0.2) if i % 2 == 0 else Color(0.95, 0.9, 0.8), 0.7)
-		var cloth := PrismMesh.new()
-		cloth.size = Vector3(2.35, 4.4, 0.08)
-		var panel := Kit.show(plate, cloth, Vector3(cos(angle) * 2.15, 4.55, sin(angle) * 2.15), stripe)
-		panel.rotation = Vector3(-1.2, PI / 2.0 - angle, 0)
-		panel.rotation_order = EULER_ORDER_YXZ
-		Kit.ball(plate, 0.13, Vector3(cos(angle) * 4.2, 3.7, sin(angle) * 4.2), ride.glow)
+	Looks.carousel(plate, ride.glow)
 	for i in 6:
 		var angle := i * TAU / 6.0
 		var horse := Node3D.new()
 		horse.position = Vector3(cos(angle) * 2.9, 1.1, sin(angle) * 2.9)
 		horse.rotation.y = -angle
 		plate.add_child(horse)
-		var coat := Kit.paint(Color.from_hsv(i / 6.0, 0.35, 0.9), 0.45)
-		var belly := CapsuleMesh.new()
-		belly.radius = 0.28
-		belly.height = 1.2
-		Kit.show(horse, belly, Vector3.ZERO, coat, Vector3(90, 0, 0))
-		Kit.box(horse, Vector3(0.24, 0.65, 0.28), Vector3(0, 0.38, 0.5), coat, Vector3(25, 0, 0))
-		Kit.box(horse, Vector3(0.22, 0.24, 0.5), Vector3(0, 0.68, 0.72), coat)
-		for leg: Vector2 in [Vector2(-0.15, 0.4), Vector2(0.15, 0.4), Vector2(-0.15, -0.4), Vector2(0.15, -0.4)]:
-			Kit.box(horse, Vector3(0.1, 0.55, 0.12), Vector3(leg.x, -0.45, leg.y), coat, Vector3(18 * signf(leg.y), 0, 0))
-		Kit.tube(horse, 0.035, 5.0, Vector3(0, 1.0, 0), Kit.paint(Color(1.0, 0.8, 0.4), 0.2, 0.9))
+		Looks.beast(Looks.BEASTS[i], horse, i / 2)
 		ride.seats.append(_seat(horse, Vector3(0, -0.25, 0)))
-	Kit.sign(ride, "KARUSSELL", Vector3(0, 5.9, 0), 0.7, Color(1, 0.85, 0.6), Vector3.ZERO, 1.2).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	Looks.board(ride, "KARUSSELL", Vector3(0, 5.35, 3.1), 3.8, 0.8, Looks.navy, ride.glow)
+	Looks.board(ride, "KARUSSELL", Vector3(0, 5.35, -3.1), 3.8, 0.8, Looks.navy, ride.glow)
 	_gate(ride, Vector3(3.2, 0, 3.4))
 	ride.move = func(_delta: float) -> void:
 		plate.rotation.y = ride.turn
@@ -400,31 +376,19 @@ func _carousel(at: Vector3) -> void:
 
 func _wheel(at: Vector3) -> void:
 	var ride := _ride("Riesenrad", at, 2, 8, Vector3(3.6, 0.65, 3.0), Color(0.45, 0.7, 1.0))
-	var white := Kit.paint(Color(0.8, 0.82, 0.88), 0.4, 0.5)
 	var hub := Node3D.new()
 	hub.position = Vector3(0, 7.4, 0)
 	ride.add_child(hub)
-	for z: float in [-0.8, 0.8]:
-		Kit.ring(hub, 5.9, 6.1, Vector3(0, 0, z), ride.glow, Vector3(90, 0, 0))
-		for i in 8:
-			Kit.box(hub, Vector3(0.12, 6.0, 0.1), Vector3(sin(i * TAU / 8) * 3.0, cos(i * TAU / 8) * 3.0, z), white, Vector3(0, 0, -i * 45.0))
-		for side: float in [-1.0, 1.0]:
-			Kit.box(ride, Vector3(0.3, 8.2, 0.3), Vector3(side * 2.0, 3.6, z * 1.8), white, Vector3(0, 0, side * 28.0))
-	Kit.tube(hub, 0.5, 2.8, Vector3.ZERO, white, Vector3(90, 0, 0))
+	Looks.wheel_frame(ride, ride.glow)
+	Looks.wheel_hub(hub, ride.glow)
 	var cabins: Array[Node3D] = []
 	for i in 8:
 		var cabin := Node3D.new()
 		ride.add_child(cabin)
-		var paint := Kit.paint(Color.from_hsv(i / 8.0, 0.6, 0.8), 0.45)
-		Kit.box(cabin, Vector3(1.2, 0.5, 1.2), Vector3(0, -1.2, 0), paint)
-		Kit.box(cabin, Vector3(1.4, 0.1, 1.4), Vector3(0, 0.35, 0), paint)
-		for x: float in [-0.55, 0.55]:
-			Kit.box(cabin, Vector3(0.06, 1.4, 0.06), Vector3(x, -0.4, 0.5), white)
-			Kit.box(cabin, Vector3(0.06, 1.4, 0.06), Vector3(x, -0.4, -0.5), white)
+		Looks.gondola(cabin, Color.from_hsv(i / 8.0, 0.72, 0.78))
 		cabins.append(cabin)
 		ride.seats.append(_seat(cabin, Vector3(0, -1.35, 0)))
 	Kit.solid(ride, Vector3(6, 3, 2.2), Vector3(0, 1.5, 0))
-	Kit.sign(ride, "RIESENRAD", Vector3(0, 7.4, 1.6), 0.9, Color(0.7, 0.85, 1.0), Vector3.ZERO, 1.3)
 	_gate(ride, Vector3(1.9, 0, 3.0))
 	ride.move = func(_delta: float) -> void:
 		var angle := ride.turn * 0.35
@@ -437,35 +401,20 @@ func _wheel(at: Vector3) -> void:
 
 func _ship(at: Vector3) -> void:
 	var ride := _ride("Schiffschaukel", at, 2, 6, Vector3(-3.4, 0.65, 3.2), Color(0.4, 1.0, 0.7))
-	var pole := Kit.paint(Color(0.55, 0.3, 0.6), 0.5, 0.3)
-	for x: float in [-4.6, 4.6]:
-		for z: float in [-1.5, 1.5]:
-			Kit.box(ride, Vector3(0.3, 7.6, 0.3), Vector3(x * 0.55, 3.4, z), pole, Vector3(0, 0, signf(x) * 38.0))
-	Kit.tube(ride, 0.2, 3.6, Vector3(0, 6.5, 0), pole, Vector3(90, 0, 0))
+	Looks.ship_frame(ride, ride.glow)
 	var swing := Node3D.new()
 	swing.position.y = 6.5
 	ride.add_child(swing)
-	for z: float in [-1.0, 1.0]:
-		for x: float in [-1.6, 1.6]:
-			Kit.box(swing, Vector3(0.12, 5.0, 0.12), Vector3(x * 0.5, -2.4, z), pole, Vector3(0, 0, signf(x) * 18.0))
-	var hull := Kit.skin("dielen", Color(0.9, 0.6, 0.35), 1.2)
-	Kit.box(swing, Vector3(4.4, 0.8, 1.9), Vector3(0, -5.2, 0), hull)
-	for side: float in [-1.0, 1.0]:
-		Kit.box(swing, Vector3(1.8, 0.8, 1.7), Vector3(side * 2.7, -4.8, 0), hull, Vector3(0, 0, side * 32.0))
-		Kit.ball(swing, 0.35, Vector3(side * 3.5, -4.1, 0), ride.glow)
-		Kit.box(swing, Vector3(4.6, 0.12, 0.1), Vector3(0, -4.75, side * 0.98), ride.glow)
+	Looks.ship(swing, ride.glow)
 	for i in 6:
 		ride.seats.append(_seat(swing, Vector3(-1.9 + i * 0.75, -5.0, 0.4 if i % 2 == 0 else -0.4), PI / 2.0))
-	Kit.sign(ride, "SCHIFFSCHAUKEL", Vector3(0, 7.6, 0), 0.7, Color(0.6, 1.0, 0.8), Vector3.ZERO, 1.2).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	_gate(ride, Vector3(-1.9, 0, 3.2))
 	ride.move = func(_delta: float) -> void: swing.rotation.z = sin(ride.turn * 1.1) * clampf(ride.pace, 0.0, 3.0) * 0.45
 
 
 ## Blaues Drehkreuz zum Mitfahren.
 func _gate(ride: Ride, at: Vector3) -> void:
-	var post := Kit.block(ride, Vector3(0.4, 1.0, 0.4), at + Vector3(0, 0.5, 0), Kit.paint(Color(0.2, 0.5, 0.95), 0.4, 0.0, 0.3))
-	for i in 3:
-		Kit.tube(post, 0.03, 0.8, Vector3(0, 0.3, 0), Kit.paint(Color(0.85, 0.87, 0.9), 0.2, 0.8), Vector3(90, i * 60.0, 0))
+	var post := Looks.gate(ride, at + Vector3(0, 0.5, 0))
 	Kit.sign(post, "MITFAHREN", Vector3(0, 0.85, 0), 0.22, Color(0.6, 0.85, 1.0), Vector3.ZERO, 1.3).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	Kit.usable(post, func() -> String: return "mitfahren", func(by: Player) -> void: board(ride, by))
 
@@ -542,8 +491,7 @@ func _seat_check(delta: float) -> void:
 ## ---- Geld ----
 
 func _till(ride: Ride, at: Vector3) -> void:
-	var box := Kit.block(ride, Vector3(0.55, 0.8, 0.45), at + Vector3(0, 0.4, 0), Kit.paint(Color(0.15, 0.6, 0.35), 0.45, 0.2))
-	Kit.box(box, Vector3(0.3, 0.03, 0.08), Vector3(0, 0.41, 0), Kit.paint(Color(0.02, 0.02, 0.02)))
+	var box := Looks.till(ride, at + Vector3(0, 0.4, 0))
 	ride.till = box
 	ride.till_text = Kit.sign(box, "", Vector3(0, 0.75, 0), 0.26, Color(0.6, 1.0, 0.7), Vector3.ZERO, 1.3)
 	ride.till_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -700,15 +648,7 @@ func _drive_coaster(delta: float) -> void:
 
 
 func _stall(ride: Ride, color: Color, sign_text: String) -> void:
-	var wood := Kit.skin("dielen", Color(0.8, 0.6, 0.55), 1.2)
-	Kit.block(ride, Vector3(3.6, 1.0, 0.6), Vector3(0, 0.5, 1.0), wood)
-	Kit.block(ride, Vector3(3.8, 3.0, 0.15), Vector3(0, 1.5, -1.4), wood)
-	for x: float in [-1.8, 1.8]:
-		Kit.box(ride, Vector3(0.14, 3.0, 0.14), Vector3(x, 1.5, 1.2), wood)
-	for i in 8:
-		Kit.box(ride, Vector3(0.5, 0.06, 3.1), Vector3(-1.75 + i * 0.5, 3.1, 0.1), Kit.paint(color if i % 2 == 0 else Color(0.95, 0.92, 0.85), 0.8), Vector3(10, 0, 0))
-		Kit.ball(ride, 0.09, Vector3(-1.75 + i * 0.5, 2.75, 1.65), ride.glow)
-	Kit.sign(ride, sign_text, Vector3(0, 3.75, 1.3), 0.55, color.lightened(0.4), Vector3.ZERO, 1.3)
+	Looks.stall(ride, color, sign_text, ride.glow)
 	for i in 3:
 		ride.seats.append(_seat(ride, Vector3(-1.2 + i * 1.2, 0, 1.9), PI))
 	ride.light.position = Vector3(0, 2.4, 0.6)
@@ -718,6 +658,7 @@ func _stall(ride: Ride, color: Color, sign_text: String) -> void:
 func _candy(at: Vector3) -> void:
 	var ride := _ride("Zuckerwatte", at, 1, 3, Vector3(2.5, 0.65, 1.0), Color(1.0, 0.45, 0.75), 1)
 	_stall(ride, Color(1.0, 0.4, 0.7), "ZUCKERWATTE")
+	Looks.candy_shelf(ride)
 	var fluff := Kit.ball(ride, 0.5, Vector3(0, 1.5, 0.2), Kit.paint(Color(1.0, 0.6, 0.8), 1.0), Vector3(1, 0.8, 1))
 	Kit.tube(ride, 0.7, 0.4, Vector3(0, 1.1, 0.2), Kit.paint(Color(0.8, 0.82, 0.85), 0.25, 0.8))
 	ride.move = func(_delta: float) -> void:
@@ -734,8 +675,9 @@ func make_item(_kind: StringName) -> Item:
 func _tins(at: Vector3) -> void:
 	var ride := _ride("Dosenwerfen", at, 1, 3, Vector3(2.5, 0.65, 1.0), Color(1.0, 0.85, 0.35), 1)
 	_stall(ride, Color(0.95, 0.65, 0.15), "DOSENWERFEN")
-	Kit.block(ride, Vector3(2.6, 1.1, 0.5), Vector3(0, 0.55, -1.0), Kit.paint(Color(0.3, 0.12, 0.2), 0.7))
-	var basket := Kit.block(ride, Vector3(0.7, 0.35, 0.5), Vector3(-1.3, 1.17, 1.0), Kit.paint(Color(0.85, 0.3, 0.2), 0.7))
+	Looks.tins_shelf(ride)
+	var basket := Kit.solid(ride, Vector3(0.7, 0.35, 0.5), Vector3(-1.3, 1.19, 1.0))
+	Looks.bucket(basket)
 	Kit.usable(basket, "drei Bälle nehmen", func(by: Player) -> void:
 		while by.hands.size() < by.capacity:
 			var item := make_item(&"ball")
@@ -774,7 +716,7 @@ func _lines() -> String:
 		lines += "\nIm Achterbahnzug: %d €" % loot
 	if player.seat != null and _seat_ride == coaster_ride:
 		lines += "\n%d km/h" % int(coaster.speed * 3.6)
-	elif player.seat != null:
+	elif player.seat != null and _seat_ride != null:
 		lines += "\nStufe %d von %d" % [_seat_ride.level, _seat_ride.levels]
 	return lines
 
@@ -794,8 +736,8 @@ func _show_ride(ride: Ride, delta: float) -> void:
 	var on := is_on(ride)
 	ride.pace = move_toward(ride.pace, PACES[ride.level - 1] if on else 0.0, delta * 1.2)
 	ride.turn += ride.pace * delta
-	ride.glow.emission_energy_multiplier = lerpf(ride.glow.emission_energy_multiplier, (2.2 + sin(clock * 6.0 * ride.level) * 0.8) if on else 0.0, delta * 6.0)
-	ride.light.light_energy = lerpf(ride.light.light_energy, 4.0 if on else 0.0, delta * 4.0)
+	ride.glow.emission_energy_multiplier = lerpf(ride.glow.emission_energy_multiplier, (2.2 + sin(clock * 6.0 * ride.level) * 0.8) if on else (0.0 if blackout else 0.55), delta * 6.0)
+	ride.light.light_energy = lerpf(ride.light.light_energy, 4.0 if on else (0.0 if blackout else 1.4), delta * 4.0)
 	var turning := ride.pace > 0.05 and ride != coaster_ride
 	if turning != ride.hum.playing:
 		if turning:
@@ -848,15 +790,12 @@ func _visitors(delta: float) -> void:
 	_guest_in -= delta
 	if _guest_in <= 0.0 and not running.is_empty() and guests.size() < 6 + running.size() * 4:
 		_guest_in = 2.6 / running.size()
-		var guest := Folk.new(Color.from_hsv(randf(), 0.6, 0.75), [&"", &"muetze", &"tolle", &"kappe"].pick_random())
-		add_child(guest)
-		guest.position = Vector3(randf_range(-2, 2), 0, 20)
-		guest.path = [Vector3(randf_range(-2, 2), 0, 14)]
-		guest.data = {"left": 2 + randi() % 3, "ride": null, "time": 0.0, "fly": null}
-		guests.append(guest)
+		new_guest()
 	for guest: Folk in guests.duplicate():
 		if guest.data["fly"] != null:
 			_fly(guest, delta)
+			continue
+		if _busy(guest, delta):
 			continue
 		var ride: Ride = guest.data["ride"]
 		if ride != null and guest in ride.riders:
@@ -895,6 +834,8 @@ func _visitors(delta: float) -> void:
 			else:
 				guest.data["ride"] = null
 			continue
+		if _loiter(guest, running.is_empty()):
+			continue
 		if running.is_empty():
 			guest.data["left"] = 0
 			continue
@@ -902,6 +843,31 @@ func _visitors(delta: float) -> void:
 		guest.data["ride"] = pick
 		guest.data["arrived"] = true
 		guest.path = _around(guest.position, pick.position + Vector3(randf_range(-2, 2), 0, 5.0 if pick.seats.size() > 3 else 2.6))
+
+
+func new_guest() -> Folk:
+	var guest := Folk.new(Color.from_hsv(randf(), randf_range(0.35, 0.75), randf_range(0.4, 0.9)), [&"", &"", &"muetze", &"tolle", &"kappe", &"zopf", &"glatze", &"cowboy", &"party"].pick_random())
+	add_child(guest)
+	guest.position = Vector3(randf_range(-2, 2), 0, 20)
+	guest.path = [Vector3(randf_range(-2, 2), 0, 14)]
+	guest.data = {"left": 2 + randi() % 3, "ride": null, "time": 0.0, "fly": null}
+	guests.append(guest)
+	return guest
+
+
+## Macht gerade etwas anderes, als Bahn zu fahren.
+func _busy(_guest: Folk, _delta: float) -> bool:
+	return false
+
+
+## Will jemand lieber herumstehen? bored: Es läuft gar keine Bahn.
+func _loiter(_guest: Folk, _bored: bool) -> bool:
+	return false
+
+
+## Nach einem Flug aufgeschlagen.
+func _landed(guest: Folk) -> void:
+	guest.speak(["NOCHMAL!", "WUHUUU!", "Mein Hut!", "Schneller!"].pick_random())
 
 
 ## Außen um den Generator herum.
@@ -952,7 +918,7 @@ func _fly(guest: Folk, delta: float) -> void:
 	speed.y -= gravity * delta
 	guest.data["fly"] = speed
 	guest.position += speed * delta
-	guest.position.x = clampf(guest.position.x, -22, 64)
+	guest.position.x = clampf(guest.position.x, -40, 64)
 	guest.position.z = clampf(guest.position.z, -21, 17)
 	guest.arms_up = true
 	guest.rotate_x(delta * 9.0)
@@ -961,10 +927,8 @@ func _fly(guest: Folk, delta: float) -> void:
 		guest.rotation = Vector3(0, randf() * TAU, 0)
 		guest.data["fly"] = null
 		guest.arms_up = false
-		Kit.noise(self, "hammer", -4.0, 1.4)
-		var shout := Kit.sign(guest, ["NOCHMAL!", "WUHUUU!", "Mein Hut!", "Schneller!"].pick_random(), Vector3(0, 2.2, 0), 0.32, Color(1, 0.9, 0.5))
-		shout.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		get_tree().create_timer(1.8, false).timeout.connect(shout.queue_free)
+		Kit.noise(self, "hammer", -4.0, 1.4, guest.position)
+		_landed(guest)
 
 
 func _can_game(delta: float) -> void:

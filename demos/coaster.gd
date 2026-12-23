@@ -76,27 +76,14 @@ func _straight() -> void:
 
 
 func _station() -> void:
-	for side: float in [-1.0, 1.0]:
-		Kit.block(self, Vector3(2.2, 0.7, LENGTH), Vector3(side * 2.0, 0.35, 0), _wood)
-		for z: float in [-3.8, 0.0, 3.8]:
-			Kit.box(self, Vector3(0.16, 3.4, 0.16), Vector3(side * 2.8, 1.9, z), _wood)
-	for i in 9:
-		Kit.box(self, Vector3(7.0, 0.08, 1.02), Vector3(0, 3.65, -4.1 + i * 1.02), Kit.paint(Color(0.85, 0.2, 0.3) if i % 2 == 0 else Color(0.95, 0.9, 0.8), 0.8))
+	Looks.coaster_station(self, LENGTH, bulbs)
 
 
 func _car(which: int) -> void:
 	var car := Node3D.new()
 	add_child(car)
 	cars.append(car)
-	var paint := Kit.paint([Color(0.95, 0.75, 0.2), Color(0.25, 0.6, 0.9), Color(0.5, 0.85, 0.4)][which], 0.3, 0.3)
-	var dark := Kit.paint(Color(0.1, 0.1, 0.12), 0.5, 0.4)
-	Kit.box(car, Vector3(1.25, 0.16, 1.9), Vector3(0, 0.25, 0), dark)
-	for side: float in [-1.0, 1.0]:
-		Kit.box(car, Vector3(0.1, 0.45, 1.9), Vector3(side * 0.6, 0.5, 0), paint)
-		for z: float in [-0.65, 0.65]:
-			Kit.tube(car, 0.13, 0.12, Vector3(side * 0.45, 0.13, z), dark, Vector3(0, 0, 90))
-	Kit.box(car, Vector3(1.25, 0.95, 0.12), Vector3(0, 0.75, -0.85), paint)
-	Kit.box(car, Vector3(1.2, 0.26, 0.36), Vector3(0, 0.36, 0.9), paint, Vector3(-25, 0, 0))
+	Looks.coaster_car(car, which)
 	if which == 0:
 		Kit.ball(car, 0.16, Vector3(0, 0.5, 1.08), Kit.paint(Color(1, 0.9, 0.6), 0.3, 0.0, 4.0))
 		Kit.spot(car, Vector3(0, 0.6, 1.2), Vector3(0, -0.4, 8), Color(1.0, 0.92, 0.75), 6.0, 22.0, 32.0)

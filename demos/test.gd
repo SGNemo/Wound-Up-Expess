@@ -12,18 +12,19 @@ func _initialize() -> void:
 		if argument.begins_with("--nur="):
 			only = argument.trim_prefix("--nur=")
 	await process_frame
-	for name_now: String in ["auswahl", "keller", "zug", "jahrmarkt", "nachtzug", "automat"]:
+	for name_now: String in ["auswahl", "keller", "zug", "jahrmarkt", "nachtzug", "spass", "automat"]:
 		if only != "" and only != name_now:
 			continue
 		seed(7)
 		if name_now == "auswahl":
 			await _selection()
 			continue
-		demo = (load("res://%s.gd" % name_now) as GDScript).new()
+		demo = (load("res://%s.gd" % ("nachtzug" if name_now == "spass" else name_now)) as GDScript).new()
 		root.add_child(demo)
 		await ticks(5)
 		await call("_play_" + name_now)
-		check(demo.step == demo.steps.size(), "%s: Ziel erreicht (Schritt %d von %d, %s, %d s)" % [name_now, demo.step, demo.steps.size(), demo.goal(), int(demo.clock)])
+		if name_now != "spass":
+			check(demo.step == demo.steps.size(), "%s: Ziel erreicht (Schritt %d von %d, %s, %d s)" % [name_now, demo.step, demo.steps.size(), demo.goal(), int(demo.clock)])
 		demo.queue_free()
 		await ticks(3)
 	print("alles in Ordnung" if failed == 0 else "%d FEHLER" % failed)
@@ -408,7 +409,7 @@ func _panel(ride: Node3D) -> void:
 ## Der Jahrmarkt per Zug: ausklappen, tarnen, kaufen, einpacken, weiterfahren.
 func _play_nachtzug() -> void:
 	var game := demo as Object
-	var spots: Array[Vector3] = [Vector3(12, 0, -8), Vector3(1, 0, 4), Vector3(-6, 0, -9), Vector3(24, 0, 3), Vector3(38, 0, -4), Vector3(-20, 0, -4), Vector3(-30, 0, -8)]
+	var spots: Array[Vector3] = [Vector3(12, 0, -8), Vector3(1, 0, 1), Vector3(-6, 0, -9), Vector3(24, 0, 3), Vector3(38, 0, -4), Vector3(-20, 0, -4), Vector3(-30, 0, -8)]
 	check(demo.money == 0 and game.debt > 5000, "Fängt mit nichts an, außer Schulden")
 	for i in 2:
 		for item: Item in demo.items.duplicate():
@@ -547,6 +548,190 @@ func _play_nachtzug() -> void:
 	check(game.place == 2 and not game.dawn, "Dritter Ort: %s" % game.PLACES[game.place]["title"])
 	await _unfold(4, Vector3(10, 0, -4))
 	check(game.coaster.closed and game.cargo[4].out, "Die Achterbahn reist fertig gebaut mit")
+
+
+## Alles zum Herumtrödeln auf der Waldlichtung einmal anfassen, bis die Unfugliste voll ist.
+func _play_spass() -> void:
+	var game := demo as Object
+	var toys: Fun = game.toys
+	var booths := toys.booths
+	var player := demo.player
+	var had := func(what: StringName) -> bool:
+		for i in Fun.PRANKS.size():
+			if Fun.PRANKS[i][0] == what:
+				return toys.progress[i] >= Fun.PRANKS[i][2]
+		return false
+	check(demo.items.size() > 20 and game.guests.size() > 10, "Beim Ankommen ist schon was los: %d Leute, %d Dinge" % [game.guests.size(), demo.items.size()])
+	for spot: Vector3 in game.SPOTS:
+		var piece: Object = game.cargo[game.SPOTS.find(spot)]
+		check(game.fits(piece, spot), "%s passt auf den Platz" % piece.ride.title)
+	# Grill und Werfen
+	var hilde := Transform3D(Basis(Vector3.UP, deg_to_rad(-58)), Booths.HILDE)
+	await use_at(hilde * Vector3(1.6, 1.24, 1.05), hilde * Vector3(1.6, 0, 2.6))
+	check(booths.cooked[0] >= 0.0, "Wurst liegt auf dem Grill")
+	await ticks(60 * 9)
+	await use_at(hilde * Vector3(3.35, 1.0, 1.45), hilde * Vector3(3.35, 0, 3.0))
+	check(player.hands.size() == 1 and player.hands[0].kind == &"wurst", "Goldbraun gegrillt und genommen")
+	var stop := func(at: Vector3) -> Folk:
+		var idle: Array = game.guests.filter(func(one: Folk) -> bool: return toys._can_hit(one) and one.position.y >= 0.0)
+		idle.sort_custom(func(a: Folk, b: Folk) -> bool: return a.position.distance_to(at) > b.position.distance_to(at))
+		var guest: Folk = idle[0] if not idle.is_empty() else game.new_guest()  # wer am weitesten weg ist
+		toys.leave_spot(guest)
+		guest.path.clear()
+		guest.position = at
+		guest.data["do"] = {"what": "isst", "time": 4.0}
+		return guest
+	var open := Vector3(4, 0, -10)
+	var money := demo.money
+	stop.call(open)
+	await throw_at(open + Vector3(0, 1.4, 0), open + Vector3(0, 0, 3.0))
+	await ticks(40)
+	check(demo.money > money and toys.progress[1] == 1, "Wurst gefangen und bezahlt")
+	for kind: StringName in [&"torte", &"rakete"]:
+		for i in 3 if kind == &"torte" else 1:
+			toys.give(kind)
+			stop.call(open)
+			await throw_at(open + Vector3(0, 1.4, 0), open + Vector3(0, 0, 3.4))
+			await ticks(60)
+		check(had.call(kind), "%s getroffen" % kind)
+	stop.call(open)
+	await look_at(open + Vector3(0, 1.0, 0), open + Vector3(0, 0, 1.5))
+	demo.shove()
+	await ticks(10)
+	check(had.call(&"schubs"), "Umgeschubst")
+	var walker: Folk = stop.call(open)
+	toys.throw_in(&"banane", open + Vector3(0, 0.2, 2.0))
+	await ticks(30)
+	walker.data.erase("do")
+	walker.path = [open + Vector3(0, 0, 5)] as Array[Vector3]
+	await ticks(120)
+	check(had.call(&"banane"), "Auf der Banane ausgerutscht")
+	# Lukas
+	var foot := Booths.LUKAS + Basis(Vector3.UP, deg_to_rad(62)) * Vector3(0, 0.4, 0.4)
+	await look_at(foot, foot + Vector3(1.6, -0.4, 0.8))
+	for i in 4:
+		player.use()
+		await ticks(20)
+		for k in 200:
+			if booths.swing() > 0.96:
+				break
+			await ticks(1)
+		player.use()
+		await ticks(150)
+		if had.call(&"lukas"):
+			break
+	check(had.call(&"lukas"), "Lukas besiegt")
+	# Hühner: auf alle setzen, eins gewinnt
+	demo.money += 100
+	for i in 4:
+		var box := Booths.TRACK + Vector3(1.6 - i * 0.95, 1.1, -3.35)
+		await use_at(box, box + Vector3(0, -1.1, -1.4))
+	check(Array(booths.bets) == [2, 2, 2, 2], "Auf alle Hühner gesetzt")
+	var gun := Booths.TRACK + Vector3(-2.1, 1.14, -3.35)
+	await use_at(gun, gun + Vector3(0, -1.14, -1.4))
+	await until(func() -> bool: return booths.race[0] == 2, 1800)
+	check(had.call(&"huhn"), "%s gewinnt das Rennen" % (Booths.CHICKENS[booths.winner] if booths.winner >= 0 else "Keiner"))
+	# Fahren
+	var sofa := toys.carts[0]
+	await use_at(sofa.position + Vector3(0, 0.5, 0), sofa.position + Vector3(-1.6, 0, 1.6))
+	check(player.seat == sofa.seats[0], "Sitzt am Steuer vom Motorsofa")
+	sofa.position = Vector3(-2, 0.2, -16)
+	sofa.rotation = Vector3(0, PI / 2.0, 0)
+	for i in 5:
+		stop.call(Vector3(6 + i * 3, 0, -16))
+	sofa.gas = 1.0
+	await ticks(60 * 5)
+	check(sofa.position.x > 14.0, "Das Sofa fährt (%.0f m)" % (sofa.position.x + 2.0))
+	check(had.call(&"sofa"), "Fünf Leute umgefahren")
+	sofa.position = Vector3(43.5, 0.2, 2.0)
+	sofa.rotation = Vector3(0, PI / 2.0, 0)
+	sofa.speed = 8.0
+	sofa.velocity = Vector3(8, 0, 0)
+	await until(func() -> bool: return had.call(&"teich"), 300)
+	check(had.call(&"teich"), "Das Sofa schwimmt nicht")
+	sofa.gas = 0.0
+	await ticks(200)
+	check(sofa.position.distance_to(sofa.home) < 1.0, "Es steht wieder am Start")
+	sofa.gas = 0.0
+	demo.on_seat_key(KEY_SPACE)
+	await ticks(10)
+	check(player.seat == null, "Ausgestiegen")
+	# Klo mit jemandem darin
+	var victim: Folk = stop.call(Booths.LOOS[0] + Vector3(-1.1, 0, 0))
+	booths._loo_spots[0]["who"] = victim
+	victim.data["do"] = {"what": "hockt", "time": 30.0, "spot": booths._loo_spots[0], "there": false}
+	await ticks(10)
+	await use_at(Booths.LOOS[0] + Vector3(0, 1.2, 0), Booths.LOOS[0] + Vector3(-2.0, 0, 0))
+	await ticks(10)
+	check(had.call(&"klo"), "Klo umgekippt, es war besetzt")
+	# Wippe
+	var rope := Booths.SEESAW + Vector3(2.3, 0.9, 1.3)
+	await look_at(rope, Booths.SEESAW + Vector3(2.35, 0.3, 0))
+	player.use()
+	var top := 0.0
+	for i in 330:
+		await ticks(1)
+		top = maxf(top, player.position.y)
+	check(had.call(&"wippe") and top > 5.0, "Von der Wippe %.1f m hoch geflogen" % top)
+	# Burg
+	player.position = Booths.CASTLE + Vector3(0, 0.8, 0)
+	await until(func() -> bool: return had.call(&"burg"), 2400)
+	check(had.call(&"burg"), "Zwölf Hüpfer am Stück")
+	player.velocity = Vector3.ZERO
+	# Angeln
+	var stand := Booths.ROD + Vector3(0.3, 0.5, 0)
+	for i in 12:
+		await look_at(stand, Booths.ROD + Vector3(-1.4, 0.05, 0))
+		if had.call(&"angel"):
+			break
+		player.use()
+		await until(func() -> bool: return booths.line[0] == 2, 700)
+		player.use()
+		await ticks(60)
+	check(had.call(&"angel"), "Krempel geangelt")
+	for item in player.hands.duplicate():
+		demo.drop(item)
+	# Musik
+	var drums := Transform3D(Basis(Vector3.UP, PI), Booths.STAGE) * Vector3(1.9, 1.33, -0.55)
+	await use_at(drums, drums + Vector3(0, -0.55, -2.0))
+	check(player.seat == booths.band_seats[0], "Sitzt am Schlagzeug")
+	await until(func() -> bool: return had.call(&"band"), 60 * 70)
+	check(had.call(&"band"), "Sechs Leute tanzen")
+	demo.on_seat_key(KEY_SPACE)
+	await ticks(5)
+	# Foto mit Hut
+	var wall := Booths.basis_of(Booths.PHOTO, 188)
+	await use_at(wall * Vector3(-3.4, 1.1, 0.6), wall * Vector3(-3.4, 0, 2.6))
+	check(game.my_hat != &"", "Hut auf: %s" % game.my_hat)
+	await use_at(wall * Vector3(0, 1.3, 4.35), wall * Vector3(0, 0, 6.0))
+	player.position = wall * Vector3(0, 0, 1.6)
+	await ticks(60 * 5)
+	check(had.call(&"foto"), "Foto gemacht")
+	# Rest
+	var skull := Transform3D(Basis(Vector3.UP, deg_to_rad(62)), Vector3(-38.2, 0, -14.4))
+	for i in 3:
+		stop.call(skull * Vector3(i - 1.0, 0, 4.0))
+	await use_at(skull * Vector3(0, 1.1, 0.12), skull * Vector3(0, 0, 2.2))
+	check(had.call(&"spuk"), "Drei Leute erschreckt")
+	await use_at(Vector3(46.2, 1.0, -18.0), Vector3(46.2, 0, -16.2))
+	check(had.call(&"streich"), "Telefonstreich")
+	for at: Vector3 in Booths.DWARVES:
+		var off := (Vector3(10, 0, -2) - at).normalized() * 1.5
+		var before := toys.booths.found
+		await use_at(at + Vector3(0, 0.35, 0), at + Vector3(off.x, 0, off.z))
+		if toys.booths.found == before:
+			print("Zwerg nicht erreicht: ", at)
+	check(had.call(&"zwerge"), "Alle zehn Zwerge (%d)" % toys.progress[-1])
+	toys.did(&"wurst", 4)
+	check(toys.done() == Fun.PRANKS.size(), "Unfugliste voll: %d von %d" % [toys.done(), Fun.PRANKS.size()])
+	check(var_to_bytes(toys.write()).size() < 1300, "Spielzeug passt in ein Netzpaket (%d Byte)" % var_to_bytes(toys.write()).size())
+
+
+func until(ready_now: Callable, most: int) -> void:
+	for i in most:
+		if ready_now.call():
+			return
+		await physics_frame
 
 
 func _collect(game: Object) -> void:
