@@ -9,13 +9,14 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Test (gut 1 Minute): `godot --headless --script res://tests/run_tests.gd`, nur einzelne mit `-- --nur=winder,boni`
 - Wandertest der Gäste (kein Fenster, unter einer halben Minute): `godot --headless --script res://tests/roam_test.gd`
 - Balance-Zahlen (Zeit bis zur ersten Abfahrt, bis zum Vollausbau, Ertrag pro Fahrt): `godot --headless --script res://tools/bilanz.gd`, nur der Weg durch die Raten mit `-- --nur-schulden`, nur die Vorräte mit `-- --nur-vorrat`
+- Gewinnchancen prüfen, je Zeile eine Million Runden an Automat, Roulette und Koffern, mit ± (rund 3 Minuten): `godot --headless --script res://tools/dauerlauf.gd`, schneller mit `-- --nur=roulette --millionen=0.1`, Werte für `SlotOdds` mit `-- --messwerte --millionen=20`
 - Spieltest (öffnet ein Fenster, klickt sich von der Geschichte bis zum Ende der ersten Fahrt): `godot --script res://tests/play_test.gd`, Bilder dazu mit `-- --bilder=ORDNER`, nur ein Teil mit `--nur-waggon`, `--nur-kurt` oder `--nur-koffer`
 - Bilder aller Tafeln, in etwa einer Minute: `godot --script res://tools/tafeln.gd -- --bilder=ORDNER --nur=bar,menue`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
 - Schräglage (Fahrt zum Selbstfahren, allein bis zu viert): Doppelklick auf `SCHRAEGLAGE.cmd` oder im Menü des Spiels, sonst `godot --path . res://schraeglage/main.tscn` (Parameter: `schraeglage/main.gd`). Test in etwa einer Minute, startet einen zweiten Godot: `godot --headless --script res://tests/schraeglage_test.gd`, Balance mit Rechnerspielern: `godot --headless --fixed-fps 60 --script res://tools/schraeglage_bots.gd -- --leute=3 --start=1`
 - Laufendes Spiel bedienen (nur Linux, für Agenten): `uv run tools/godot_ai.py start`, dann `ruf project_run`, `ruf editor_screenshot '{"source":"game"}' --bild=/tmp/bild.png`, `ruf logs_read`, `ruf game_manage` (Klicks, Tasten, Profiler), am Ende `stop`. Läuft in einer Kopie, das Addon godot-ai nie ins Repo legen, es schreibt sich in `project.godot`. Millisekunden aus der Cloud sagen nichts über einen PC
 - Export: `godot --headless --export-release "Windows" build/windows/wound-up-express.exe` (Ordner muss existieren)
-- Messen (Windows, nur Release-Export): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
+- Messen (Windows, nur Release-Export: Startzeit, CPU, RAM, GPU, Ruckler): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
 - Nach frischem Klon oder neuem `class_name` einmal: `godot --headless --import`
 
 Tasten: WASD oder Klick laufen, 1 bis 9 und 0 (der zehnte) zum Platz, Esc Menü, Leertaste Hauptaktion am Platz, Mausrad Zoom, Tab groß/klein, T Vordergrund an/aus, M minimieren, kleines Fenster mit der Maus ziehen.

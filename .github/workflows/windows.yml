@@ -12,7 +12,7 @@ permissions:
 jobs:
   spielen:
     runs-on: windows-latest
-    timeout-minutes: 22
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
       - name: Frisch geholt starten
@@ -35,6 +35,13 @@ jobs:
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --headless --script res://tests/run_tests.gd
           exit $LASTEXITCODE
+      - name: Dauerlauf der Gewinnchancen, nur kurz
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --headless --script res://tools/dauerlauf.gd -- --millionen=0.005
+          exit $LASTEXITCODE
       - name: Gäste wandern und einkaufen lassen
         shell: pwsh
         timeout-minutes: 4
@@ -44,7 +51,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Anfang durchspielen, von der Geschichte bis zum Ende der ersten Fahrt
         shell: pwsh
-        timeout-minutes: 8  # ohne Grafikkarte, gemessen 3 bis 5 Minuten
+        timeout-minutes: 12  # ohne Grafikkarte, gemessen 3 bis 7,5 Minuten
         run: |
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --path . --script res://tests/play_test.gd -- --ohne-kurt
@@ -58,7 +65,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Schuldschein, Hausvorteil und Kofferauktion
         shell: pwsh
-        timeout-minutes: 4
+        timeout-minutes: 6  # gemessen bis 3 Minuten
         run: |
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --path . --script res://tests/play_test.gd -- --nur-koffer

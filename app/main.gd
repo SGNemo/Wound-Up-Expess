@@ -24,6 +24,7 @@ var _session_start_usec := 0
 var _saved_revision := 0
 var _next_save_usec := 0
 var _physics_ticks := 0
+var _pacing := Pacing.new()
 
 @onready var window_states: WindowStates = $WindowStates
 
@@ -96,11 +97,14 @@ func _process(delta: float) -> void:
 		_session_start_usec = ticks
 		_physics_ticks = 0
 		return
+	if _options.duration > 0.0:
+		_pacing.tick(ticks)
 	var seconds := (ticks - _session_start_usec) / 1_000_000.0
 	if _options.screenshot != "" and seconds >= LaunchOptions.SCREENSHOT_SECONDS:
 		_save_screenshot(_options.screenshot)
 		_options.screenshot = ""
 	if _options.duration > 0.0 and seconds >= _options.duration:
+		print(_pacing.summary())
 		_print_summary(seconds)
 		get_tree().quit()
 
