@@ -12,6 +12,7 @@ Idle-Spiel in Godot 4.8 (GDScript, Windows): ein Blechzug fährt durch ein Haus.
 - Bilder aller Tafeln, in etwa einer Minute: `godot --script res://tools/tafeln.gd -- --bilder=ORDNER --nur=bar,menue`
 - Fenstertest (öffnet ein Fenster): `godot --script res://tests/window_test.gd`
 - Spaßtest „Schräglage“ (eigenes kleines Projekt in `prototyp/schraeglage`, teilt nichts mit dem Spiel): Doppelklick auf `SCHRAEGLAGE.cmd`, Test `godot --headless --path prototyp/schraeglage --script res://test.gd`, Zahlen einstellen mit `godot --headless --fixed-fps 60 --path prototyp/schraeglage -- --bot=gut|wild|gut2 --start=1`
+- Laufendes Spiel bedienen (nur Linux, für Agenten): `uv run tools/godot_ai.py start`, dann `ruf project_run`, `ruf editor_screenshot '{"source":"game"}' --bild=/tmp/bild.png`, `ruf logs_read`, `ruf game_manage` (Klicks, Tasten, Profiler), am Ende `stop`. Läuft in einer Kopie, das Addon godot-ai nie ins Repo legen, es schreibt sich in `project.godot`. Millisekunden aus der Cloud sagen nichts über einen PC
 - Export: `godot --headless --export-release "Windows" build/windows/wound-up-express.exe` (Ordner muss existieren)
 - Messen (Windows, nur Release-Export): `.\tools\messen.ps1 -Ablauf vergleich` / `-Ablauf zustaende`
 - Nach frischem Klon oder neuem `class_name` einmal: `godot --headless --import`
