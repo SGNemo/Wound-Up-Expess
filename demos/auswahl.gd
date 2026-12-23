@@ -1,8 +1,10 @@
 extends Node
 ## Auswahl der Demos. Startparameter hinter "--":
-## --demo=keller|zug|jahrmarkt|automat (Jahrmarkt auch mit --gastgeber oder --beitreten=ADRESSE), --bild=PFAD, --nach=SEKUNDEN, --blick=x,y,z,yaw,pitch, --pose, --ohne-anzeige
+## --demo=figuren|keller|zug|jahrmarkt|automat (Jahrmarkt auch mit --gastgeber oder --beitreten=ADRESSE), --bild=PFAD, --nach=SEKUNDEN, --blick=x,y,z,yaw,pitch, --pose, --ohne-anzeige
 
 const DEMOS: Array[Dictionary] = [
+	{"id": "figuren", "script": "res://figuren/zimmer.gd", "title": "Zottel", "color": Color(0.95, 0.72, 0.42),
+		"text": "Noch kein Spiel, nur die Figuren.\nLaufen, schubsen, hinfallen\nund ihnen in die Augen schauen.\nNeu"},
 	{"id": "keller", "script": "res://keller.gd", "title": "Kellercasino", "color": Color(1.0, 0.3, 0.45),
 		"text": "Unter der Autowerkstatt.\nAutomaten aufstellen, Münzen\nper Band in den Tresor.\nWenn die Polizei kommt: Hebel!"},
 	{"id": "zug", "script": "res://zug.gd", "title": "Schrottzug", "color": Color(1.0, 0.62, 0.2),
@@ -53,16 +55,16 @@ func _cards() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 22)
 	middle.add_child(column)
-	var head := Hud.text("Vier Richtungen, welche fühlt sich gut an?", 38)
+	var head := Hud.text("Erst die Figuren, dann das Spiel", 38)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(head)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 10)
 	column.add_child(row)
 	for entry in DEMOS:
 		var color: Color = entry["color"]
 		var card := Hud.button("", color, _lobby.bind(entry) if entry.has("coop") else start.bind(entry))
-		card.custom_minimum_size = Vector2(284, 372)
+		card.custom_minimum_size = Vector2(240, 350)
 		var inside := VBoxContainer.new()
 		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
 		inside.offset_left = 12
@@ -75,14 +77,14 @@ func _cards() -> void:
 		var path := "res://bilder/%s.webp" % entry["id"]
 		if ResourceLoader.exists(path):
 			picture.texture = load(path)
-		picture.custom_minimum_size = Vector2(260, 170)
+		picture.custom_minimum_size = Vector2(216, 146)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		picture.clip_contents = true
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inside.add_child(picture)
-		inside.add_child(Hud.text("%d  %s" % [DEMOS.find(entry) + 1, entry["title"]], 23, color))
-		inside.add_child(Hud.text(entry["text"], 17, Color(1, 1, 1, 0.85)))
+		inside.add_child(Hud.text("%d  %s" % [DEMOS.find(entry) + 1, entry["title"]], 21, color))
+		inside.add_child(Hud.text(entry["text"], 14, Color(1, 1, 1, 0.85)))
 		row.add_child(card)
 	var foot := Hud.text("Jede ist kurz, oben steht immer die nächste Aufgabe. Esc bringt dich hierher zurück.", 20, Color(1, 1, 1, 0.65))
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -96,7 +98,7 @@ func _cards() -> void:
 	_picture()
 	if "--lobby" in OS.get_cmdline_user_args() and not has_meta(&"gezeigt"):
 		set_meta(&"gezeigt", true)
-		_lobby(DEMOS[2])
+		_lobby(DEMOS[3])
 
 
 static var _news := ""  ## was beim letzten Coop schiefging
@@ -215,7 +217,9 @@ func _picture() -> void:
 		elif argument == "--pose" and get_child_count() > 0 and get_child(-1).has_method(&"pose"):
 			get_child(-1).call(&"pose")
 	if "--ohne-anzeige" in OS.get_cmdline_user_args():
-		(get_child(-1) as Demo).hud.visible = false
+		var shown_now := get_child(-1) as Demo
+		if shown_now != null:
+			shown_now.hud.visible = false
 	if view.size() == 5:
 		var demo := get_child(-1) as Demo
 		demo.player.position = Vector3(float(view[0]), float(view[1]), float(view[2]))
