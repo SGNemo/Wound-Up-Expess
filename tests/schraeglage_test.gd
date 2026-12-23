@@ -27,6 +27,7 @@ func _run() -> void:
 	await _test_keys()
 	await _test_rules()
 	_test_snapshot()
+	_test_sounds()
 	await _test_net()
 	print("Schräglage: %s" % ("alles in Ordnung" if _errors == 0 else "%d Fehler" % _errors))
 	quit(1 if _errors > 0 else 0)
@@ -160,6 +161,20 @@ func _test_rules() -> void:
 	_check(Perks.offer(mask, random, 5).is_empty(), "nach allen Verbesserungen gibt es noch eine")
 	_main.set_physics_process(true)
 	await process_frame
+
+
+## Jedes Ereignis mit Ton braucht einen Eintrag, jeder Eintrag eine Datei.
+func _test_sounds() -> void:
+	var heard: Dictionary = preload("res://schraeglage/sounds.gd").HEARD
+	var pattern := RegEx.create_from_string("&\"sound\", &\"(\\w+)\"")
+	var found := pattern.search_all(FileAccess.get_file_as_string("res://schraeglage/world.gd"))
+	_check(found.size() > 30, "keine Klänge gefunden")
+	for sound in found:
+		_check(heard.has(StringName(sound.get_string(1))), "Klang %s fehlt" % sound.get_string(1))
+	for what: StringName in heard:
+		for id: StringName in heard[what][0]:
+			_check(ResourceLoader.exists(Sound.FOLDER + id + ".wav"), "Datei %s fehlt" % id)
+			_check((load(Sound.FOLDER + id + ".wav") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s hört nie auf" % id)
 
 
 func _test_snapshot() -> void:
