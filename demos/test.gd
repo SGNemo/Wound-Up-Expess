@@ -234,6 +234,15 @@ func _zug_hand() -> void:
 		await _zug_grab(&"kohle")
 		await throw_at(Vector3(-1, 1.9, 0), Vector3(-2.9, 1.25, 0))
 		return
+	for crane: Factory.Piece in demo.factory.cells.values():  # im Gewühl verstellt
+		while crane.kind == &"kran" and crane.data["want"] != &"eisen":
+			demo.factory.kinds[&"kran"]["use"].call(crane)
+	var oven: Factory.Piece = demo.factory.cells[Vector2i(-5, 0)]
+	if oven.data["load"] >= 4 and not demo.factory.is_free(oven):  # Schrotthaufen vor dem Ofen: über Bord damit
+		for item in demo.items.duplicate():
+			if is_instance_valid(item) and item.kind != &"platte" and not item.held and not item.wild and item.position.distance_to(oven.position + Vector3(1, 1, 0)) < 1.6:
+				await take(item, Vector3(0.9, 0, 0))
+		await throw_at(Vector3(-4, 1.0, -9), Vector3(-4, 1.25, -1.3))
 	await _zug_grab(&"eisen")
 	await throw_at(Vector3(-5, 1.9, 0), Vector3(-6.6, 1.25, 0))
 	for item in demo.items.duplicate():

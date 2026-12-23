@@ -105,6 +105,13 @@ func _ready() -> void:
 	column.add_child(text("WASD laufen, Umschalt rennen, Leertaste springen\nE oder Linksklick greifen und benutzen, Rechtsklick werfen\nZifferntasten bauen, R oder Mausrad drehen, X abreißen\nF schubsen, U Unfugliste", 20))
 	column.add_child(button("Weiter", demo.accent, func() -> void: demo.pause(false)))
 	column.add_child(button("Von vorn", demo.accent, func() -> void: demo.again()))
+	if demo.quality != null:
+		var picture := button("", demo.accent, demo.quality.next)
+		var show_level := func() -> void: picture.text = demo.quality.label()
+		picture.pressed.connect(show_level)
+		_pause.visibility_changed.connect(show_level)
+		show_level.call()
+		column.add_child(picture)
 	column.add_child(button("Zur Auswahl", demo.accent, func() -> void: demo.leave()))
 	shade.visible = false
 	_pause.visible = false

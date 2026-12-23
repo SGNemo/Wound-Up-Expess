@@ -18,6 +18,7 @@ var paused := false
 var clock := 0.0
 var done := false
 var hud := Hud.new()
+var quality: Quality
 
 
 func _ready() -> void:
@@ -30,6 +31,9 @@ func _ready() -> void:
 	setup()
 	player.position = player.home
 	hud.demo = self
+	if DisplayServer.get_name() != "headless":
+		quality = Quality.new()
+		add_child(quality)
 	add_child(hud)
 	pause(false)
 	say("WASD laufen, E greifen, Rechtsklick werfen", 4.0)
