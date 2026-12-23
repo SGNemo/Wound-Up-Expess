@@ -359,8 +359,7 @@ func _play_alone(stage: Stage) -> void:
 	await _wait(0.3)
 	_check(_buttons("Weiterspielen").is_empty(), "Esc schließt das Menü nicht")
 	_press(KEY_1)
-	await _wait(3.0)
-	_check(stage.active != null and stage.active.title == "Automat", "Ziffer 1 führt nicht zum Automaten")
+	_check(await _until(func() -> bool: return stage.active != null and stage.active.title == "Automat", 15.0), "Ziffer 1 führt nicht zum Automaten")
 	_main._export("user://spieltest-kopie.json")
 	var copy := ModuleRegistry.create_simulation(1)
 	_check(SaveFile.read("user://spieltest-kopie.json", copy, 0.0) == SaveFile.Result.OK and copy.buttons == _sim.buttons, "Kopie des Spielstands stimmt nicht")
@@ -562,6 +561,16 @@ func _picture(label: String) -> void:
 
 func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
+
+
+## Wartet, bis etwas eingetreten ist. Für Wege, die auf einem langsamen Rechner länger dauern.
+func _until(condition: Callable, seconds: float) -> bool:
+	var limit := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not condition.call():
+		if Time.get_ticks_msec() > limit:
+			return false
+		await process_frame
+	return true
 
 
 func _check(condition: bool, message: String) -> void:

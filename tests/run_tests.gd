@@ -1507,18 +1507,34 @@ func _test_version_8() -> void:
 	_check(trip.trips_done == 3 and (loaded.get_module(&"pantry") as PantrySim).stock.size() == 3, "Fahrt geht nach dem Umrechnen nicht zu Ende")
 
 
+## Die Rechner bei GitHub sind verschieden schnell, fast um das Doppelte. Darum zählt nicht die Zeit
+## allein, sondern wie lang derselbe Rechner im selben Moment für diese feste Arbeit braucht.
+func _yardstick() -> float:
+	var started := Time.get_ticks_usec()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 1
+	var counts := {}
+	var row: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0]
+	for i in 200_000:
+		var roll := dice.randi_range(0, 7)
+		row[roll] += i % 7
+		counts[roll] = counts.get(roll, 0) + maxi(row[roll], 1)
+	return (Time.get_ticks_usec() - started) / 1000.0
+
+
 func _test_offline_month_is_fast() -> void:
-	for entry: Array in [["kleiner Zug", _rich(), 1000.0], ["voller Zug", _full_train(1), 1600.0]]:
+	for entry: Array in [["kleiner Zug", _rich(), 45.0], ["voller Zug", _full_train(1), 80.0]]:
 		var simulation: Simulation = entry[1]
 		# Der schnellste von acht Monaten zählt, sonst misst der Test fremde Programme mit.
 		var milliseconds := INF
+		var yardstick := INF
 		for i in 8:
+			yardstick = minf(yardstick, _yardstick())
 			var started := Time.get_ticks_usec()
 			_drive(simulation, 30 * 24 * 3)
 			milliseconds = minf(milliseconds, (Time.get_ticks_usec() - started) / 1000.0)
-		print("30 Tage Dauerfahrt, %s: %.0f ms, Spielstand %d Bytes" % [entry[0], milliseconds, _state(simulation).length()])
-		# Die Prüfrechner von GitHub sind verschieden schnell: derselbe Stand braucht 330 bis 710 ms.
-		_check(milliseconds < entry[2], "30 Tage dauern %.0f ms" % milliseconds)
+		print("30 Tage Dauerfahrt, %s: %.0f ms, das %.1f-fache vom Maßstab (%.0f ms), Spielstand %d Bytes" % [entry[0], milliseconds, milliseconds / yardstick, yardstick, _state(simulation).length()])
+		_check(milliseconds < entry[2] * yardstick, "30 Tage dauern %.0f ms, das %.1f-fache vom Maßstab" % [milliseconds, milliseconds / yardstick])
 
 
 ## Jeder Klang, den der Code nennt, muss in der Datei stecken, sonst bleibt er unbemerkt still.
