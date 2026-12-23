@@ -526,7 +526,13 @@ func _play_nachtzug() -> void:
 	check(game.fun.size() == 3 and demo.player.gravity < 5.0 and game.rides[0].levels == 5, "Unsinn an")
 	for i in 5:
 		game.set_level(game.rides[0], i + 1)
+	while game.coaster.running:
+		await ticks(20)
+	game.set_level(game.coaster_ride, 5)
+	await ticks(2)
+	game.coaster.go()
 	await ticks(400)
+	check(game.coaster.level == 5 and game.coaster.top_speed > 28.0, "Achterbahn auf Stufe 5: %d km/h" % int(game.coaster.top_speed * 3.6))
 	for i in 3:
 		await use_at(Vector3(22.2 + i * 1.5, 2.0, -28.4), Vector3(22.2 + i * 1.5, 1.25, -26.6))
 	check(game.fun.is_empty() and game.rides[0].level == 3, "Unsinn wieder aus")
