@@ -86,7 +86,7 @@ func _roam(back: bool) -> void:
 			var purchase := [one.guest, one.guest.treat_stop]
 			if one.guest.treat != &"" and one.guest.served and one.guest.treat_stop == trip.stop_index and not seen.has(purchase):
 				seen[purchase] = true
-				if one.treat == one.guest.treat and i * STEP < SECONDS - 90.0:
+				if one.treat == one.guest.treat and one.served and i * STEP < SECONDS - 90.0:
 					bought[one.guest] = one.guest.treat
 			if bought.has(one.guest) and one.figure.carry == bought[one.guest]:
 				bought.erase(one.guest)

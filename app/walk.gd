@@ -8,6 +8,7 @@ extends RefCounted
 const TURN := 5.0  ## Bogenmaß je Sekunde
 const ROOM := 1.25  ## ab hier weicht man aus
 const SHOULDERS := 0.62  ## so weit geht man seitlich aneinander vorbei
+const PATIENCE := 5.0  ## Sekunden, bis man nicht mehr ausweicht
 
 var figure: Figure
 var stops: Array[Stop] = []
@@ -20,6 +21,7 @@ var _pausing := 0.0
 var _acted := false
 var _beside: Figure  ## wem sie gerade ausweicht
 var _side := 1.0
+var _near_for := 0.0  ## Sekunden, die sie schon um den nächsten Punkt herumläuft
 
 
 func _init(who: Figure, places: Array[Vector3] = [], wait := 0.0) -> void:
@@ -58,7 +60,8 @@ func advance(delta: float, others: Array[Figure] = [], edge := Vector2(-INF, INF
 	var flat := Vector3(way.x, 0, way.z)
 	var dist := flat.length()
 	var halt := stops.size() == 1 or stop.seconds > 0.0
-	if dist < (0.015 if halt else 0.3) * size:
+	# Steht jemand mitten auf einem Wegpunkt, geht es gleich zum nächsten.
+	if dist < (0.015 if halt else 0.3) * size or not halt and dist < ROOM * size and _is_taken(stop.place, others, size):
 		_arrive(stop, halt)
 		return not stops.is_empty()
 
@@ -71,6 +74,10 @@ func advance(delta: float, others: Array[Figure] = [], edge := Vector2(-INF, INF
 	var want := flat / dist
 	if dist > 0.5 * size:
 		var press := _press(ahead, others, edge, size)
+		# Kommt man so nicht ans Ziel, drängelt man sich nach einer Weile vorbei.
+		_near_for += delta if dist < 1.6 * ROOM * size else 0.0
+		var patience := clampf((PATIENCE - _near_for) / 1.5, 0.0, 1.0)
+		press = Vector3(press.x * patience, press.y * patience, lerpf(1.0, press.z, patience))
 		want = (want + Vector3(press.x, 0, press.y)).normalized()
 		pace *= press.z
 	# Kurz vor dem Ziel geradewegs hin, sonst liefe man darum herum.
@@ -87,7 +94,13 @@ func advance(delta: float, others: Array[Figure] = [], edge := Vector2(-INF, INF
 	return true
 
 
+func _is_taken(place: Vector3, others: Array[Figure], size: float) -> bool:
+	return others.any(func(other: Figure) -> bool:
+		return other != figure and other.visible and other.get_parent() == figure.get_parent() and not other.is_walking() and other.position.distance_to(place) < SHOULDERS * size)
+
+
 func _arrive(stop: Stop, halt: bool) -> void:
+	_near_for = 0.0
 	if halt:
 		_speed = 0.0
 		_course = INF

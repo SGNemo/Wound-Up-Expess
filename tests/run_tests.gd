@@ -1185,6 +1185,24 @@ func _test_walks() -> void:
 				paces.append(figure.cruise())
 			figure.free()
 	_check(paces.max() - paces.min() > 0.15, "Alle gehen gleich schnell")
+
+	# Steht jemand genau auf einem Wegpunkt oder am Ziel, kreist man nicht endlos um ihn herum.
+	for type: StringName in [&"crow", &"pig", &"goat", &"fox", &"owl"]:
+		for blocked: Vector3 in [Vector3(0.6, 0, 1.15), Vector3(0.7, 0, 1.25), Vector3(5, 0, 1.15)]:
+			for from: Vector3 in [Vector3(0.35, 0, -0.3), Vector3(0.9, 0, 0.0), Vector3(-1.5, 0, 0.9)]:
+				stoker.position = blocked
+				var figure := Figure.new(type)
+				figure.position = from
+				figure.settle()
+				room.add_child(figure)
+				var walk := Walk.new(figure, [Vector3(0.6, 0, 1.15), Vector3(5, 0, 1.15)])
+				var others: Array[Figure] = [stoker]
+				var seconds := 0.0
+				while walk.advance(1.0 / 30.0, others, Vector2(0.45, 1.65)) and seconds < 40.0:
+					figure.advance(1.0 / 30.0)
+					seconds += 1.0 / 30.0
+				_check(seconds < 20.0, "%s kreist um den Heizer auf %s, von %s aus" % [type, blocked, from])
+				figure.free()
 	room.free()
 
 
