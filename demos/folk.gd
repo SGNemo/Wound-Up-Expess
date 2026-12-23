@@ -7,6 +7,7 @@ var pace := 2.0
 var arms_up := false
 var data := {}
 
+var _skull := Node3D.new()
 var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _body := Node3D.new()
@@ -15,6 +16,8 @@ var _beat := randf() * 6.0
 
 func _init(color: Color, hat := &"") -> void:
 	add_child(_body)
+	_body.add_child(_skull)
+	_skull.position.y = 1.2
 	var cloth := Kit.paint(color, 0.85)
 	var flesh := Kit.paint([Color(0.95, 0.76, 0.6), Color(0.72, 0.5, 0.36), Color(0.45, 0.3, 0.22), Color(0.98, 0.84, 0.72)][randi() % 4], 0.7)
 	var dark := Kit.paint(Color(0.07, 0.07, 0.09), 0.5)
@@ -22,11 +25,11 @@ func _init(color: Color, hat := &"") -> void:
 	trunk.radius = 0.27
 	trunk.height = 0.95
 	Kit.show(_body, trunk, Vector3(0, 0.8, 0), cloth)
-	Kit.ball(_body, 0.27, Vector3(0, 1.4, 0), flesh, Vector3(1, 1.05, 1))
-	Kit.ball(_body, 0.06, Vector3(0, 1.36, 0.27), flesh)
+	Kit.ball(_skull, 0.27, Vector3(0, 0.20, 0), flesh, Vector3(1, 1.05, 1))
+	Kit.ball(_skull, 0.06, Vector3(0, 0.16, 0.27), flesh)
 	for side: float in [-1.0, 1.0]:
-		Kit.ball(_body, 0.075, Vector3(side * 0.1, 1.46, 0.21), Kit.paint(Color.WHITE, 0.3))
-		Kit.ball(_body, 0.038, Vector3(side * 0.09, 1.46, 0.275), dark)
+		Kit.ball(_skull, 0.075, Vector3(side * 0.1, 0.26, 0.21), Kit.paint(Color.WHITE, 0.3))
+		Kit.ball(_skull, 0.038, Vector3(side * 0.09, 0.26, 0.275), dark)
 		var limb := CapsuleMesh.new()
 		limb.radius = 0.08
 		limb.height = 0.5
@@ -38,16 +41,20 @@ func _init(color: Color, hat := &"") -> void:
 			(_arms if part == 0 else _legs).append(joint)
 	match hat:
 		&"kappe":
-			Kit.tube(_body, 0.27, 0.13, Vector3(0, 1.62, 0), cloth, Vector3.ZERO, 0.24)
-			Kit.box(_body, Vector3(0.34, 0.03, 0.22), Vector3(0, 1.57, 0.27), dark)
+			Kit.tube(_skull, 0.27, 0.13, Vector3(0, 0.42, 0), cloth, Vector3.ZERO, 0.24)
+			Kit.box(_skull, Vector3(0.34, 0.03, 0.22), Vector3(0, 0.37, 0.27), dark)
 		&"zylinder":
-			Kit.tube(_body, 0.36, 0.03, Vector3(0, 1.6, 0), dark)
-			Kit.tube(_body, 0.22, 0.34, Vector3(0, 1.77, 0), dark)
+			Kit.tube(_skull, 0.36, 0.03, Vector3(0, 0.40, 0), dark)
+			Kit.tube(_skull, 0.22, 0.34, Vector3(0, 0.57, 0), dark)
 		&"muetze":
-			Kit.ball(_body, 0.28, Vector3(0, 1.52, -0.02), Kit.paint(color.lightened(0.3), 0.9), Vector3(1, 0.75, 1))
-			Kit.ball(_body, 0.07, Vector3(0, 1.76, 0), Kit.paint(Color.WHITE, 0.9))
+			Kit.ball(_skull, 0.28, Vector3(0, 0.32, -0.02), Kit.paint(color.lightened(0.3), 0.9), Vector3(1, 0.75, 1))
+			Kit.ball(_skull, 0.07, Vector3(0, 0.56, 0), Kit.paint(Color.WHITE, 0.9))
 		&"tolle":
-			Kit.ball(_body, 0.2, Vector3(0, 1.66, 0.06), dark, Vector3(1.1, 0.6, 1.3))
+			Kit.ball(_skull, 0.2, Vector3(0, 0.46, 0.06), dark, Vector3(1.1, 0.6, 1.3))
+
+
+func big_head(size: float) -> void:
+	_skull.scale = Vector3.ONE * size
 
 
 ## true, solange unterwegs.
