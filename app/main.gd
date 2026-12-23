@@ -6,6 +6,8 @@ const SAVE_INTERVAL_USEC := 5_000_000
 static var _imported := false  ## diese Szene wurde nach einem Import neu geladen
 
 var simulation := ModuleRegistry.create_simulation(randi())
+## Steht noch das Ladebild davor? Solange zählen Messläufe und das Startbild nicht mit.
+var loading := false
 ## Leer heißt: weder laden noch speichern.
 var save_path := "user://spielstand.json"
 
@@ -75,6 +77,10 @@ func _process(delta: float) -> void:
 			view.refresh(delta)
 		stage.refresh(delta)
 		hud.refresh(delta, simulation.buttons)
+	if loading:
+		_session_start_usec = ticks
+		_physics_ticks = 0
+		return
 	var seconds := (ticks - _session_start_usec) / 1_000_000.0
 	if _options.screenshot != "" and seconds >= LaunchOptions.SCREENSHOT_SECONDS:
 		_save_screenshot(_options.screenshot)

@@ -1,0 +1,68 @@
+extends CanvasLayer
+## Ladebild. Die Grafikkarte übersetzt jeden Shader erst beim ersten Zeichnen, das dauert auf
+## manchen Rechnern mehrere Sekunden. Darum kommt unter dem Ladebild je Bild nur ein Material dazu,
+## so bewegt sich der Balken, und das Fenster friert nicht am Stück ein.
+
+const MAIN := "res://app/main.tscn"
+
+var _bar := Hud.bar(420, 16)
+var _cover := ColorRect.new()
+var _groups: Array[Array] = []  ## je Material alles, was es trägt: [Knoten, Ebenen]
+var _step := 0
+var _steps := 1
+
+
+func _ready() -> void:
+	layer = 100
+	_cover.color = Color(0.055, 0.04, 0.03)
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_cover)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cover.add_child(middle)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 14)
+	middle.add_child(rows)
+	for line: Label in [Hud.label("Wound-Up Express", 44, Hud.GOLD, true), Hud.label("Der Kessel wird angeheizt …", 20, Hud.DIM)]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rows.add_child(line)
+	_bar.max_value = 1.0
+	rows.add_child(_bar)
+	# Erst muss das Ladebild wirklich zu sehen sein.
+	for i in 2:
+		await get_tree().process_frame
+	var main: Node = (load(MAIN) as PackedScene).instantiate()
+	main.loading = true
+	add_child(main)
+	_hold_back(main)
+	while not _groups.is_empty():
+		for held: Array in _groups.pop_front():
+			if is_instance_valid(held[0]):
+				held[0].layers = held[1]
+		_step += 1
+		_bar.value = float(_step) / _steps
+		await get_tree().process_frame
+	await get_tree().process_frame
+	_cover.queue_free()
+	main.loading = false
+
+
+## Hinter dem Ladebild soll niemand blind etwas auslösen.
+func _input(_event: InputEvent) -> void:
+	if is_instance_valid(_cover):
+		get_viewport().set_input_as_handled()
+
+
+## Ebene 0 zeichnet nichts und kommt der Sichtbarkeit nicht in die Quere, die gehört den Ansichten.
+func _hold_back(main: Node) -> void:
+	var by_material := {}
+	for node: GeometryInstance3D in main.find_children("*", "GeometryInstance3D", true, false):
+		var key: Variant = node.get_class()
+		if node.material_override != null:
+			key = node.material_override
+		elif node is MeshInstance3D and node.mesh != null and node.mesh.get_surface_count() > 0:
+			key = node.get_active_material(0)
+		by_material.get_or_add(key, []).append([node, node.layers])
+		node.layers = 0
+	_groups.assign(by_material.values())
+	_steps = _groups.size() + 1

@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Wound-Up Express"
-run/main_scene="res://app/main.tscn"
+run/main_scene="res://app/boot.tscn"
 config/features=PackedStringArray("4.8")
 run/max_fps=60
 run/flush_stdout_on_print=true
