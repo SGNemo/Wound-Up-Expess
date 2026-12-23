@@ -25,6 +25,7 @@ func _ready() -> void:
 	player.demo = self
 	add_child(factory)
 	add_child(player)
+	Kit.usables.clear()
 	setup()
 	player.position = player.home
 	hud.demo = self
@@ -57,7 +58,7 @@ func on_fall() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if paused:
+	if frozen():
 		return
 	clock += delta
 	factory.advance(delta)
@@ -89,6 +90,10 @@ func goal() -> String:
 func earn(amount: int, at := Vector3.INF) -> void:
 	money += amount
 	earned += amount
+	show_money(amount, at)
+
+
+func show_money(amount: int, at: Vector3) -> void:
 	if at != Vector3.INF:
 		var label := Kit.sign(self, "+" + unit % amount, at, 0.22, accent)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -117,8 +122,23 @@ func drop(item: Item) -> void:
 	item.queue_free()
 
 
+## Diese Sitze gibt es gleich nicht mehr.
+func clear_seats(seats: Array[Node3D]) -> void:
+	if player.seat in seats:
+		player.stand()
+
+
 func say(text: String, seconds := 3.0) -> void:
 	hud.say(text, seconds)
+
+
+## Im Coop erledigt der Gastgeber, was die Welt verändert. true heißt: schon weitergegeben.
+func elsewhere(_what: StringName, _target: Variant = null) -> bool:
+	return false
+
+
+func frozen() -> bool:
+	return paused
 
 
 func pause(on: bool) -> void:

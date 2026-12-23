@@ -5,6 +5,8 @@ extends Node3D
 var path: Array[Vector3] = []
 var pace := 2.0
 var arms_up := false
+var tint: Color
+var hat: StringName
 var data := {}
 
 var _skull := Node3D.new()
@@ -14,7 +16,9 @@ var _body := Node3D.new()
 var _beat := randf() * 6.0
 
 
-func _init(color: Color, hat := &"") -> void:
+func _init(color: Color, hat_worn := &"") -> void:
+	tint = color
+	hat = hat_worn
 	add_child(_body)
 	_body.add_child(_skull)
 	_skull.position.y = 1.2
@@ -80,6 +84,16 @@ func walk(delta: float) -> bool:
 		_legs[i].rotation.x = sin(_beat + PI * i) * 0.8
 		_arms[i].rotation.x = -2.8 if arms_up else -sin(_beat + PI * i) * 0.7
 	return true
+
+
+## Beine nach dem Weg bewegen, den jemand anderes vorgibt.
+func stride(delta: float, moved: float) -> void:
+	_beat += moved * 3.6 + delta
+	var swing := clampf(moved / maxf(delta, 0.001) / 4.0, 0.0, 1.0)
+	_body.position.y = absf(sin(_beat)) * 0.07 * swing
+	for i in 2:
+		_legs[i].rotation.x = sin(_beat + PI * i) * 0.8 * swing
+		_arms[i].rotation.x = lerp_angle(_arms[i].rotation.x, -2.8 if arms_up else -sin(_beat + PI * i) * 0.7 * swing, minf(delta * 12.0, 1.0))
 
 
 func face(target: Vector3) -> void:

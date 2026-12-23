@@ -1,13 +1,13 @@
 extends Node
 ## Auswahl der Demos. Startparameter hinter "--":
-## --demo=keller|zug|jahrmarkt|automat, --bild=PFAD, --nach=SEKUNDEN, --blick=x,y,z,yaw,pitch, --pose, --ohne-anzeige
+## --demo=keller|zug|jahrmarkt|automat (Jahrmarkt auch mit --gastgeber oder --beitreten=ADRESSE), --bild=PFAD, --nach=SEKUNDEN, --blick=x,y,z,yaw,pitch, --pose, --ohne-anzeige
 
 const DEMOS: Array[Dictionary] = [
 	{"id": "keller", "script": "res://keller.gd", "title": "Kellercasino", "color": Color(1.0, 0.3, 0.45),
 		"text": "Unter der Autowerkstatt.\nAutomaten aufstellen, Münzen\nper Band in den Tresor.\nWenn die Polizei kommt: Hebel!"},
 	{"id": "zug", "script": "res://zug.gd", "title": "Schrottzug", "color": Color(1.0, 0.62, 0.2),
 		"text": "Nur Zug, kein Glücksspiel.\nSchrott von der Strecke holen,\nverarbeiten, Wagen anhängen,\nund alles läuft im Fahren."},
-	{"id": "jahrmarkt", "script": "res://nachtzug.gd", "title": "Jahrmarkt per Zug", "color": Color(0.75, 0.45, 1.0),
+	{"id": "jahrmarkt", "script": "res://nachtzug.gd", "coop": true, "title": "Jahrmarkt per Zug", "color": Color(0.75, 0.45, 1.0),
 		"text": "Aus jedem Wagen klappt eine\nBahn, und du fährst alles selbst.\nIm Zelt läuft heimlich ein Casino.\nMorgens packst du ein, weiter."},
 	{"id": "automat", "script": "res://automat.gd", "title": "Im Automaten", "color": Color(0.3, 0.85, 1.0),
 		"text": "Du bist winzig und lebst in\neinem Snackautomaten.\nDraußen drückt ein Riese B2.\nLiefer, sonst tritt er dagegen."},
@@ -24,9 +24,25 @@ func _ready() -> void:
 	for entry in DEMOS:
 		if entry["id"] == wanted and not get_tree().root.has_meta(&"started"):
 			get_tree().root.set_meta(&"started", true)
+			if "--gastgeber" in OS.get_cmdline_user_args():
+				invite.call_deferred(entry)
+				return
+			for argument in OS.get_cmdline_user_args():
+				if argument.begins_with("--beitreten="):
+					join.call_deferred(entry, argument.trim_prefix("--beitreten="))
+					return
 			start.call_deferred(entry)
 			return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var old := get_tree().root.get_node_or_null(^"Coop") as Coop
+	if old != null:
+		old.quit()
+	_cards()
+
+
+func _cards() -> void:
+	for child in get_children():
+		child.queue_free()
 	var back := ColorRect.new()
 	back.color = Color(0.05, 0.05, 0.07)
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -45,7 +61,7 @@ func _ready() -> void:
 	column.add_child(row)
 	for entry in DEMOS:
 		var color: Color = entry["color"]
-		var card := Hud.button("", color, start.bind(entry))
+		var card := Hud.button("", color, _lobby.bind(entry) if entry.has("coop") else start.bind(entry))
 		card.custom_minimum_size = Vector2(284, 372)
 		var inside := VBoxContainer.new()
 		inside.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -74,7 +90,107 @@ func _ready() -> void:
 	var leave := Hud.button("Beenden", Color(0.6, 0.6, 0.7), get_tree().quit)
 	leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(leave)
+	if _news != "":
+		column.add_child(Hud.text(_news, 22, Color(1.0, 0.6, 0.5)))
+		_news = ""
 	_picture()
+	if "--lobby" in OS.get_cmdline_user_args() and not has_meta(&"gezeigt"):
+		set_meta(&"gezeigt", true)
+		_lobby(DEMOS[2])
+
+
+static var _news := ""  ## was beim letzten Coop schiefging
+
+
+## Allein, einladen oder mitspielen.
+func _lobby(entry: Dictionary) -> void:
+	for child in get_children():
+		child.queue_free()
+	var kept := ConfigFile.new()
+	kept.load("user://coop.cfg")
+	var color: Color = entry["color"]
+	var back := ColorRect.new()
+	back.color = Color(0.05, 0.05, 0.07)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	back.add_child(middle)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	column.custom_minimum_size.x = 560
+	middle.add_child(column)
+	column.add_child(Hud.text(entry["title"], 44, color))
+	column.add_child(Hud.text("Gemacht für 2 bis 4, jeder an seinem PC. Allein geht es auch.", 20, Color(1, 1, 1, 0.75)))
+	column.add_child(Hud.text("Dein Name", 20))
+	var name_field := _field(kept.get_value("coop", "name", ""), "Spieler")
+	column.add_child(name_field)
+	var keep := func(address: String) -> void:
+		kept.set_value("coop", "name", name_field.text)
+		if address != "":
+			kept.set_value("coop", "adresse", address)
+		kept.save("user://coop.cfg")
+	column.add_child(Hud.button("Allein losfahren", color, start.bind(entry)))
+	column.add_child(Hud.button("Freunde einladen", color, func() -> void:
+		keep.call("")
+		invite(entry, name_field.text)))
+	column.add_child(Hud.text("Adresse von deinem Freund (steht bei ihm oben links im Spiel)", 20))
+	var address_field := _field(kept.get_value("coop", "adresse", ""), "84.123.45.67")
+	column.add_child(address_field)
+	column.add_child(Hud.button("Mitspielen", color, func() -> void:
+		keep.call(address_field.text)
+		join(entry, address_field.text, name_field.text)))
+	column.add_child(Hud.button("Zurück", Color(0.6, 0.6, 0.7), _cards))
+	_picture()
+
+
+func _field(content: String, example: String) -> LineEdit:
+	var field := LineEdit.new()
+	field.text = content
+	field.placeholder_text = example
+	field.max_length = 60
+	field.add_theme_font_override("font", Kit.FONT)
+	field.add_theme_font_size_override("font_size", 24)
+	field.add_theme_stylebox_override("normal", Hud.plate(Color(0.12, 0.12, 0.16), Color(1, 1, 1, 0.25)))
+	return field
+
+
+func _coop(name_shown: String) -> Coop:
+	var coop := Coop.new()
+	coop.name = "Coop"
+	coop.my_name = name_shown.strip_edges() if name_shown.strip_edges() != "" else "Spieler"
+	get_tree().root.add_child(coop)
+	coop.failed.connect(_back_with)
+	return coop
+
+
+## Auch mitten im Spiel: zurück zur Auswahl und sagen, warum.
+static func _back_with(why: String) -> void:
+	_news = why
+	var tree := Engine.get_main_loop() as SceneTree
+	tree.paused = false
+	tree.change_scene_to_file("res://auswahl.tscn")
+
+
+func invite(entry: Dictionary, name_shown := "Gastgeber") -> void:
+	if _coop(name_shown).host():
+		start(entry)
+	else:
+		_back_with("Der Port %d ist schon belegt. Läuft das Spiel noch einmal?" % Net.PORT)
+
+
+func join(entry: Dictionary, address: String, name_shown := "Spieler") -> void:
+	var coop := _coop(name_shown)
+	coop.joined.connect(start.bind(entry))
+	if not coop.net.join(address):
+		_back_with("Diese Adresse verstehe ich nicht: %s" % address)
+		return
+	for child in get_children():
+		child.queue_free()
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(middle)
+	middle.add_child(Hud.text("Verbinde mit %s" % address, 30))
 
 
 func start(entry: Dictionary) -> void:

@@ -35,6 +35,11 @@ jobs:
         run: |
           call DEMOS.cmd -Warten -Argumente "--ende" < nul || exit /b 1
           for /r build\godot %%g in (*_console.exe) do "%%g" --headless --fixed-fps 60 --path demos --script res://test.gd || exit /b 1
+      - name: Jahrmarkt zu dritt übers Netz
+        shell: cmd
+        timeout-minutes: 4
+        run: |
+          for /r build\godot %%g in (*_console.exe) do "%%g" --headless --path demos --script res://coop_test.gd || exit /b 1
       - name: Regeltests
         shell: pwsh
         run: |

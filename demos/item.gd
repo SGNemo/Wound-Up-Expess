@@ -9,6 +9,7 @@ var held := false
 var wild := false  ## liegt noch draußen und wird von der Demo bewegt
 var offered := false  ## gehört schon zu einer Bestellung
 var title := ""
+var no := 0  ## Nummer im Coop
 
 
 func _init(what: StringName, radius: float, name_shown: String, worth := 1) -> void:
