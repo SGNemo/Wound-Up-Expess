@@ -410,7 +410,7 @@ class Board extends Control:
 				if overlay._route != null and absf(overlay._route.tilt(v[&"way"] + v[&"speed"] * 0.7, v[&"speed"])) > World.SLIDES - 1.0 and int(list[at + 11]) == 0:
 					text = "Umschalt: festhalten!"
 				elif text == "" and list[at + 8] > 0.0:
-					text = "%d Chips dabei, ab zur Kasse" % list[at + 8]
+					text = "%d %s dabei, ab zur Kasse" % [list[at + 8], "Chip" if list[at + 8] == 1 else "Chips"]
 				if main.mine.size() > 1:
 					text = text.replace("E:", "Enter:") if id == 2 else text
 				lines.append(text)

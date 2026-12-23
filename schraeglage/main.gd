@@ -245,6 +245,11 @@ func hello(version: int, title: String) -> void:
 	title = title.strip_edges().left(14)
 	if title == "":
 		title = "Freund"
+	var wanted := title
+	var number := 2
+	while roster.any(func(entry: Dictionary) -> bool: return entry["name"] == title):
+		title = "%s %d" % [wanted, number]
+		number += 1
 	var place: Dictionary = {}
 	for entry in roster:  # fährt der Zug schon, übernimmt er einen Kollegen vom Rechner
 		if entry["peer"] == 0:

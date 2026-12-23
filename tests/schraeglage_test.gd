@@ -185,6 +185,7 @@ func _test_net() -> void:
 			break
 		await _wait(0.1)
 	_check(_main.roster.size() == 2, "Freund kommt nicht an")
+	_check(_main.roster[0]["name"] != _main.roster[1]["name"], "zwei heißen gleich")
 	_main.start()
 	var world: World = _main.world
 	_check(world.crew().size() == 3 and world.crew()[1].bot == null and world.crew()[2].bot != null, "Mannschaft stimmt nicht")
