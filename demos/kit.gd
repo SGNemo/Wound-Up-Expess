@@ -84,6 +84,7 @@ static func puff(shining := false) -> StandardMaterial3D:
 		look.vertex_color_use_as_albedo = true
 		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		look.billboard_keep_scale = true  # sonst sieht man die Teilchen, die noch gar nicht fliegen, als schwarzen Fleck
 		look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		if shining:
 			look.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

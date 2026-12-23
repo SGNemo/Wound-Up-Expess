@@ -114,15 +114,15 @@ static func loco(parent: Node3D, wheels: Array[Node3D]) -> CPUParticles3D:
 		wheel(node, Vector3(8.2, 0.85, z), 0.45, wheels)
 	var smoke := CPUParticles3D.new()
 	smoke.position = Vector3(8.2, 4.8, 0)
-	smoke.amount = 70
+	smoke.amount = 110
 	smoke.lifetime = 3.2
 	smoke.direction = Vector3(-1, 1.1, 0)
 	smoke.spread = 14
 	smoke.gravity = Vector3(-1.5, 0.6, 0)
-	smoke.initial_velocity_min = 4.0
-	smoke.initial_velocity_max = 6.0
+	smoke.initial_velocity_min = 2.6
+	smoke.initial_velocity_max = 3.8
 	var puff := QuadMesh.new()
-	puff.size = Vector2(1.6, 1.6)
+	puff.size = Vector2(1.7, 1.7)
 	smoke.mesh = puff
 	var grow := Curve.new()
 	grow.add_point(Vector2(0, 0.35))
@@ -131,7 +131,7 @@ static func loco(parent: Node3D, wheels: Array[Node3D]) -> CPUParticles3D:
 	smoke.scale_amount_max = 2.2
 	smoke.scale_amount_min = 1.2
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.95, 0.8, 0.72, 0.75))
+	fade.set_color(0, Color(0.95, 0.82, 0.76, 0.42))
 	fade.set_color(1, Color(0.9, 0.85, 0.82, 0.0))
 	smoke.color_ramp = fade
 	smoke.material_override = Kit.puff()

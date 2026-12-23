@@ -738,6 +738,14 @@ func _cart_sofa() -> void:
 			mold.tube(0.2, 0.16, Vector3(x, 0.2, z), black, Vector3(0, 0, 90))
 			mold.tube(0.09, 0.18, Vector3(x, 0.2, z), Kit.paint(Color(0.9, 0.7, 0.2), 0.3, 0.7), Vector3(0, 0, 90))
 	mold.box(Vector3(0.7, 0.4, 0.4), Vector3(0, 0.5, -0.72), iron)  # Motor
+	for i in 5:  # Flammen auf der Rückseite, macht schneller
+		mold.box(Vector3(0.4, 0.5, 0.04), Vector3(-0.8 + i * 0.4, 0.78, -0.53), Looks.red if i % 2 == 0 else Looks.cream)
+		mold.tube(0.13, 0.45, Vector3(-0.8 + i * 0.4, 0.86, -0.555), Looks.gold, Vector3.ZERO, 0.0, 3)
+	mold.box(Vector3(2.04, 0.06, 0.08), Vector3(0, 1.04, -0.53), Looks.gold)
+	mold.box(Vector3(2.04, 0.06, 0.08), Vector3(0, 0.52, -0.53), Looks.gold)
+	for x: float in [-0.9, 0.9]:
+		mold.ball(0.08, Vector3(x, 0.38, -0.56), Kit.paint(Color(1.0, 0.12, 0.08), 0.3, 0.0, 4.0), Vector3(1.2, 1, 0.6), 10)
+	mold.box(Vector3(1.9, 0.03, 0.8), Vector3(0, 0.16, 0), Kit.paint(Color(0.2, 1.0, 0.9), 0.5, 0.0, 3.0))  # Unterbodenlicht
 	for i in 3:
 		mold.tube(0.07, 0.34, Vector3(-0.2 + i * 0.2, 0.82, -0.72), Kit.paint(Color(0.6, 0.6, 0.62), 0.25, 0.9))
 	mold.rod(Vector3(0.45, 0.5, -0.8), Vector3(0.85, 0.75, -1.05), 0.05, iron)
@@ -748,6 +756,8 @@ func _cart_sofa() -> void:
 	for x: float in [-0.85, 0.85]:
 		Kit.ball(body, 0.1, Vector3(x, 0.42, 0.52), Kit.paint(Color(1.0, 0.92, 0.7), 0.2, 0.0, 5.0), Vector3(1, 1, 0.5))
 	Kit.spot(body, Vector3(0, 0.6, 0.6), Vector3(0, 0.1, 6), Color(1.0, 0.92, 0.75), 4.0, 14.0, 32.0, false)
+	Kit.lamp(body, Vector3(0, 0.12, 0), Color(0.2, 1.0, 0.9), 1.6, 2.6)
+	Kit.lamp(body, Vector3(0, 1.5, -1.5), Color(1.0, 0.75, 0.5), 0.7, 2.6)
 	Kit.sign(body, "RUM 1", Vector3(0, 0.36, -0.94), 0.16, Color(1, 1, 0.9), Vector3(0, 180, 0))
 	sofa.exhaust(Vector3(0.85, 0.78, -1.1))
 	_add_cart(sofa)
