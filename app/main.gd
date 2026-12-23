@@ -1,6 +1,8 @@
 extends Node3D
 ## Verbindet Uhr, Simulation, Ansichten und Fensterzustand.
 
+signal progressed(done: float)  ## Aufbau hinter dem Ladebild, 1 heißt fertig
+
 const SAVE_INTERVAL_USEC := 5_000_000
 
 static var _imported := false  ## diese Szene wurde nach einem Import neu geladen
@@ -37,7 +39,16 @@ func _ready() -> void:
 		simulation.submit(&"trip", &"depart")
 	add_child(hud)
 	add_child(stage)
-	_views = ModuleRegistry.create_views(simulation, stage)
+	if loading:
+		set_process(false)  # erst rechnen und zeigen, wenn alle Ansichten stehen
+		hide()
+		_views = await ModuleRegistry.create_views(simulation, stage, func(done: float) -> void:
+			progressed.emit(done * 0.99)
+			await get_tree().process_frame)
+		show()
+		set_process(true)
+	else:
+		_views = await ModuleRegistry.create_views(simulation, stage)
 	for view in _views:
 		view.submitted.connect(simulation.submit)
 	stage.start()
@@ -65,6 +76,7 @@ func _ready() -> void:
 	window_states.start(_options.state)
 	_session_start_usec = Time.get_ticks_usec()
 	_start_usec = _session_start_usec - simulation.now_usec
+	progressed.emit(1.0)
 
 
 func _process(delta: float) -> void:
