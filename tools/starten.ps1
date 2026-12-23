@@ -52,6 +52,24 @@ function Lies-Stand {
     ($dateien | ForEach-Object { "$($_.FullName)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
 }
 
+# Ohne Fokus gibt Windows 11 einem Programm zeitweise nur noch einen Takt von rund 16 ms. Godots
+# Bildbegrenzung schläft in diesem Takt, die Bilder kommen dann mal nach 16, mal nach 31 ms, und das
+# Spiel ruckelt. Hier sagen wir Windows, dass der feine Takt für das Spiel immer gilt. Ältere
+# Windows kennen den Schalter nicht, dort bleibt alles beim Alten.
+function Halte-Takt($spiel) {
+    try {
+        $kernel = Add-Type -PassThru -Namespace WoundUp -Name Takt -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+public static extern bool SetProcessInformation(System.IntPtr process, int infoClass, uint[] info, int size);
+'@
+        # ProcessPowerThrottling = 4. Version 1, Schalter IGNORE_TIMER_RESOLUTION (4) selbst festlegen: aus (0).
+        if ($kernel::SetProcessInformation($spiel.Handle, 4, [uint32[]](1, 4, 0), 12)) { Write-Host 'Gleichmäßiger Takt: an' }
+        else { Write-Host 'Gleichmäßiger Takt: geht auf diesem Windows nicht' }
+    } catch {
+        Write-Host "Gleichmäßiger Takt: $($_.Exception.Message)"  # das Spiel läuft auch ohne
+    }
+}
+
 try {
     if (-not ((Test-Path -LiteralPath $godot) -and (Test-Path -LiteralPath $konsole))) { Hole-Godot }
 
@@ -75,8 +93,13 @@ try {
     if ($Schraeglage) { $liste += '--audio-driver', 'WASAPI', 'res://schraeglage/main.tscn' }
     if ($Argumente.Trim()) { $liste += '--', $Argumente.Trim() }
     Write-Host 'Los geht''s!'
-    $spiel = Start-Process -FilePath $godot -ArgumentList $liste -WorkingDirectory $wurzel -PassThru -Wait:$Warten
-    if ($Warten) { exit $spiel.ExitCode }
+    $spiel = Start-Process -FilePath $godot -ArgumentList $liste -WorkingDirectory $wurzel -PassThru
+    $null = $spiel.Handle  # sonst fehlt nachher der Rückgabewert
+    Halte-Takt $spiel
+    if ($Warten) {
+        $spiel.WaitForExit()
+        exit $spiel.ExitCode
+    }
 } catch {
     Write-Host ''
     Write-Host $_.Exception.Message -ForegroundColor Red
