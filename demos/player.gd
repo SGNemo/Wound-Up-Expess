@@ -231,6 +231,8 @@ func hint_of(body: Object) -> String:
 
 
 func use() -> void:
+	if (aim_item != null or aim_body != null) and demo.elsewhere(&"nehmen", aim_item if aim_item != null else aim_body):
+		return
 	if aim_item != null:
 		grab(aim_item)
 	elif aim_body != null:
@@ -264,7 +266,7 @@ func let_go(item: Item) -> void:
 
 
 func throw() -> void:
-	if hands.is_empty() or demo.paused:
+	if hands.is_empty() or demo.paused or demo.elsewhere(&"werfen"):
 		return
 	var item: Item = hands.pop_back()
 	item.held = false

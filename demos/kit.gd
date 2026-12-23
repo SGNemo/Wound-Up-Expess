@@ -161,7 +161,12 @@ static func block(parent: Node3D, size: Vector3, at: Vector3, material: Material
 
 
 ## Macht etwas mit E benutzbar. hint darf Text oder Funktion sein; leerer Text heißt: gerade nicht.
+## Alles Bedienbare in der Reihenfolge, in der es entsteht. Die ist auf allen Rechnern gleich.
+static var usables: Array[CollisionObject3D] = []
+
+
 static func usable(body: CollisionObject3D, hint: Variant, use: Callable) -> CollisionObject3D:
+	usables.append(body)
 	body.set_meta(&"hint", hint)
 	body.set_meta(&"use", use)
 	return body
@@ -242,7 +247,13 @@ static func world(parent: Node, sky_top: Color, horizon: Color, light: float, fo
 	return node
 
 
+## Im Coop hört der Gastgeber hier mit und Mitspieler lassen nur Eigenes durch. Rückgabe false heißt: nicht abspielen.
+static var gate: Callable
+
+
 static func noise(parent: Node, what: String, loud := 0.0, pitch := 1.0) -> void:
+	if gate.is_valid() and not gate.call(&"ton", [what, loud, pitch]):
+		return
 	var path := "res://sounds/%s.wav" % what
 	if not ResourceLoader.exists(path) or not parent.is_inside_tree():
 		return
@@ -274,6 +285,8 @@ static func hum(parent: Node3D, what: String, loud: float, reach := 0.0) -> Node
 
 
 static func pop(parent: Node3D, at: Vector3, color: Color, count := 14, force := 3.0) -> void:
+	if gate.is_valid() and not gate.call(&"funken", [at, color, count, force]):
+		return
 	var bits := CPUParticles3D.new()
 	bits.one_shot = true
 	bits.emitting = true

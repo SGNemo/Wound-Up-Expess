@@ -23,6 +23,7 @@ var spots: Array[Vector3] = []
 var ups: Array[Vector3] = []
 var fixed: Array[bool] = []  ## „oben“ steht fest (Looping)
 var bends: Array[Vector3] = []
+var recipe: Array = []  ## Ziele der Stücke, null ist ein Looping; daraus baut jeder Mitspieler dieselbe Bahn
 var pieces: Array[Dictionary] = []  ## je Stück: erste Probe, Kosten, Netz
 var closed := false
 var loops := 0
@@ -201,6 +202,8 @@ func price() -> int:
 
 
 func place() -> bool:
+	if demo.elsewhere(&"schiene", aim):
+		return false
 	if closed or _plan.is_empty():
 		return false
 	if demo.money < price():
@@ -208,6 +211,7 @@ func place() -> bool:
 		return false
 	demo.spend(price())
 	closed = closing
+	recipe.append(aim)
 	_add(_plan, [], price())
 	if closing:
 		_rate()
@@ -220,6 +224,8 @@ func place() -> bool:
 
 
 func looping() -> bool:
+	if demo.elsewhere(&"looping"):
+		return false
 	var cost := 45
 	if closed or demo.money < cost:
 		demo.say("Ein Looping kostet %d €" % cost)
@@ -238,6 +244,7 @@ func looping() -> bool:
 		var share := float(i + 1) / line.size()
 		above.append((middle + side * 2.2 * smoothstep(0.0, 1.0, share) - line[i]).normalized())
 	demo.spend(cost)
+	recipe.append(null)
 	_add(line, above, cost)
 	pieces[-1]["loop"] = true
 	loops += 1
@@ -261,8 +268,9 @@ func _add(line: Array, above: Array, cost: int) -> void:
 
 
 func undo() -> void:
-	if pieces.size() < 2:
+	if pieces.size() < 2 or demo.elsewhere(&"zurueck"):
 		return
+	recipe.pop_back()
 	var last: Dictionary = pieces.pop_back()
 	demo.money += last["cost"]
 	if last.has("loop"):
@@ -281,8 +289,7 @@ func undo() -> void:
 
 
 func _empty() -> void:
-	if demo.player.seat in seats:
-		demo.player.stand()
+	demo.clear_seats(seats)
 
 
 ## Krümmung und Schräglage ab einer Probe.
@@ -403,6 +410,23 @@ func _rails(line: Array, above: Array) -> ArrayMesh:
 		for side: float in [-0.62, 0.62]:
 			lights.append_from(ball, 0, frames[i] * Transform3D(Basis(), Vector3(side, -0.02, 0)))
 	return lights.commit(mesh)
+
+
+## Baut nach, was der Gastgeber gebaut hat.
+func follow(goal: Array) -> void:
+	var same := 0
+	while same < mini(goal.size(), recipe.size()) and is_same(goal[same], recipe[same]):
+		same += 1
+	while recipe.size() > same:
+		undo()
+	for i in range(same, goal.size()):
+		if goal[i] == null:
+			looping()
+		else:
+			plan(goal[i])
+			place()
+		if recipe.size() <= i:
+			return
 
 
 ## ---- Bauen aus der Ich-Perspektive ----

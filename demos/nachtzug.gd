@@ -31,6 +31,8 @@ class Cargo:
 	var reach := 4.0
 	var owned := false
 	var out := false
+	var up := false  ## steht oder klappt gerade auf
+	var spot := Vector3.ZERO
 	var busy := false
 	var slot := 0
 	var bundle: Node3D
@@ -59,6 +61,10 @@ var officer_in := 50.0
 var fooled := 0
 var caught := 0
 
+var coop: Coop
+var acting: Coop.Mate  ## für diesen Mitspieler rechnet der Gastgeber gerade
+var wheel_texts: Array[Label3D] = []
+
 var _scene: Node3D
 var _world: WorldEnvironment
 var _moon: DirectionalLight3D
@@ -85,6 +91,7 @@ var _safe_body: Node3D
 
 
 func setup() -> void:
+	coop = get_tree().root.get_node_or_null(^"Coop") as Coop
 	title = "Der Jahrmarkt kommt per Zug"
 	accent = Color(0.85, 0.6, 1.0)
 	money = 0
@@ -125,7 +132,8 @@ func setup() -> void:
 	for can in _cans:
 		can.freeze = true
 	_own(cargo[0])
-	_litter()
+	if not guest():
+		_litter()
 	_ring_look = Kit.paint(Color(0.5, 1.0, 0.7, 0.6), 0.5, 0.0, 1.5).duplicate()
 	_ring = Kit.ring(self, 0.95, 1.0, Vector3.ZERO, _ring_look)
 	_ring.visible = false
@@ -141,6 +149,272 @@ func setup() -> void:
 		["Neuer Ort, reichere Leute, strengere Polizei. Spar auf die Achterbahn und bau eine Runde.", func() -> bool: return coaster.closed],
 		[func() -> String: return "Zahl Frau Zange aus, dann gehört der Zug dir (noch %d €)" % debt, func() -> bool: return debt <= 0],
 	]
+
+
+## ---- Zu mehreren ----
+
+func guest() -> bool:
+	return coop != null and not coop.hosting
+
+
+func _ready() -> void:
+	super()
+	if coop != null:
+		coop.begin(self)
+
+
+## Führt etwas so aus, als säße der Mitspieler hier.
+func act_as(mate: Coop.Mate, what: Callable) -> void:
+	var own := [player, purse, _seat_ride, _scare]
+	player = mate.player
+	purse = mate.purse
+	_seat_ride = mate.seat_ride
+	_scare = mate.scare
+	acting = mate
+	what.call()
+	acting = null
+	mate.purse = purse
+	mate.seat_ride = _seat_ride
+	mate.scare = _scare
+	player = own[0]
+	purse = own[1]
+	_seat_ride = own[2]
+	_scare = own[3]
+
+
+func each_player(what: Callable) -> void:
+	what.call()
+	if coop != null and coop.hosting and acting == null:
+		for mate: Coop.Mate in coop.playing():
+			act_as(mate, what)
+
+
+func elsewhere(what: StringName, target: Variant = null) -> bool:
+	if not guest() or coop.applying:
+		return false
+	if what == &"nehmen":
+		if target is Item:
+			coop.ask(&"ding", target.no)
+		elif Coop.here(target):
+			return false
+		else:
+			coop.ask(&"griff", Kit.usables.find(target))
+	else:
+		coop.ask(what, target)
+	return true
+
+
+func frozen() -> bool:
+	return paused and coop == null
+
+
+func pause(on: bool) -> void:
+	super(on)
+	if coop != null:
+		get_tree().paused = false
+
+
+func again() -> void:
+	if coop == null:
+		super()
+
+
+func leave() -> void:
+	if coop != null:
+		coop.quit()
+	super()
+
+
+func say(text: String, seconds := 3.0) -> void:
+	if guest():
+		return
+	if acting != null:
+		coop.happened.rpc_id(acting.id, &"sagen", [text, seconds])
+		return
+	super(text, seconds)
+	if coop != null and coop.game != null:
+		coop.tell(&"sagen", [text, seconds])
+
+
+func show_money(amount: int, at: Vector3) -> void:
+	super(amount, at)
+	if coop != null and coop.hosting and at != Vector3.INF:
+		coop.tell(&"geld", [amount, at])
+
+
+func add_item(item: Item, at: Vector3) -> Item:
+	if not guest():
+		_numbers += 1
+		item.no = _numbers
+	return super(item, at)
+
+
+var _numbers := 0
+
+
+func make_item(kind: StringName) -> Item:
+	if kind != &"flasche":
+		return super(kind)
+	var item := Item.new(&"flasche", 0.13, "Pfandflasche")
+	var glass := Kit.paint(Color(0.25, 0.9, 0.45), 0.1, 0.1, 0.9)
+	Kit.tube(item, 0.09, 0.26, Vector3.ZERO, glass)
+	Kit.tube(item, 0.035, 0.16, Vector3(0, 0.2, 0), glass)
+	return item
+
+
+func taken(seat: Node3D) -> bool:
+	if coop != null and coop.playing().any(func(mate: Coop.Mate) -> bool: return mate.player.seat == seat):
+		return true
+	return super(seat)
+
+
+func anyone_in(ride: Ride) -> bool:
+	if coop != null and coop.playing().any(func(mate: Coop.Mate) -> bool: return mate.player.seat != null and mate.seat_ride == ride):
+		return true
+	return super(ride)
+
+
+func clear_seats(seats: Array[Node3D]) -> void:
+	each_player(func() -> void:
+		if player.seat in seats and not guest():
+			_leave_seat(Vector3.ZERO))
+
+
+func board(ride: Ride, by: Player) -> void:
+	super(ride, by)
+	if acting != null and by.seat != null:
+		acting.sits += 1
+
+
+func _leave_seat(push: Vector3) -> void:
+	super(push)
+	if acting != null:
+		coop.stood.rpc_id(acting.id, push, acting.sits)
+
+
+func sit_here(ride: Ride, seat: Node3D) -> void:
+	_seat_ride = ride
+	player.sit(seat)
+
+
+func leave_seat_here(push: Vector3) -> void:
+	_leave_seat(push)
+
+
+func values() -> Array:
+	return [money, earned, debt, capacity, blackout, night, dawn, next_place, halts, charge, bottles, banked, step, done, fooled]
+
+
+## Zieht beim Mitspieler alles nach, was beim Gastgeber gilt.
+func follow(state: Dictionary) -> void:
+	var before := next_place
+	var now: Array = state["werte"]
+	earned = now[1]
+	debt = now[2]
+	capacity = now[3]
+	blackout = now[4]
+	night = now[5]
+	dawn = now[6]
+	next_place = now[7]
+	halts = now[8]
+	charge = now[9]
+	bottles = now[10]
+	banked = now[11]
+	step = now[12]
+	done = now[13]
+	fooled = now[14]
+	if next_place != before:
+		(get_meta(&"write") as Callable).call()
+	for i in cargo.size():
+		var goal: Array = state["wagen"][i]
+		var piece := cargo[i]
+		if goal[0] and not piece.owned:
+			_own(piece, coop.got > 0)
+		while piece.grade < goal[2]:
+			_grade_up(piece)
+		if goal[1] != piece.up and not piece.busy:
+			if goal[1]:
+				unpack(piece, goal[3])
+			else:
+				pack(piece)
+	money = 1000000  # für die Strecke zahlt der Gastgeber
+	coaster.follow(state["strecke"])
+	money = now[0]
+	for i in rides.size():
+		var goal: Array = state["bahnen"][i]
+		var ride := rides[i]
+		ride.level = goal[0]
+		ride.box = goal[1]
+		ride.till_text.text = "%d €" % ride.box if ride.box > 0 else ""
+		ride.broken = goal[2]
+		ride.till_text.modulate = Color(1.0, 0.4, 0.3) if ride.broken else Color(0.6, 1.0, 0.7)
+		if cargo[_cargo_of(ride)].out:
+			ride.wired = goal[3]
+		var off: float = goal[4] - ride.turn
+		ride.turn = goal[4] if absf(off) > 1.0 else ride.turn + off * 0.15
+	var train: Array = state["zug"]
+	coaster.running = train[2]
+	coaster.speed = train[1]
+	coaster.head = train[0] if absf(train[0] - coaster.head) > 6.0 else lerpf(coaster.head, train[0], 0.25)
+	var places: Array = state["muenzen"]
+	while coins.size() > places.size():
+		(coins.pop_back()["node"] as Node3D).queue_free()
+	while coins.size() < places.size():
+		coins.append({"node": _coin()})
+	for i in places.size():
+		(coins[i]["node"] as Node3D).position = places[i]
+	for i in (state["dosen"] as Array).size():
+		_cans[i].freeze = true
+		_cans[i].global_transform = state["dosen"][i]
+	for i in wheel_texts.size():
+		wheel_texts[i].text = state["walzen"][i]
+	if state["tarnung"] != covered:
+		cover(state["tarnung"])
+	if state["quatsch"] != fun:
+		fun = state["quatsch"]
+		_apply_fun()
+	var trip: Array = state["fahrt"]
+	if trip[0]:
+		if not driving:
+			_roll()
+		if absf(travel - trip[1]) > 0.25:
+			travel = trip[1]
+			way = trip[2]
+	elif driving:
+		_arrive()
+	if not driving and place != state["ort"]:
+		_scene.queue_free()
+		place = state["ort"]
+		_scene = _dress(place)
+
+
+func _cargo_of(ride: Ride) -> int:
+	for i in cargo.size():
+		if cargo[i].ride == ride:
+			return i
+	return 0
+
+
+func _physics_process(delta: float) -> void:
+	if not guest():
+		super(delta)
+		return
+	clock += delta
+	if driving:
+		_drive(delta)
+	else:
+		_smoke.speed_scale = 0.3
+		_sky()
+		_aim_ring()
+	_ambient(delta)
+	if coaster.running:
+		coaster.head += coaster.speed * delta
+	coaster._place_cars()
+	_coaster_looks()
+	for ride in rides:
+		_show_ride(ride, delta)
+	for coin in coins:
+		(coin["node"] as Node3D).rotation.y += delta * 5.0
 
 
 ## ---- Welt ----
@@ -406,6 +680,11 @@ func upgrade(piece: Cargo) -> void:
 		say("Der Ausbau kostet %d €" % upgrade_cost(piece))
 		return
 	spend(upgrade_cost(piece))
+	_grade_up(piece)
+	_check_load()
+
+
+func _grade_up(piece: Cargo) -> void:
 	piece.grade += 1
 	piece.ride.worth = GRADES[piece.grade]
 	if piece.ride == rides[0] and piece.grade == 1:
@@ -414,7 +693,6 @@ func upgrade(piece: Cargo) -> void:
 	Kit.ball(piece.stars, 0.13, Vector3(0, 1.1 + piece.grade * 0.28, 0), Kit.paint(Color(1.0, 0.8, 0.3), 0.3, 0.3, 4.0))
 	Kit.noise(self, "swell_big", -2.0)
 	Kit.pop(self, piece.stars.global_position + Vector3.UP, Color(1, 0.8, 0.3), 40, 6.0)
-	_check_load()
 
 
 func pay_debt() -> void:
@@ -440,15 +718,19 @@ func nonsense(toy: StringName) -> void:
 		fun.erase(toy)
 	else:
 		fun[toy] = true
+	_apply_fun()
+	Kit.noise(self, "lever_throw", 2.0)
+	Kit.noise(self, "swell", 0.0)
+
+
+func _apply_fun() -> void:
 	gravity = 2.5 if fun.has(&"mond") else 13.0
 	player.gravity = 3.5 if fun.has(&"mond") else 14.0
-	for guest in guests:
-		guest.big_head(2.2 if fun.has(&"kopf") else 1.0)
+	for someone in guests:
+		someone.big_head(2.2 if fun.has(&"kopf") else 1.0)
 	for ride in rides:
 		ride.levels = 5 if fun.has(&"dreh") else 3
 		ride.level = mini(ride.level, ride.levels)
-	Kit.noise(self, "lever_throw", 2.0)
-	Kit.noise(self, "swell", 0.0)
 
 
 ## ---- Kleinvieh: Flaschen, Kurbel, Münzen ----
@@ -459,10 +741,7 @@ func _litter() -> void:
 
 
 func _bottle(at: Vector3) -> void:
-	var item := Item.new(&"flasche", 0.13, "Pfandflasche")
-	var glass := Kit.paint(Color(0.25, 0.9, 0.45), 0.1, 0.1, 0.9)
-	Kit.tube(item, 0.09, 0.26, Vector3.ZERO, glass)
-	Kit.tube(item, 0.035, 0.16, Vector3(0, 0.2, 0), glass)
+	var item := make_item(&"flasche")
 	add_item(item, at)
 	item.rotation_degrees = Vector3(90, randf() * 360.0, 0)
 
@@ -500,11 +779,28 @@ func _throw(guest: Folk, ride: Ride, speed: Vector3) -> void:
 		if piece.out:
 			best = maxf(best, piece.ride.price * piece.ride.worth)
 	for i in 1 + randi() % 3:
-		var node := Node3D.new()
-		add_child(node)
-		Kit.tube(node, 0.13, 0.04, Vector3.ZERO, Kit.paint(Color(1.0, 0.8, 0.25), 0.2, 0.8, 1.2), Vector3(90, 0, 0))
+		var node := _coin()
 		node.position = guest.position + Vector3(0, 1, 0)
 		coins.append({"node": node, "value": maxi(1, roundi(best * pay * 0.3)), "speed": speed * 0.6 + Vector3(randf_range(-3, 3), randf_range(0, 3), randf_range(-3, 3))})
+
+
+func _coin() -> Node3D:
+	var node := Node3D.new()
+	add_child(node)
+	Kit.tube(node, 0.13, 0.04, Vector3.ZERO, Kit.paint(Color(1.0, 0.8, 0.25), 0.2, 0.8, 1.2), Vector3(90, 0, 0))
+	return node
+
+
+func _pick_up() -> void:
+	if player.seat != null:
+		return
+	for coin: Dictionary in coins.duplicate():
+		var node: Node3D = coin["node"]
+		if node.position.distance_to(player.position + Vector3(0, 0.5, 0)) < 1.3:
+			purse += coin["value"]
+			Kit.noise(self, "muenze", -4.0, 1.2)
+			coins.erase(coin)
+			node.queue_free()
 
 
 func _coins(delta: float) -> void:
@@ -521,11 +817,6 @@ func _coins(delta: float) -> void:
 				node.position.y = 0.2
 				speed = Vector3(speed.x * 0.5, -speed.y * 0.4, speed.z * 0.5) if speed.y < -1.5 else Vector3.ZERO
 			coin["speed"] = speed
-		if player.seat == null and node.position.distance_to(player.position + Vector3(0, 0.5, 0)) < 1.3:
-			purse += coin["value"]
-			Kit.noise(self, "muenze", -4.0, 1.2)
-			coins.erase(coin)
-			node.queue_free()
 
 
 ## ---- Menschenkanone ----
@@ -558,6 +849,8 @@ func _bang() -> Vector3:
 
 
 func on_seat_key(code: Key) -> void:
+	if elsewhere(&"taste", code):
+		return
 	if _seat_ride == cannon and code in [KEY_SPACE, KEY_E]:
 		if not is_on(cannon):
 			_leave_seat(Vector3(0, 3, 0))
@@ -631,7 +924,7 @@ func _own(piece: Cargo, rolling := false) -> void:
 		else:
 			_placing = piece
 			player.tool = self
-			Kit.noise(self, "winding"), node)
+			Kit.noise(self, "winding"), node).set_meta(&"here", func() -> bool: return not piece.out)
 	if rolling:
 		var goal_x := node.position.x
 		node.position.x -= 60.0
@@ -673,7 +966,8 @@ func set_down() -> void:
 		return
 	var piece := _placing
 	stop_building()
-	unpack(piece, _spot)
+	if not elsewhere(&"stellen", [cargo.find(piece), _spot]):
+		unpack(piece, _spot)
 
 
 func fits(piece: Cargo, at: Vector3) -> bool:
@@ -721,6 +1015,8 @@ func _crate(piece: Cargo, from: Vector3, to: Vector3, then: Callable) -> void:
 
 func unpack(piece: Cargo, at: Vector3) -> void:
 	piece.busy = true
+	piece.up = true
+	piece.spot = at
 	piece.bundle.visible = false
 	piece.wall.disabled = true
 	piece.ride.position = at + Vector3(0, -60, 0)
@@ -741,7 +1037,7 @@ func unpack(piece: Cargo, at: Vector3) -> void:
 				for i in _cans.size():
 					_can_home[i] = at + _can_home[i] - _cans_at
 					_cans[i].global_transform = Transform3D(Basis(), _can_home[i])
-					_cans[i].freeze = false
+					_cans[i].freeze = guest()
 				_cans_at = at
 			Kit.noise(self, "swell_big", -4.0)
 			_check_load()))
@@ -758,8 +1054,10 @@ func _move_to(piece: Cargo, at: Vector3) -> void:
 
 func pack(piece: Cargo) -> void:
 	var ride := piece.ride
-	if player.seat != null and _seat_ride == ride:
-		_leave_seat(Vector3.ZERO)
+	piece.up = false
+	each_player(func() -> void:
+		if player.seat != null and _seat_ride == ride and not guest():
+			_leave_seat(Vector3.ZERO))
 	if ride == coaster_ride:
 		coaster.stop_building()
 		coaster.running = false
@@ -846,14 +1144,11 @@ func depart() -> void:
 	if not left.is_empty():
 		say("Noch nicht eingepackt: %s" % ", ".join(left.map(func(piece: Cargo) -> String: return piece.ride.title)), 4.0)
 		return
-	if purse > 0:
-		work(_safe_body, player)
-	driving = true
-	travel = 0.0
-	way = 0.0
-	_swapped = false
-	for guest in guests:
-		guest.queue_free()
+	each_player(func() -> void:
+		if purse > 0:
+			work(_safe_body, player))
+	for someone in guests:
+		someone.queue_free()
 	guests.clear()
 	if officer != null:
 		officer.queue_free()
@@ -864,13 +1159,21 @@ func depart() -> void:
 	for item: Item in items.duplicate():
 		if not item.held:
 			drop(item)
+	_roll()
+	say("Nächster Halt: %s" % PLACES[next_place]["title"], 4.0)
+
+
+func _roll() -> void:
+	driving = true
+	travel = 0.0
+	way = 0.0
+	_swapped = false
 	_tunnel.position = Vector3(FRONT + 60.0, 0, RAIL)
 	_tunnel.visible = true
 	Kit.noise(self, "whistle", 6.0, 0.8)
 	Kit.noise(self, "steam_burst", 2.0)
 	_rail.play()
 	_chuff.play()
-	say("Nächster Halt: %s" % PLACES[next_place]["title"], 4.0)
 
 
 func _drive(delta: float) -> void:
@@ -899,7 +1202,7 @@ func _drive(delta: float) -> void:
 	if player.position.z > FLANK + 0.3 or player.position.y < 0.6:  # wer abspringt, wird eingesammelt
 		player.position = Vector3(27.0, DECK + 0.1, RAIL)
 		player.velocity = Vector3.ZERO
-	if travel >= ACCELERATE + CRUISE + BRAKE:
+	if travel >= ACCELERATE + CRUISE + BRAKE and not guest():
 		_arrive()
 
 
@@ -909,6 +1212,8 @@ func _arrive() -> void:
 	_tunnel.visible = false
 	_rail.stop()
 	_chuff.stop()
+	if guest():
+		return
 	halts += 1
 	night = 0.0
 	dawn = false
@@ -962,6 +1267,7 @@ func _tent(at: Vector3) -> void:
 		Kit.box(body, Vector3(0.95, 0.3, 0.75), Vector3(0, 0.9, 0), Kit.paint(Color.from_hsv([0.95, 0.55, 0.12][i], 0.5, 1.0), 0.4, 0.0, 1.3))
 		Kit.box(body, Vector3(0.7, 0.45, 0.05), Vector3(0, 0.35, 0.35), Kit.paint(Color(0.95, 0.7, 0.3), 0.25, 0.9))
 		var wheels := Kit.sign(body, "7 7 7", Vector3(0, 0.35, 0.39), 0.24, Color(1, 0.95, 0.8), Vector3.ZERO, 1.5)
+		wheel_texts.append(wheels)
 		var data := {"busy": false}
 		Kit.usable(body, func() -> String: return "" if data["busy"] or covered else "selbst zocken (%d €)" % stake, func(_by: Player) -> void: _gamble(wheels, data, stake))
 		Kit.sign(body, "%d €" % stake, Vector3(0, -0.1, 0.38), 0.2, Color(1, 0.9, 0.6), Vector3.ZERO, 1.2)
@@ -1010,17 +1316,22 @@ func _gamble(wheels: Label3D, data: Dictionary, stake: int) -> void:
 			Kit.noise(self, "hammer", -10.0, 0.6))
 
 
+func make_officer() -> Folk:
+	officer = Folk.new(Color(0.1, 0.16, 0.4), &"kappe")
+	officer.scale = Vector3.ONE * 1.2
+	officer.pace = 2.6
+	add_child(officer)
+	officer.position = Vector3(0, 0, 20)
+	Kit.spot(officer, Vector3(0.3, 1.3, 0.4), Vector3(0.3, 0.2, 4), Color(0.95, 0.97, 1.0), 9.0, 11.0, 26.0)
+	return officer
+
+
 func _police(delta: float) -> void:
 	if officer == null:
 		if tent.out and night > 0.0 and not dawn:
 			officer_in -= delta
 			if officer_in <= 0.0:
-				officer = Folk.new(Color(0.1, 0.16, 0.4), &"kappe")
-				officer.scale = Vector3.ONE * 1.2
-				officer.pace = 2.6
-				add_child(officer)
-				officer.position = Vector3(0, 0, 20)
-				Kit.spot(officer, Vector3(0.3, 1.3, 0.4), Vector3(0.3, 0.2, 4), Color(0.95, 0.97, 1.0), 9.0, 11.0, 26.0)
+				make_officer()
 				var door := tent.ride.position + Vector3(0, 0, 4.6)
 				officer.path = [Vector3(0, 0, 14)] as Array[Vector3]
 				officer.path.append_array(_around(Vector3(0, 0, 14), door))
@@ -1091,7 +1402,24 @@ func _lines() -> String:
 		head = "Unterwegs   %d km/h" % int(speed_now() * 3.6)
 	if debt > 0:
 		head += "\nSchulden: %d €" % debt
+	if coop != null:
+		var others: Array = coop.mates.values().map(func(mate: Coop.Mate) -> String: return mate.name)
+		if coop.hosting and others.size() < Net.MOST - 1:
+			head += "\nFreunde: Karte 3, Mitspielen. " + coop.where
+		if not others.is_empty():
+			head += "\nDabei: " + ", ".join(others)
 	return head + "\n" + super()
+
+
+func _sky() -> void:
+	var light := smoothstep(NIGHT * 0.86, NIGHT * 1.0, night)
+	_moon.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.72, 0.5), light)
+	_moon.light_energy = lerpf(0.9, 2.6, light)
+
+
+## Die eigene Fahrt prüft der Gastgeber für jeden.
+func _seat_check(delta: float) -> void:
+	each_player(func() -> void: super._seat_check(delta))
 
 
 func tick(delta: float) -> void:
@@ -1104,11 +1432,10 @@ func tick(delta: float) -> void:
 			if night >= NIGHT:
 				dawn = true
 				say("Morgen. Die Leute gehen heim. Einpacken und weiter!", 6.0)
-		var light := smoothstep(NIGHT * 0.86, NIGHT * 1.0, night)
-		_moon.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.72, 0.5), light)
-		_moon.light_energy = lerpf(0.9, 2.6, light)
+		_sky()
 		_police(delta)
 		_coins(delta)
+		each_player(_pick_up)
 		if cargo[0].grade == 0:
 			charge = maxf(0.0, charge - delta)
 			rides[0].level = 1 + int(charge > 12.0) + int(charge > 20.0)
@@ -1128,6 +1455,8 @@ func pose() -> void:
 			_scene.queue_free()
 			_scene = _dress(place)
 	var spots: Array[Vector3] = [Vector3(16, 0, -12), Vector3(-4, 0, -11), Vector3(5, 0, -14), Vector3(27, 0, -12), Vector3(40, 0, -8), Vector3(-15, 0, -12), Vector3(-26, 0, -12)]
+	if guest():
+		return
 	while _for_sale() != null:
 		_own(_for_sale())
 	for piece in cargo:

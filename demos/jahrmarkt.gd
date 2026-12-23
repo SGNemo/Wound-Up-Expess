@@ -470,9 +470,18 @@ func _gate(ride: Ride, at: Vector3) -> void:
 	Kit.usable(post, func() -> String: return "mitfahren", func(by: Player) -> void: board(ride, by))
 
 
+## Sitzt hier schon ein Spieler?
+func taken(seat: Node3D) -> bool:
+	return player.seat == seat
+
+
+func anyone_in(ride: Ride) -> bool:
+	return player.seat != null and _seat_ride == ride
+
+
 func board(ride: Ride, by: Player) -> void:
 	for seat in ride.seats:
-		if not ride.riders.any(func(other: Folk) -> bool: return is_same(other.data["seat"], seat)):
+		if not taken(seat) and not ride.riders.any(func(other: Folk) -> bool: return is_same(other.data["seat"], seat)):
 			if ride == coaster_ride and coaster.running:
 				say("Der Zug ist unterwegs")
 				return
@@ -629,6 +638,7 @@ func _coaster(at: Vector3) -> void:
 	Kit.box(table, Vector3(1.1, 0.02, 0.55), Vector3(0, 0.47, 0), Kit.paint(Color(0.2, 0.4, 0.75), 0.8, 0.0, 0.3))
 	Kit.sign(table, "BAUTISCH", Vector3(0, 1.0, 0), 0.28, Color(0.6, 0.8, 1.0), Vector3.ZERO, 1.3).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	Kit.usable(table, func() -> String: return "Schienen legen", func(by: Player) -> void: coaster.start_building(by))
+	table.set_meta(&"here", func() -> bool: return true)
 	_board = Kit.sign(coaster_ride, "", Vector3(0, 5.0, 0), 0.6, Color(1, 0.75, 0.6), Vector3.ZERO, 1.3)
 	_board.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	var ring := Kit.ring(coaster_ride, 0.9, 1.05, Vector3(0, 1.0, 4.7), Kit.paint(Color(1.0, 0.8, 0.3), 0.3, 0.5, 1.5), Vector3(90, 0, 0))
@@ -641,7 +651,7 @@ func _coaster(at: Vector3) -> void:
 	_train_hum = Kit.hum(coaster.cars[0], "rail_fast", -4.0, 45.0) as AudioStreamPlayer3D
 
 
-func _drive_coaster(delta: float) -> void:
+func _coaster_looks() -> void:
 	coaster.level = coaster_ride.level
 	_track_glow.emission_energy_multiplier = 3.0 if is_on(coaster_ride) else 0.25
 	if coaster.running != _train_hum.playing:
@@ -650,8 +660,12 @@ func _drive_coaster(delta: float) -> void:
 		else:
 			_train_hum.stop()
 	_train_hum.pitch_scale = clampf(0.4 + coaster.speed / 18.0, 0.4, 1.9)
+
+
+func _drive_coaster(delta: float) -> void:
+	_coaster_looks()
 	if not coaster.running:
-		if is_on(coaster_ride) and (player.seat == null or _seat_ride != coaster_ride):
+		if is_on(coaster_ride) and not anyone_in(coaster_ride):
 			_wait -= delta
 			if _wait <= 0.0:
 				_wait = 7.0
@@ -711,6 +725,12 @@ func _candy(at: Vector3) -> void:
 		fluff.scale = Vector3(1, 0.8, 1) * (0.7 + 0.3 * absf(sin(ride.turn))) * (1.0 + 0.4 * (ride.level - 1))
 
 
+func make_item(_kind: StringName) -> Item:
+	var item := Item.new(&"ball", 0.12, "Ball")
+	Kit.ball(item, 0.13, Vector3.ZERO, Kit.paint(Color(0.9, 0.25, 0.2), 0.7))
+	return item
+
+
 func _tins(at: Vector3) -> void:
 	var ride := _ride("Dosenwerfen", at, 1, 3, Vector3(2.5, 0.65, 1.0), Color(1.0, 0.85, 0.35), 1)
 	_stall(ride, Color(0.95, 0.65, 0.15), "DOSENWERFEN")
@@ -718,8 +738,7 @@ func _tins(at: Vector3) -> void:
 	var basket := Kit.block(ride, Vector3(0.7, 0.35, 0.5), Vector3(-1.3, 1.17, 1.0), Kit.paint(Color(0.85, 0.3, 0.2), 0.7))
 	Kit.usable(basket, "drei Bälle nehmen", func(by: Player) -> void:
 		while by.hands.size() < by.capacity:
-			var item := Item.new(&"ball", 0.12, "Ball")
-			Kit.ball(item, 0.13, Vector3.ZERO, Kit.paint(Color(0.9, 0.25, 0.2), 0.7))
+			var item := make_item(&"ball")
 			add_item(item, by.camera.global_position)
 			by.grab(item))
 	for level in 3:
@@ -760,6 +779,34 @@ func _lines() -> String:
 	return lines
 
 
+## Licht und Musik nach dem Strom.
+func _ambient(delta: float) -> void:
+	_bulb_glow.emission_energy_multiplier = 0.0 if blackout else 3.0
+	if _gen_light != null:
+		_gen_light.light_energy = 0.3 if blackout else 2.0
+	if _motor != null:
+		_motor.stream_paused = blackout
+	_music.pitch_scale = move_toward(_music.pitch_scale, 0.05 if blackout else 1.0, delta * 1.5)  # läuft aus wie eine Platte
+	_music.stream_paused = _music.pitch_scale < 0.1
+
+
+func _show_ride(ride: Ride, delta: float) -> void:
+	var on := is_on(ride)
+	ride.pace = move_toward(ride.pace, PACES[ride.level - 1] if on else 0.0, delta * 1.2)
+	ride.turn += ride.pace * delta
+	ride.glow.emission_energy_multiplier = lerpf(ride.glow.emission_energy_multiplier, (2.2 + sin(clock * 6.0 * ride.level) * 0.8) if on else 0.0, delta * 6.0)
+	ride.light.light_energy = lerpf(ride.light.light_energy, 4.0 if on else 0.0, delta * 4.0)
+	var turning := ride.pace > 0.05 and ride != coaster_ride
+	if turning != ride.hum.playing:
+		if turning:
+			ride.hum.play()
+		else:
+			ride.hum.stop()
+	ride.hum.pitch_scale = clampf(0.35 + ride.pace * 0.3, 0.3, 1.6)
+	if ride != coaster_ride:
+		ride.move.call(delta)
+
+
 func tick(delta: float) -> void:
 	found = maxi(found, player.hands.filter(func(item: Item) -> bool: return item.kind == &"zahnrad").size())
 	var hand := player.camera.global_transform * Vector3(0.3, -0.5, -0.6)
@@ -769,35 +816,20 @@ func tick(delta: float) -> void:
 			var a := float(i) / _cable.size()
 			var b := float(i + 1) / _cable.size()
 			_lay(_cable[i], _source.lerp(hand, a) - Vector3(0, sin(a * PI) * 0.9, 0), _source.lerp(hand, b) - Vector3(0, sin(b * PI) * 0.9, 0))
-	_bulb_glow.emission_energy_multiplier = 0.0 if blackout else 3.0
-	if _gen_light != null:
-		_gen_light.light_energy = 0.3 if blackout else 2.0
-	if _motor != null:
-		_motor.stream_paused = blackout
-	_music.pitch_scale = move_toward(_music.pitch_scale, 0.05 if blackout else 1.0, delta * 1.5)  # läuft aus wie eine Platte
-	_music.stream_paused = _music.pitch_scale < 0.1
+	_ambient(delta)
 	if helper != null:
 		helper.advance(delta)
 	_drive_coaster(delta)
 	_seat_check(delta)
 	for ride in rides:
 		_wear(ride, delta)
-		var on := is_on(ride)
-		ride.pace = move_toward(ride.pace, PACES[ride.level - 1] if on else 0.0, delta * 1.2)
-		ride.turn += ride.pace * delta
-		ride.glow.emission_energy_multiplier = lerpf(ride.glow.emission_energy_multiplier, (2.2 + sin(clock * 6.0 * ride.level) * 0.8) if on else 0.0, delta * 6.0)
-		ride.light.light_energy = lerpf(ride.light.light_energy, 4.0 if on else 0.0, delta * 4.0)
-		var turning := ride.pace > 0.05 and ride != coaster_ride
-		if turning != ride.hum.playing:
-			if turning:
-				ride.hum.play()
-			else:
-				ride.hum.stop()
-		ride.hum.pitch_scale = clampf(0.35 + ride.pace * 0.3, 0.3, 1.6)
-		if ride != coaster_ride:
-			ride.move.call(delta)
+		_show_ride(ride, delta)
 	_visitors(delta)
 	_can_game(delta)
+	_fireworks(delta)
+
+
+func _fireworks(delta: float) -> void:
 	if done:
 		_rocket_in -= delta
 		if _rocket_in <= 0.0:
@@ -854,7 +886,7 @@ func _visitors(delta: float) -> void:
 			continue
 		if ride != null and guest.data.has("arrived"):
 			guest.data.erase("arrived")
-			var free: Array[Node3D] = ride.seats.filter(func(seat: Node3D) -> bool: return seat != player.seat and not ride.riders.any(func(other: Folk) -> bool: return is_same(other.data["seat"], seat)))
+			var free: Array[Node3D] = ride.seats.filter(func(seat: Node3D) -> bool: return not taken(seat) and not ride.riders.any(func(other: Folk) -> bool: return is_same(other.data["seat"], seat)))
 			if is_on(ride) and not free.is_empty() and not (ride == coaster_ride and coaster.running):
 				guest.data["seat"] = free.pick_random()
 				guest.data["time"] = randf_range(7.0, 11.0)
