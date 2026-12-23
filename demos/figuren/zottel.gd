@@ -5,6 +5,8 @@ extends Node3D
 const BONES: Array[StringName] = [&"hips", &"belly", &"chest", &"head", &"jaw",
 	&"arm_l", &"fore_l", &"hand_l", &"arm_r", &"fore_r", &"hand_r",
 	&"leg_l", &"shin_l", &"foot_l", &"leg_r", &"shin_r", &"foot_r", &"tuft", &"ear_l", &"ear_r"]
+const PARTS: Array[StringName] = [&"fell", &"ohren", &"haende"]  ## was man tauschen kann
+const EARS: Dictionary[String, float] = {"lulatsch": 0.09, "kugel": 0.17, "birne": 0.23, "schrank": 0.045}  ## Länge in Metern
 static var LAYERS := 20  ## Fellschichten, weniger = schneller
 
 static var _sheet: Dictionary = {}
@@ -13,6 +15,8 @@ static var _shades: Dictionary = {}
 
 var kind := ""
 var sheet: Dictionary
+var wears: Dictionary[StringName, String] = {}  ## Teil -> von wem es ist, "" = gerupft
+var swell: Dictionary[StringName, Vector2] = {&"ohren": Vector2(1, 0), &"haende": Vector2(1, 0)}  ## Größe gegenüber den eigenen, Tempo
 var skeleton := Skeleton3D.new()
 var body: MeshInstance3D
 var fur: ShaderMaterial
@@ -35,6 +39,8 @@ static func hue(a: Array) -> Color:
 
 func _init(which: String) -> void:
 	kind = which
+	for part in PARTS:
+		wears[part] = which
 	if _sheet.is_empty():
 		_sheet = JSON.parse_string(FileAccess.get_file_as_string("res://figuren/koerper.json"))
 	sheet = _sheet[which]
@@ -69,6 +75,41 @@ func _init(which: String) -> void:
 	tuft.position = joints["tuft"]
 	_face()
 	_hair()
+
+
+## Trägt ab jetzt Fell, Ohren oder Hände von jemand anderem. Fell von "" heißt: nackt.
+func wear(part: StringName, from: String) -> void:
+	wears[part] = from
+	if part != &"fell":
+		return
+	var other: Dictionary = _sheet[from if from != "" else kind]
+	var bare := hue(sheet["skin"]).lerp(Color(0.90, 0.62, 0.55), 0.5)
+	fur.set_shader_parameter("hair", other["fur"] if from != "" else 0.0012)
+	fur.set_shader_parameter("fur", hue(other["color"]) if from != "" else bare)
+	fur.set_shader_parameter("fur_light", hue(other["light"]) if from != "" else bare.lightened(0.12))
+	for lid in lids:
+		lid.set_shader_parameter("tone", hue(other["color"]).lerp(bare, 0.10) if from != "" else bare)
+
+
+static func swap(a: Zottel, b: Zottel, part: StringName) -> void:
+	var mine := a.wears[part]
+	a.wear(part, b.wears[part])
+	b.wear(part, mine)
+
+
+## So groß soll das Teil an diesem Körper sein. Unterschiede sind absichtlich übertrieben.
+func fit(part: StringName) -> float:
+	var from := wears[part]
+	if from == kind or from == "":
+		return 1.0
+	if part == &"ohren":
+		return clampf(EARS[from] / EARS[kind], 0.3, 3.2)
+	return clampf(pow(_palm(from) / _palm(kind), 1.7), 0.5, 2.6)
+
+
+static func _palm(which: String) -> float:
+	var at: Dictionary = _sheet[which]["joints"]
+	return v3(at["tip"]).distance_to(v3(at["wrist"]))
 
 
 ## Ruhelage jedes Knochens: nur ein Ort, keine Drehung. Alle liegen flach nebeneinander, die Puppe setzt sie einzeln.
