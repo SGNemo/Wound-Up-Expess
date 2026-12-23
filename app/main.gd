@@ -15,6 +15,7 @@ var save_path := "user://spielstand.json"
 
 var hud := Hud.new()
 var stage := Stage.new(hud)
+var sound: Sound
 
 var _views: Array[ModuleView] = []
 var _options: LaunchOptions
@@ -37,6 +38,8 @@ func _ready() -> void:
 	if _options.riding:
 		simulation.buttons += TripSim.FIRST_DEPARTURE_PRICE
 		simulation.submit(&"trip", &"depart")
+	sound = Sound.new(save_path != "")
+	add_child(sound)
 	add_child(hud)
 	add_child(stage)
 	if loading:
@@ -52,7 +55,7 @@ func _ready() -> void:
 	for view in _views:
 		view.submitted.connect(simulation.submit)
 	stage.start()
-	var menu := GameMenu.new()
+	var menu := GameMenu.new(sound)
 	menu.opened.connect(func(sheet: Control) -> void:
 		stage.scripted = true
 		hud.show_sheet(sheet))
@@ -169,6 +172,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _on_state_changed(state: WindowStates.State) -> void:
+	sound.set_window(state)
 	if state != WindowStates.State.MINIMIZED:
 		stage.set_small(state == WindowStates.State.SMALL)
 		hud.set_small(state == WindowStates.State.SMALL)

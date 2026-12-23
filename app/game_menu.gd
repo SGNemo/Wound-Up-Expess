@@ -25,9 +25,11 @@ const KEYS: Array[Array] = [
 
 var _sheet := Hud.panel("Menü")
 var _dialog: FileDialog
+var _sound: Sound
 
 
-func _init() -> void:
+func _init(sound: Sound) -> void:
+	_sound = sound
 	text = "Menü"
 	Hud.dress(self, false)
 	icon = (Hud.button("", false, Hud.Icon.MENU) as Button).icon
@@ -62,6 +64,8 @@ func _build() -> void:
 		action.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		action.pressed.connect(entry[2])
 		actions.add_child(action)
+	actions.add_child(Hud.rule())
+	_build_sound(actions)
 	var keys := GridContainer.new()
 	keys.columns = 2
 	keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -75,6 +79,32 @@ func _build() -> void:
 		keys.add_child(Hud.label(key[1], 18, Hud.CREAM))
 
 
+func _build_sound(actions: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.add_child(Hud.label("Ton", 18, Hud.CREAM))
+	var group := ButtonGroup.new()
+	for i in Sound.LEVELS.size():
+		var choice := Hud.toggle(Sound.LEVELS[i]["name"])
+		choice.name = "ton%d" % i
+		choice.add_theme_font_size_override("font_size", 16)
+		choice.button_group = group
+		choice.set_pressed_no_signal(i == _sound.level)
+		choice.pressed.connect(func() -> void: _sound.set_level(i))
+		row.add_child(choice)
+	actions.add_child(row)
+	var small := Hud.toggle("")
+	small.name = "ton_klein"
+	small.add_theme_font_size_override("font_size", 16)
+	var write := func() -> void: small.text = "Im kleinen Fenster: %s" % ("mit Ton" if _sound.in_small else "still")
+	small.set_pressed_no_signal(_sound.in_small)
+	small.toggled.connect(func(on: bool) -> void:
+		_sound.set_in_small(on)
+		write.call())
+	write.call()
+	actions.add_child(small)
+
+
 ## Die Fahrt zum Selbstfahren bekommt ein eigenes Fenster. Der Zug hier fährt weiter.
 func _ride() -> void:
 	_close()
@@ -84,7 +114,7 @@ func _ride() -> void:
 	if OS.get_name() == "Windows":
 		arguments.append_array(["--audio-driver", "WASAPI"])
 	arguments.append(RIDE)
-	OS.create_instance(arguments)
+	_sound.hush_for(OS.create_instance(arguments))
 
 
 func _close() -> void:
