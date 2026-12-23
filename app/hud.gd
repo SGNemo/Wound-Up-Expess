@@ -52,6 +52,7 @@ var _strip := Strip.new()
 var _purse: PanelContainer
 var _shown := -1.0
 var _written := -1
+var _next_clink := 0
 var _bottom := CenterContainer.new()
 var _station: Station
 var _wayfinder := VBoxContainer.new()
@@ -354,6 +355,9 @@ func refresh(delta: float, buttons: int) -> void:
 		_shown = goal
 	_shown = move_toward(_shown, goal, maxf(120.0, absf(goal - _shown) * 4.0) * delta)
 	if roundi(_shown) != _written:
+		if roundi(_shown) > _written and _written >= 0 and Time.get_ticks_msec() >= _next_clink:
+			_next_clink = Time.get_ticks_msec() + randi_range(55, 95)
+			Sound.play(&"button", -17.0, randf_range(0.85, 1.25))
 		_written = roundi(_shown)
 		_count.text = number(_written)
 		_small_count.text = _count.text
@@ -443,6 +447,9 @@ static func button(text: String, big: bool, symbol := -1) -> Button:
 ## Kleidet eine Taste ein. Ohne Tastaturfokus, sonst schluckt sie Tab und Leertaste.
 static func dress(target: Button, big: bool) -> void:
 	target.focus_mode = Control.FOCUS_NONE
+	if not target.has_meta(&"big"):
+		target.pressed.connect(Sound.click.bind(target))
+	target.set_meta(&"big", big)
 	target.add_theme_font_override("font", FONT if big else TEXT_FONT)
 	target.add_theme_font_size_override("font_size", 27 if big else 19)
 	target.add_theme_color_override("font_color", Color(1.0, 0.92, 0.8) if big else CREAM)

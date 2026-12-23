@@ -15,6 +15,7 @@ const JERK_WAIT_USEC := 2_500_000  ## so lange wartet die gehaltene Wurftaste au
 
 var _sim: RouletteSim
 var _station: Station
+var _heard_pocket := 0
 var _seen_throw := 0
 var _rolling := false
 var _jerked_at := -10.0
@@ -329,6 +330,7 @@ func refresh(delta: float) -> void:
 		_say("Die Kugel rollt …", Hud.DIM)
 		if stage.active == _station:
 			stage.stoker.perform(&"throw")
+		_hear(&"lever_throw", -14.0, 1.2)
 	if _rolling and simulation.now_usec >= _sim.fall_usec:
 		_rolling = false
 		_jerked_at = -10.0
@@ -336,6 +338,7 @@ func refresh(delta: float) -> void:
 		_celebrate()
 	elif _sim.last_jerked and _jerked_at < 0.0 and not _rolling:
 		_jerked_at = _clock
+		_hear(&"coupling", -6.0)
 		_numbers.replace(_sim.number())
 		_celebrate()
 	stage.hud.hide_buttons(&"curve_roulette", _sim.last_payout if _rolling else 0)
@@ -392,6 +395,11 @@ func _place_ball() -> void:
 		ahead = -one * (1.0 - smoothstep(0.0, 1.0, way))
 		hop = sin(way * PI) * 0.2
 	var at := lerpf(TRACK, pits, fallen)
+	if _rolling and fallen < 1.0:
+		Sound.keep(&"ball", lerpf(-13.0, -30.0, fallen), lerpf(0.8, 1.25, clampf(ahead / (TURNS * TAU), 0.0, 1.0)))
+	if fallen > 0.0 and part < DROP.y and floori(ahead / one) != _heard_pocket:
+		_heard_pocket = floori(ahead / one)
+		_hear(&"tick", lerpf(-16.0, -9.0, fallen), randf_range(1.3, 1.6))
 	if _rolling and fallen <= 0.0:
 		at += 0.012 * sin(_clock * 23.0)
 	_ball.position = RouletteWheel.at(_turn + pocket + ahead, at, lerpf(0.105, 0.11, fallen) + hop)
@@ -420,6 +428,9 @@ func _celebrate() -> void:
 	var color := "" if number == 0 else ", Rot" if RouletteGame.covers(RouletteGame.RED, number) else ", Schwarz"
 	var name := "%d%s" % [number, color]
 	var payout := _sim.last_payout
+	_hear(&"tock", -8.0, 1.2)
+	if payout > 0:
+		_hear(&"bell", -12.0, 1.2)
 	if stage.active == _station:
 		stage.react(clampf(0.35 + payout / (12.0 * _sim.last_chip), 0.0, 1.0) if payout > 0 else -0.7 if randf() < 0.3 else 0.0, SPOT + _tilt.position)
 	if payout == 0:
@@ -435,6 +446,7 @@ func _celebrate() -> void:
 		_coins.amount = clampi(10 + times * 6, 12, 80)
 		_coins.restart()
 	if times >= 9:
+		_hear(&"hour_chime", -7.0, 1.25)
 		stage.hud.announce("Volltreffer!", "Die %d bringt %s Knöpfe" % [number, Hud.number(payout)])
 
 
@@ -466,6 +478,11 @@ func _write_panel() -> void:
 		text = "Kugel fällt in der Kurve,\ndie Glut zieht" if lean > 0.5 else "Kugel fällt fast gerade" if lean > 0.1 else "Kugel fällt auf der Geraden,\ndie Glut zieht nicht"
 	_set_text(_outlook, text)
 	_outlook.add_theme_color_override("font_color", Hud.GOLD if lean > 0.5 else Hud.DIM)
+
+
+func _hear(id: StringName, db: float, pitch := 1.0) -> void:
+	if stage.back_openness > 0.0:
+		Sound.play(id, db, pitch)
 
 
 func _say(text: String, color: Color) -> void:

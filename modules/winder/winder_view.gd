@@ -34,6 +34,7 @@ var _auto := Hud.button("", false)
 var _wishes: Array[BonusPanel.Card] = []
 var _calling := false
 var _seen_revision := -1
+var _heard_stroke := -1
 var _was_hired := false
 
 
@@ -184,6 +185,10 @@ func _wind(delta: float, winding: bool, passed: float, left: float) -> void:
 	stage.key_grip = 1.0 - ground
 	stage.key_turn = _stroke(maxf(0.0, passed - CLIMBS))
 	if ground <= 0.0:
+		var stroke := floori((passed - CLIMBS) / STROKE)
+		if stroke != _heard_stroke:
+			_heard_stroke = stroke
+			Sound.play(&"gear_engage", lerpf(-12.0, -20.0, maxf(stage.openness, stage.back_openness)), randf_range(0.72, 0.82))
 		var turn := stage.key_turn
 		for side in 2:
 			var out := side * 2.0 - 1.0

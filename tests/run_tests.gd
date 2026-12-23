@@ -48,6 +48,7 @@ const TESTS: Array[StringName] = [
 	&"_test_walks",
 	&"_test_tables_face_the_game",
 	&"_test_guest_reels_tell_the_truth",
+	&"_test_sounds",
 ]
 
 
@@ -1517,6 +1518,41 @@ func _test_offline_month_is_fast() -> void:
 			milliseconds = minf(milliseconds, (Time.get_ticks_usec() - started) / 1000.0)
 		print("30 Tage Dauerfahrt, %s: %.0f ms, Spielstand %d Bytes" % [entry[0], milliseconds, _state(simulation).length()])
 		_check(milliseconds < entry[2], "30 Tage dauern %.0f ms" % milliseconds)
+
+
+## Jeder Klang, den der Code nennt, muss in der Datei stecken, sonst bleibt er unbemerkt still.
+func _test_sounds() -> void:
+	print("Klänge")
+	for id: String in ["chuff", "rail_slow", "rail_fast", "platform", "clockwork", "ball"]:
+		_check((load(Sound.FOLDER + id + ".wav") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s läuft nicht im Kreis" % id)
+	var pattern := RegEx.create_from_string("(?:Sound\\.play|Sound\\.keep|_hear|\\bplay)\\(&\"(\\w+)\"")
+	var named := 0
+	for path in _scripts("res://app") + _scripts("res://modules"):
+		for found in pattern.search_all(FileAccess.get_file_as_string(path)):
+			named += 1
+			_check(ResourceLoader.exists(Sound.FOLDER + found.get_string(1) + ".wav"), "%s: Klang %s fehlt" % [path, found.get_string(1)])
+	_check(named > 30, "Nur %d Klänge im Code gefunden" % named)
+	var sound := Sound.new(false)
+	root.add_child(sound)
+	Sound.play(&"gibt_es_nicht")
+	sound.set_window(WindowStates.State.SMALL)
+	_check(not sound.is_audible(), "Im kleinen Fenster ist von selbst Ton an")
+	sound.set_in_small(true)
+	_check(sound.is_audible(), "Ton im kleinen Fenster lässt sich nicht anschalten")
+	sound.set_window(WindowStates.State.MINIMIZED)
+	_check(not sound.is_audible(), "Minimiert ist noch Ton an")
+	sound.free()
+	Sound.play(&"tick")  # ohne Knoten bleibt es still
+
+
+func _scripts(folder: String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for name in DirAccess.get_files_at(folder):
+		if name.ends_with(".gd"):
+			paths.append(folder.path_join(name))
+	for name in DirAccess.get_directories_at(folder):
+		paths.append_array(_scripts(folder.path_join(name)))
+	return paths
 
 
 class Probe:

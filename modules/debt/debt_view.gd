@@ -93,6 +93,8 @@ func _hang() -> void:
 	var shown := _debt.paid if _debt.is_known(simulation) else -1
 	if shown == _shown:
 		return
+	if _shown >= 0 and shown > _shown:
+		Sound.play(&"piston", -7.0, 0.7)  # der Stempel
 	_shown = shown
 	if _paper != null:
 		_paper.queue_free()
