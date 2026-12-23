@@ -3,8 +3,8 @@ extends RefCounted
 ## Rechnet die Gewinnchancen des Automaten aus seinen Regeln aus, für die Tafel am Kessel.
 ## Die Ketten sind exakt. MEASURED hängt davon ab, was alle Symbole zugleich zeigen,
 ## und kommt aus je 200 Millionen Drehs. FREE_SPIN ist exakt, dauert aber Sekunden.
-## Wer SlotGame.WEIGHTS, PAYS oder TICKET_CHANCE ändert, muss beide erneuern; der Test
-## schlägt sonst an.
+## Wer SlotGame.WEIGHTS, PAYS oder TICKET_CHANCE ändert, muss beide erneuern
+## (tools/dauerlauf.gd mit --messwerte); der Test schlägt sonst an.
 
 ## any: irgendein Gewinn, even: mindestens der Einsatz, dry: Niete ohne drei Fahrscheine.
 const MEASURED: Dictionary[bool, Dictionary] = {

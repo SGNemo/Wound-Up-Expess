@@ -35,6 +35,13 @@ jobs:
           $godot = (Get-Item build/godot/*/*_console.exe).FullName
           & $godot --headless --script res://tests/run_tests.gd
           exit $LASTEXITCODE
+      - name: Dauerlauf der Gewinnchancen, nur kurz
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $godot = (Get-Item build/godot/*/*_console.exe).FullName
+          & $godot --headless --script res://tools/dauerlauf.gd -- --millionen=0.005
+          exit $LASTEXITCODE
       - name: Anfang durchspielen, von der Geschichte bis zum Ende der ersten Fahrt
         shell: pwsh
         timeout-minutes: 8  # ohne Grafikkarte, gemessen 3 bis 5 Minuten

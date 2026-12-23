@@ -11,7 +11,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\messen.ps1 -Ablauf vergleich
 powershell -ExecutionPolicy Bypass -File .\tools\messen.ps1 -Ablauf zustaende -Renderer gl_compatibility
 ```
 
-Der erste Befehl dauert rund 5 Minuten, der zweite rund 31. Mit `-Renderer forward_plus` misst der zweite den anderen Renderer. Das Skript trägt Tabellen, PC-Daten und Screenshots selbst in diese Datei ein. PC währenddessen in Ruhe lassen.
+Der erste Befehl dauert rund 5 Minuten, der zweite rund 31. Mit `-Renderer forward_plus` misst der zweite den anderen Renderer. Das Skript trägt Tabellen (auch Startzeit und Ruckler), PC-Daten und Screenshots selbst in diese Datei ein. PC währenddessen in Ruhe lassen.
 
 ## PC-Daten
 <!-- pc -->

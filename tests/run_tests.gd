@@ -43,6 +43,7 @@ const TESTS: Array[StringName] = [
 	&"_test_pantry",
 	&"_test_version_8",
 	&"_test_offline_month_is_fast",
+	&"_test_pacing",
 	&"_test_figures",
 	&"_test_necks",
 	&"_test_walks",
@@ -1534,6 +1535,18 @@ func _test_offline_month_is_fast() -> void:
 			milliseconds = minf(milliseconds, (Time.get_ticks_usec() - started) / 1000.0)
 		print("30 Tage Dauerfahrt, %s: %.0f ms, das %.1f-fache vom Maßstab (%.0f ms), Spielstand %d Bytes" % [entry[0], milliseconds, milliseconds / yardstick, yardstick, _state(simulation).length()])
 		_check(milliseconds < entry[2] * yardstick, "30 Tage dauern %.0f ms, das %.1f-fache vom Maßstab" % [milliseconds, milliseconds / yardstick])
+
+
+func _test_pacing() -> void:
+	print("Bildabstände für messen.ps1")
+	var pacing := Pacing.new()
+	_check(pacing.summary() == "ruckler keine", "leer: %s" % pacing.summary())
+	var usec := 1_000_000
+	for gap: int in range(98).map(func(_i: int) -> int: return 16_000) + [50_000, 80_000, 200_000]:
+		pacing.tick(usec)
+		usec += gap
+	pacing.tick(usec)
+	_check(pacing.summary() == "ruckler median=16.0 p99=80.0 max=200.0 ueber50=2", pacing.summary())
 
 
 class Probe:

@@ -10,6 +10,9 @@ var _cover := ColorRect.new()
 var _groups: Array[Array] = []  ## je Material alles, was es trägt: [Knoten, Ebenen]
 var _step := 0
 var _steps := 1
+var _shown_msec := 0  ## seit dem Programmstart, dann stand das Ladebild
+var _last_msec := 0
+var _longest_pause := 0
 
 
 func _ready() -> void:
@@ -45,6 +48,20 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_cover.queue_free()
 	main.loading = false
+
+
+## Misst den Start für tools/messen.ps1: wann das Ladebild steht, wann es weg ist, und wie
+## lange das Fenster dazwischen höchstens stillstand.
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	if _shown_msec > 0:
+		_longest_pause = maxi(_longest_pause, now - _last_msec)
+	elif Engine.get_frames_drawn() > 0:
+		_shown_msec = now
+	_last_msec = now
+	if not is_instance_valid(_cover):
+		print("start ladebild=%.1f bereit=%.1f pause=%.1f" % [_shown_msec / 1000.0, now / 1000.0, _longest_pause / 1000.0])
+		set_process(false)
 
 
 ## Hinter dem Ladebild soll niemand blind etwas auslösen.

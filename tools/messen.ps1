@@ -1,5 +1,5 @@
 ﻿<#
-Misst den Release-Export: CPU, RAM, GPU. Läuft mit Windows PowerShell 5.1 und PowerShell 7,
+Misst den Release-Export: Startzeit, CPU, RAM, GPU, Ruckler. Läuft mit Windows PowerShell 5.1 und PowerShell 7,
 unabhängig von der Windows-Sprache.
 
   .\tools\messen.ps1 -Ablauf vergleich
@@ -135,6 +135,16 @@ function LogPruefen([string]$log, [string]$renderer) {
     return @{ Zeilen = $zeilen; Fehler = $fehler.Count; Kopf = $kopf }
 }
 
+# Zahlen aus einer Zeile wie "start ladebild=0.6 bereit=4.1". Fehlt sie, ist das Ergebnis leer.
+function Werte($zeilen, [string]$name) {
+    $werte = @{}
+    $zeile = $zeilen | Where-Object { $_ -match "^$name " } | Select-Object -Last 1
+    foreach ($m in [regex]::Matches("$zeile", '(\w+)=([\d.]+)')) {
+        $werte[$m.Groups[1].Value] = [double]::Parse($m.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
+    }
+    return $werte
+}
+
 function Messen([string]$zustand, [string]$renderer, [int]$dauer) {
     $script:laufRenderer = $renderer
     $log = Join-Path $logordner "$zustand-$renderer.log"
@@ -173,15 +183,20 @@ function Messen([string]$zustand, [string]$renderer, [int]$dauer) {
     if ($ende -match 'sekunden=([\d.]+) .*bilder=(\d+)') {
         $bilder = [int]$Matches[2] / [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
     }
+    $start = Werte $ergebnis.Zeilen 'start'
+    $ruckler = Werte $ergebnis.Zeilen 'ruckler'
     $r = [pscustomobject]@{
         Zustand = $zustand; Renderer = $renderer; Dauer = $dauer; CPU = $cpu
         RAM = $(if ($ram.Count) { ($ram | Measure-Object -Average).Average })
         RAMmax = $(if ($ram.Count) { ($ram | Measure-Object -Maximum).Maximum })
         Arbeitssatz = ($satz | Measure-Object -Average).Average
         GPU = $(if ($gpuWerte.Count) { ($gpuWerte | Measure-Object -Average).Average })
-        FPS = $bilder; Meldungen = $ergebnis.Fehler; Kopf = $ergebnis.Kopf
+        FPS = $bilder; Ladebild = $start['ladebild']; Bereit = $start['bereit']; Pause = $start['pause']
+        Median = $ruckler['median']; P99 = $ruckler['p99']; Max = $ruckler['max']; Ueber50 = $ruckler['ueber50']
+        Meldungen = $ergebnis.Fehler; Kopf = $ergebnis.Kopf
     }
     Write-Host ('  CPU {0} %  RAM {1} MB  GPU {2} %  {3} Bilder/s' -f (Zahl $r.CPU), (Zahl $r.RAM '0'), (Zahl $r.GPU), (Zahl $r.FPS '0.0'))
+    Write-Host ('  Spielbereit nach {0} s, längste Pause {1} s  Bildabstand {2} ms, längster {3} ms, {4} über 50 ms' -f (Zahl $r.Bereit '0.0'), (Zahl $r.Pause '0.0'), (Zahl $r.Median '0.0'), (Zahl $r.Max '0.0'), (Zahl $r.Ueber50 '0'))
     return $r
 }
 
@@ -202,6 +217,14 @@ function Tabelle($ergebnisse) {
     foreach ($r in $ergebnisse) {
         $zeilen += '| {0} | {1} | {2} s | {3} % | {4} / {5} MB | {6} MB | {7} % | {8} | {9} |' -f $r.Zustand, $r.Renderer, $r.Dauer,
             (Zahl $r.CPU), (Zahl $r.RAM '0'), (Zahl $r.RAMmax '0'), (Zahl $r.Arbeitssatz '0'), (Zahl $r.GPU), (Zahl $r.FPS '0.0'), $r.Meldungen
+    }
+    $zeilen += @('', '| Zustand | Renderer | Ladebild steht | Spielbereit | Längste Pause beim Laden | Bildabstand Median / 99 % / längster | Über 50 ms |',
+        '|---|---|---|---|---|---|---|')
+    foreach ($r in $ergebnisse) {
+        # Minimiert läuft das Spiel absichtlich nur wenige Male je Sekunde.
+        $takt = if ($r.Zustand -eq 'minimiert') { '– | –' } else {
+            '{0} / {1} / {2} ms | {3}' -f (Zahl $r.Median '0.0'), (Zahl $r.P99 '0.0'), (Zahl $r.Max '0.0'), (Zahl $r.Ueber50 '0') }
+        $zeilen += '| {0} | {1} | {2} s | {3} s | {4} s | {5} |' -f $r.Zustand, $r.Renderer, (Zahl $r.Ladebild '0.0'), (Zahl $r.Bereit '0.0'), (Zahl $r.Pause '0.0'), $takt
     }
     return $zeilen
 }
