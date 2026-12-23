@@ -7,8 +7,8 @@ const DEMOS: Array[Dictionary] = [
 		"text": "Unter der Autowerkstatt.\nAutomaten aufstellen, Münzen\nper Band in den Tresor.\nWenn die Polizei kommt: Hebel!"},
 	{"id": "zug", "script": "res://zug.gd", "title": "Schrottzug", "color": Color(1.0, 0.62, 0.2),
 		"text": "Nur Zug, kein Glücksspiel.\nSchrott von der Strecke holen,\nverarbeiten, Wagen anhängen,\nund alles läuft im Fahren."},
-	{"id": "jahrmarkt", "script": "res://jahrmarkt.gd", "title": "Jahrmarkt bei Nacht", "color": Color(0.75, 0.45, 1.0),
-		"text": "Zweite Runde: Fahr alles selbst.\nBau deine Achterbahn, Stück\nfür Stück, mit Looping. Zu\nschnell? Dann fliegst du raus."},
+	{"id": "jahrmarkt", "script": "res://nachtzug.gd", "title": "Jahrmarkt per Zug", "color": Color(0.75, 0.45, 1.0),
+		"text": "Aus jedem Wagen klappt eine\nBahn, und du fährst alles selbst.\nIm Zelt läuft heimlich ein Casino.\nMorgens packst du ein, weiter."},
 	{"id": "automat", "script": "res://automat.gd", "title": "Im Automaten", "color": Color(0.3, 0.85, 1.0),
 		"text": "Du bist winzig und lebst in\neinem Snackautomaten.\nDraußen drückt ein Riese B2.\nLiefer, sonst tritt er dagegen."},
 ]

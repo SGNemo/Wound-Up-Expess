@@ -24,8 +24,9 @@ class Ride extends Node3D:
 	var till_text: Label3D
 	var broken := false
 	var wear := 60.0
-	var needs := &""
+	var worth := 1.0  ## Ausbau, vervielfacht den Fahrpreis
 
+const PACES: Array[float] = [1.0, 1.9, 3.4, 5.5, 9.0]
 const MAST := Vector3(0, 6.2, 4.6)
 
 var rides: Array[Ride] = []
@@ -41,6 +42,9 @@ var helper: Helper
 var purse := 0
 var banked := 0
 var ridden := {}  ## womit der Spieler schon gefahren ist
+var gravity := 13.0
+var tin_prize := 15
+var pay := 1.0  ## was die Leute hier zahlen
 var loot := 0  ## Geld im Achterbahnzug
 var grabbed := 0
 
@@ -72,14 +76,7 @@ func setup() -> void:
 	player.capacity = 3
 	player.home = Vector3(0, 0, 11)
 	player.look(0.0, 0.05)
-	var torch := SpotLight3D.new()
-	torch.position = Vector3(0.25, -0.2, 0)
-	torch.light_color = Color(1.0, 0.93, 0.8)
-	torch.light_energy = 7.0
-	torch.spot_range = 22.0
-	torch.spot_angle = 27.0
-	torch.shadow_enabled = true
-	player.camera.add_child(torch)
+	_torch()
 	_ground()
 	_generator()
 	_carousel(Vector3(-11, 0, 0))
@@ -109,6 +106,17 @@ func setup() -> void:
 		["Sprich die Aufziehfigur am Tresor an und mach ihr die Runde einmal vor. Oder leg Schienen an einer Kasse vorbei, der Zug nimmt das Geld mit.", func() -> bool: return helper.rounds > 0 or grabbed > 0],
 		[func() -> String: return "Bring alle sechs zugleich zum Laufen (%d von 6). Mehr Strom gibt es am Generator." % _running(), func() -> bool: return _running() >= 6],
 	]
+
+
+func _torch() -> void:
+	var torch := SpotLight3D.new()
+	torch.position = Vector3(0.25, -0.2, 0)
+	torch.light_color = Color(1.0, 0.93, 0.8)
+	torch.light_energy = 7.0
+	torch.spot_range = 22.0
+	torch.spot_angle = 27.0
+	torch.shadow_enabled = true
+	player.camera.add_child(torch)
 
 
 func _running() -> int:
@@ -209,12 +217,17 @@ func _generator() -> void:
 	_gen_light = Kit.lamp(self, Vector3(0, 2.4, 6), Color(1.0, 0.75, 0.4), 2.0, 8.0)
 	_motor = Kit.hum(node, "chuff", -8.0, 18.0) as AudioStreamPlayer3D
 	_motor.play()
-	for x: float in [-0.35, 0.35]:  # Lautsprecher am Mast
-		Kit.tube(self, 0.32, 0.4, MAST + Vector3(x, -0.6, 0.1), Kit.paint(Color(0.5, 0.52, 0.55), 0.4, 0.6), Vector3(90, 0, x * 60.0), 0.1)
+	_speaker(MAST)
+
+
+## Musik und das gemeinsame Glühen der Lämpchen.
+func _speaker(at: Vector3) -> void:
+	for x: float in [-0.35, 0.35]:
+		Kit.tube(self, 0.32, 0.4, at + Vector3(x, -0.6, 0.1), Kit.paint(Color(0.5, 0.52, 0.55), 0.4, 0.6), Vector3(90, 0, x * 60.0), 0.1)
 	_music = AudioStreamPlayer3D.new()
 	_music.stream = load("res://sounds/walzer.ogg")
 	(_music.stream as AudioStreamOggVorbis).loop = true
-	_music.position = MAST
+	_music.position = at
 	_music.volume_db = -3.0
 	_music.unit_size = 14.0
 	_music.max_distance = 90.0
@@ -271,7 +284,8 @@ func _panel_use(_player: Player, ride: Ride) -> void:
 				Kit.noise(self, "hammer", 0.0, 1.0 + ride.have * 0.15)
 	elif ride.broken:
 		work(ride, player)
-		helper.saw(ride, false)
+		if helper != null:
+			helper.saw(ride, false)
 	elif not ride.wired:
 		if carrying:
 			carrying = false
@@ -304,18 +318,18 @@ func _check_load() -> void:
 
 func _garland(ride: Ride) -> void:
 	var toward := (MAST - ride.position) * Vector3(1, 0, 1)
-	_string(MAST, ride.position + Vector3(0, 3.7, 0) + toward.normalized() * (4.0 if ride.seats.size() == 6 else 1.6))
+	_string(self, MAST, ride.position + Vector3(0, 3.7, 0) + toward.normalized() * (4.0 if ride.seats.size() == 6 else 1.6))
 
 
 ## Durchhängendes Kabel mit Glühbirnen.
-func _string(from: Vector3, to: Vector3) -> void:
+func _string(parent: Node3D, from: Vector3, to: Vector3) -> void:
 	var count := int(from.distance_to(to) / 0.9)
 	var last := from
 	for i in range(1, count + 1):
 		var share := float(i) / count
 		var at := from.lerp(to, share) + Vector3(0, -sin(share * PI) * 1.1, 0)
-		_lay(Kit.box(self, Vector3(0.05, 0.05, 1.0), Vector3.ZERO, Kit.paint(Color(0.05, 0.05, 0.05))), last, at)
-		Kit.ball(self, 0.085, at - Vector3(0, 0.12, 0), _bulb_glow)
+		_lay(Kit.box(parent, Vector3(0.05, 0.05, 1.0), Vector3.ZERO, Kit.paint(Color(0.05, 0.05, 0.05))), last, at)
+		Kit.ball(parent, 0.085, at - Vector3(0, 0.12, 0), _bulb_glow)
 		last = at
 
 
@@ -338,6 +352,7 @@ func _seat(parent: Node3D, at: Vector3, turn := 0.0) -> Node3D:
 func _carousel(at: Vector3) -> void:
 	var ride := _ride("Karussell", at, 1, 4, Vector3(4.9, 0.65, 2.0), Color(1.0, 0.65, 0.3))
 	var plate := AnimatableBody3D.new()
+	plate.sync_to_physics = false  # sonst bleibt sie liegen, wenn die Bahn umzieht
 	plate.position.y = 0.3
 	ride.add_child(plate)
 	var shape := CollisionShape3D.new()
@@ -526,11 +541,12 @@ func _till(ride: Ride, at: Vector3) -> void:
 	box.set_meta(&"till", ride)
 	Kit.usable(box, func() -> String: return "Kasse leeren (%d €)" % ride.box if ride.box > 0 else "", func(_by: Player) -> void:
 		work(box, player)
-		helper.saw(box, false))
+		if helper != null:
+			helper.saw(box, false))
 
 
 func _pay(ride: Ride) -> void:
-	ride.box += ride.price * ride.level
+	ride.box += roundi(ride.price * ride.level * ride.worth * pay)
 	ride.till_text.text = "%d €" % ride.box
 	Kit.noise(self, "muenze", -18.0)
 
@@ -574,7 +590,8 @@ func _safe(at: Vector3) -> void:
 	safe.set_meta(&"safe", true)
 	Kit.usable(safe, func() -> String: return "%d € einzahlen" % purse if purse > 0 else "", func(_by: Player) -> void:
 		work(safe, player)
-		helper.saw(safe, true))
+		if helper != null:
+			helper.saw(safe, true))
 
 
 func _helper(at: Vector3) -> void:
@@ -753,17 +770,20 @@ func tick(delta: float) -> void:
 			var b := float(i + 1) / _cable.size()
 			_lay(_cable[i], _source.lerp(hand, a) - Vector3(0, sin(a * PI) * 0.9, 0), _source.lerp(hand, b) - Vector3(0, sin(b * PI) * 0.9, 0))
 	_bulb_glow.emission_energy_multiplier = 0.0 if blackout else 3.0
-	_gen_light.light_energy = 0.3 if blackout else 2.0
-	_motor.stream_paused = blackout
+	if _gen_light != null:
+		_gen_light.light_energy = 0.3 if blackout else 2.0
+	if _motor != null:
+		_motor.stream_paused = blackout
 	_music.pitch_scale = move_toward(_music.pitch_scale, 0.05 if blackout else 1.0, delta * 1.5)  # läuft aus wie eine Platte
 	_music.stream_paused = _music.pitch_scale < 0.1
-	helper.advance(delta)
+	if helper != null:
+		helper.advance(delta)
 	_drive_coaster(delta)
 	_seat_check(delta)
 	for ride in rides:
 		_wear(ride, delta)
 		var on := is_on(ride)
-		ride.pace = move_toward(ride.pace, [1.0, 1.9, 3.4][ride.level - 1] if on else 0.0, delta * 1.2)
+		ride.pace = move_toward(ride.pace, PACES[ride.level - 1] if on else 0.0, delta * 1.2)
 		ride.turn += ride.pace * delta
 		ride.glow.emission_energy_multiplier = lerpf(ride.glow.emission_energy_multiplier, (2.2 + sin(clock * 6.0 * ride.level) * 0.8) if on else 0.0, delta * 6.0)
 		ride.light.light_energy = lerpf(ride.light.light_energy, 4.0 if on else 0.0, delta * 4.0)
@@ -897,7 +917,7 @@ func _throw(guest: Folk, ride: Ride, speed: Vector3) -> void:
 
 func _fly(guest: Folk, delta: float) -> void:
 	var speed: Vector3 = guest.data["fly"]
-	speed.y -= 13.0 * delta
+	speed.y -= gravity * delta
 	guest.data["fly"] = speed
 	guest.position += speed * delta
 	guest.position.x = clampf(guest.position.x, -22, 64)
@@ -924,14 +944,16 @@ func _can_game(delta: float) -> void:
 				_cans[i].angular_velocity = Vector3.ZERO
 				_cans[i].global_transform = Transform3D(Basis(), _can_home[i])
 		return
+	if _cans.is_empty() or _cans[0].freeze:
+		return
 	var down := 0
 	for i in _cans.size():
 		if _cans[i].global_position.distance_to(_can_home[i]) > 0.2 or _cans[i].global_basis.y.y < 0.7:
 			down += 1
 	if down == _cans.size():
 		_reset_in = 2.0
-		earn(15, _can_home[1] + Vector3.UP)
-		say("ALLE NEUNE! Na gut, sechs. 15 € für dich.")
+		earn(tin_prize, _can_home[1] + Vector3.UP)
+		say("ALLE NEUNE! Na gut, sechs. %d € für dich." % tin_prize)
 		Kit.noise(self, "swell_big")
 
 

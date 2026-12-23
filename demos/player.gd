@@ -14,6 +14,7 @@ var home := Vector3.ZERO
 var bottom := -6.0
 var camera := Camera3D.new()
 var shake := 0.0
+var gravity := 14.0
 
 var tool: Object  ## Werkzeug in der Hand, bekommt Maus und Tasten zuerst (handle, hint, stop_building)
 var seat: Node3D  ## sitzt hier, etwa im Karussell; Sitze sehen nach +z
@@ -156,7 +157,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_physical_key_pressed(KEY_SPACE) and not demo.paused:
 			velocity.y = 5.2
 	else:
-		velocity.y -= 14.0 * delta
+		velocity.y -= gravity * delta
 	move_and_slide()
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i).get_collider() as RigidBody3D
