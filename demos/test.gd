@@ -253,39 +253,108 @@ func _zug_grab(kind: StringName) -> void:
 
 func _play_jahrmarkt() -> void:
 	var game := demo as Object
-	for which in 5:
+	var coaster: Coaster = game.coaster
+	await _repair(game.rides[0])
+	await _cable(game.rides[0])
+	# Mitfahren, bis es einen herauswirft
+	await _gate_of(game.rides[0])
+	check(demo.player.seat != null, "Im Karussell eingestiegen")
+	for i in 2:
+		demo.on_seat_key(KEY_W)
+	check(game.rides[0].level == 3, "Selbst auf Stufe 3 gestellt")
+	for i in 60:
+		await ticks(20)
+		if demo.player.seat == null:
+			break
+	check(demo.player.seat == null and demo.player.flying, "Rausgeflogen")
+	await ticks(240)
+	check(demo.player.is_on_floor() and not demo.player.flying, "Heil gelandet")
+	# Achterbahn legen, das erste Stück mit der Maus gezielt
+	await use_at(Vector3(26.2, 0.7, -3.6), Vector3(24.6, 0, -3.6))
+	check(demo.player.tool == coaster, "Bautisch geöffnet")
+	coaster.height = 4.0
+	await look_at(Vector3(35, 0, -15), Vector3(27, 0, -4))
+	check(coaster.aim.distance_to(Vector3(5, 4, -13)) < 2.5, "Schiene folgt dem Blick (%s)" % coaster.aim)
+	coaster.place()
+	coaster.stop_building()
+	demo.money += 400
+	for spot: Vector3 in [Vector3(17, 9, -15), Vector3(24, 11, -6), Vector3(24, 1, 8)]:
+		coaster.plan(spot)
+		coaster.place()
+	check(coaster.pieces.size() == 5, "Vier Stücke gelegt")
+	coaster.looping()
+	var bank := demo.money
+	coaster.undo()
+	check(demo.money == bank + 45 and coaster.pieces.size() == 5, "Rückgängig gibt das Geld zurück")
+	coaster.looping()
+	for spot: Vector3 in [Vector3(14, 3, 15), Vector3(0, 0.9, 4.5)]:
+		coaster.plan(spot)
+		coaster.place()
+	check(coaster.closed, "Runde geschlossen, Nervenkitzel %.1f, %s" % [coaster.thrill, coaster.facts])
+	var worst := 0.0
+	for i in coaster.spots.size() - 1:
+		worst = maxf(worst, absf(coaster.spots[i].distance_to(coaster.spots[i + 1]) - Coaster.STEP))
+	check(worst < 0.12, "Schienen ohne Lücke (Abweichung %.2f m)" % worst)
+	await _cable(game.coaster_ride)
+	for i in 40:  # warten, bis der Zug dasteht
+		if not coaster.running:
+			break
+		await ticks(30)
+	await _gate_of(game.coaster_ride)
+	check(demo.player.seat != null, "Im Zug eingestiegen")
+	demo.on_seat_key(KEY_W)
+	var laps := coaster.laps
+	var jump := 0.0
+	var last := demo.player.camera.global_position
+	for i in 3600:
+		await ticks(1)
+		if demo.player.seat != null:
+			jump = maxf(jump, demo.player.camera.global_position.distance_to(last))
+		last = demo.player.camera.global_position
+		if coaster.laps > laps:
+			break
+	check(coaster.laps > laps, "Runde gefahren, bis %d km/h" % int(coaster.top_speed * 3.6))
+	check(jump < 0.75, "Fahrt ohne Sprünge (%.2f m)" % jump)
+	if demo.player.seat != null:
+		demo.on_seat_key(KEY_SPACE)
+	await ticks(60)
+	# Kassen leeren und der Aufziehfigur dabei zeigen, wie es geht
+	while game.rides[0].box < 40 and demo.clock < 300.0:
+		await ticks(30)
+	await _tour(game)
+	check(game.banked >= 30, "Geld im Tresor: %d €" % game.banked)
+	await use_at(game.helper.position + Vector3(0, 1, 0), game.helper.position + Vector3(0, 0, 1.6))
+	check(game.helper.mode == Helper.Mode.WATCH, "Aufziehfigur sieht zu")
+	await _tour(game)
+	check(game.helper.mode == Helper.Mode.WORK, "Aufziehfigur hat es verstanden")
+	var before: int = game.banked
+	while game.helper.rounds < 2 and demo.clock < 500.0:
+		await ticks(30)
+	check(game.banked > before, "Sie bringt %d € von allein" % (game.banked - before))
+	for which in 6:
 		var ride: Node3D = game.rides[which]
-		while ride.have < ride.need and demo.clock < 300.0:
-			for item in demo.items.duplicate():
-				if is_instance_valid(item) and item.kind == &"zahnrad" and not item.held and demo.player.hands.size() < ride.need:
-					await take(item)
-			await _panel(ride)
-		check(ride.have >= ride.need, "%s repariert" % ride.title)
-		while game.load_now() + ride.power > game.capacity and demo.clock < 600.0:
+		await _repair(ride)
+		while game.load_now() + ride.power > game.capacity and demo.clock < 800.0:
 			await ticks(30)
 			if demo.money >= 45:
 				await use_at(Vector3(2.4, 0.9, 5.2), Vector3(2.4, 0, 7))
-		await use_at(Vector3(0, 0.8, 5.6), Vector3(0, 0, 7.6))
-		check(game.carrying, "Kabel genommen")
-		await _panel(ride)
-		check(ride.wired, "%s hat Strom" % ride.title)
-	await ticks(600)
-	check(demo.earned > 40, "Besucher zahlen: %d €" % demo.earned)
-	while game.capacity < game.load_now() + 3 and demo.clock < 800.0:
-		await ticks(30)
-		if demo.money >= 45:
-			await use_at(Vector3(2.4, 0.9, 5.2), Vector3(2.4, 0, 7))
-	await _panel(game.rides[0])
-	await _panel(game.rides[0])
-	check(game.rides[0].level == 3, "Karussell auf Stufe 3")
+		if not ride.wired:
+			await _cable(ride)
 	while demo.step < demo.steps.size() and demo.clock < 900.0:
 		await ticks(30)
-	check(game.flown >= 3, "Besucher geflogen: %d" % game.flown)
+		for ride: Node3D in game.rides:
+			if ride.broken:
+				await _panel(ride)
+	var limit := demo.clock + 150.0
+	while game.grabbed == 0 and demo.clock < limit:
+		await ticks(30)
+	check(game.grabbed > 0, "Der Zug nahm %d € im Vorbeifahren mit" % game.grabbed)
+	check(game.flown >= 3, "Geflogen sind bisher %d" % game.flown)
 	for ride: Node3D in game.rides:
-		while ride.level < 3 and not game.blackout:
-			await _panel(ride)
+		for i in 3:
+			if not game.blackout and ride.level < 3 and not ride.broken:
+				await _panel(ride)
 	check(game.blackout == (game.load_now() > game.capacity), "Zu viel Last wirft die Sicherung raus (%d von %d)" % [game.load_now(), game.capacity])
-	# Dosenwerfen
 	var earned_before := demo.earned
 	for i in 30:
 		await use_at(Vector3(6.7, 1.3, 9.0), Vector3(7.0, 0, 10.4))
@@ -293,6 +362,41 @@ func _play_jahrmarkt() -> void:
 		if demo.earned > earned_before + 14:
 			break
 	check(demo.earned > earned_before, "Dosen abgeräumt")
+
+
+func _repair(ride: Node3D) -> void:
+	while ride.have < ride.need and demo.clock < 300.0:
+		for item in demo.items.duplicate():
+			if is_instance_valid(item) and item.kind == &"zahnrad" and not item.held and demo.player.hands.size() < ride.need:
+				await take(item)
+		await _panel(ride)
+	check(ride.have >= ride.need, "%s repariert" % ride.title)
+
+
+func _cable(ride: Node3D) -> void:
+	await use_at(Vector3(0, 0.8, 5.6), Vector3(0, 0, 7.6))
+	check((demo as Object).carrying, "Kabel genommen")
+	await _panel(ride)
+	check(ride.wired, "%s hat Strom" % ride.title)
+
+
+func _gate_of(ride: Node3D) -> void:
+	for post in ride.get_children():
+		if post.has_meta(&"use") and demo.player.hint_of(post) == "mitfahren":
+			await use_at(post.global_position + Vector3(0, 0.2, 0), post.global_position + (Vector3(-1.5, -0.5, 0) if ride == (demo as Object).coaster_ride else Vector3(0, -0.5, 1.5)))
+			return
+
+
+## Vom Karussell zum Tresor.
+func _tour(game: Object) -> void:
+	var till: Node3D = game.rides[0].till
+	while game.rides[0].box == 0 and demo.clock < 400.0:
+		await ticks(30)
+	await use_at(till.global_position, till.global_position + Vector3(0, -0.4, 1.6))
+	for i in 12:
+		demo.player.position = (till.global_position + Vector3(0, -0.4, 1.6)).lerp(Vector3(-2.8, 0, 6.8), i / 11.0)
+		await ticks(16)
+	await use_at(Vector3(-2.8, 0.9, 5), Vector3(-2.8, 0, 6.8))
 
 
 func _panel(ride: Node3D) -> void:

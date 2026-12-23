@@ -15,6 +15,12 @@ var bottom := -6.0
 var camera := Camera3D.new()
 var shake := 0.0
 
+var tool: Object  ## Werkzeug in der Hand, bekommt Maus und Tasten zuerst (handle, hint, stop_building)
+var seat: Node3D  ## sitzt hier, etwa im Karussell; Sitze sehen nach +z
+var seat_yaw := PI
+var seat_speed := Vector3.ZERO
+var flying := false  ## rausgeworfen, bis zur Landung
+
 var building := &""
 var way := 0
 var ghost: Factory.Piece
@@ -49,8 +55,17 @@ func _init() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if tool != null and not event is InputEventMouseMotion and (event is InputEventKey or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and tool.call(&"handle", event):
+		return
+	if seat != null and event is InputEventKey:
+		if event.pressed and not event.echo:
+			demo.on_seat_key(event.physical_keycode)
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotation.y -= event.relative.x * 0.0023
+		if seat != null:
+			seat_yaw -= event.relative.x * 0.0023
+		else:
+			rotation.y -= event.relative.x * 0.0023
 		_pitch = clampf(_pitch - event.relative.y * 0.0023, -1.5, 1.5)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		match event.button_index:
@@ -90,13 +105,51 @@ func look(yaw: float, pitch: float) -> void:
 	_pitch = pitch
 
 
+func sit(on: Node3D) -> void:
+	choose(&"")
+	seat = on
+	seat_speed = Vector3.ZERO
+	velocity = Vector3.ZERO
+	seat_yaw = PI
+	_pitch = 0.0
+	global_position = on.global_position
+	Kit.noise(demo, "knock")
+
+
+## Aufstehen. Wer in voller Fahrt loslässt, fliegt.
+func stand(push := Vector3.ZERO) -> void:
+	var ahead := -global_basis.z
+	seat = null
+	rotation = Vector3(0, atan2(-ahead.x, -ahead.z), 0)
+	velocity = seat_speed + push
+	flying = velocity.length() > 4.0
+
+
+func _ride(delta: float) -> void:
+	var before := global_position
+	global_transform = Transform3D(seat.global_basis.orthonormalized() * Basis(Vector3.UP, seat_yaw), seat.global_position)
+	seat_speed = seat_speed.lerp((global_position - before) / delta, 0.4)
+	shake = move_toward(shake, clampf(seat_speed.length() / 60.0 - 0.1, 0.0, 0.35), delta * 1.2)
+	camera.position = Vector3(0, 1.25, 0)
+	camera.rotation = Vector3(_pitch + randf_range(-1, 1) * shake * 0.05, 0, randf_range(-1, 1) * shake * 0.05)
+	aim_item = null
+	aim_body = null
+
+
 func _physics_process(delta: float) -> void:
+	if seat != null:
+		_ride(delta)
+		return
 	var wish := Vector2.ZERO
 	if not demo.paused:
 		wish = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length()
 	var speed := RUN if Input.is_physical_key_pressed(KEY_SHIFT) else WALK
 	var goal := basis * Vector3(wish.x, 0, wish.y) * speed
-	var grip := 12.0 if is_on_floor() else 3.0
+	if is_on_floor() and flying and velocity.y <= 0.0:
+		flying = false
+		shake = 0.8
+		Kit.noise(demo, "hammer", -2.0, 0.7)
+	var grip := 12.0 if is_on_floor() else (0.15 if flying else 3.0)
 	velocity.x = lerpf(velocity.x, goal.x, 1.0 - exp(-grip * delta))
 	velocity.z = lerpf(velocity.z, goal.z, 1.0 - exp(-grip * delta))
 	if is_on_floor():

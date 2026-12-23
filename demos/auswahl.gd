@@ -8,13 +8,15 @@ const DEMOS: Array[Dictionary] = [
 	{"id": "zug", "script": "res://zug.gd", "title": "Schrottzug", "color": Color(1.0, 0.62, 0.2),
 		"text": "Nur Zug, kein Glücksspiel.\nSchrott von der Strecke holen,\nverarbeiten, Wagen anhängen,\nund alles läuft im Fahren."},
 	{"id": "jahrmarkt", "script": "res://jahrmarkt.gd", "title": "Jahrmarkt bei Nacht", "color": Color(0.75, 0.45, 1.0),
-		"text": "Alles kaputt, alles dunkel.\nTeile suchen, Kabel ziehen,\nKarussells zu schnell stellen,\nbis die Besucher fliegen."},
+		"text": "Zweite Runde: Fahr alles selbst.\nBau deine Achterbahn, Stück\nfür Stück, mit Looping. Zu\nschnell? Dann fliegst du raus."},
 	{"id": "automat", "script": "res://automat.gd", "title": "Im Automaten", "color": Color(0.3, 0.85, 1.0),
 		"text": "Du bist winzig und lebst in\neinem Snackautomaten.\nDraußen drückt ein Riese B2.\nLiefer, sonst tritt er dagegen."},
 ]
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":  # ein Rechenschritt je Bild, sonst ruckeln Fahrten auf schnellen Bildschirmen
+		Engine.physics_ticks_per_second = clampi(roundi(DisplayServer.screen_get_refresh_rate()), 60, 165)
 	var wanted := ""
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--demo="):
