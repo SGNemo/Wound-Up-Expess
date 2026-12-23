@@ -50,9 +50,15 @@ func _ready() -> void:
 	_screen()
 	choose(1)
 	if DisplayServer.get_name() != "headless":
+		Quality.smooth = true
 		quality = Quality.new()
 		add_child(quality)
 	pause(false)
+
+
+func _exit_tree() -> void:
+	Quality.smooth = false
+	get_viewport().use_taa = false
 
 
 func choose(i: int) -> void:

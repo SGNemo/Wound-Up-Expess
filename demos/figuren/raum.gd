@@ -93,7 +93,7 @@ static func _up(line: Array[Vector2], i: int) -> Vector3:
 ## Rundes Zimmer: Boden, weiche Kehle, Wand, alles ein gedrehtes Profil.
 func _bowl() -> void:
 	const AROUND := 96
-	var line: Array[Vector2] = [Vector2(0.01, 0), Vector2(WIDE * 0.5, 0), Vector2(WIDE, 0)]
+	var line: Array[Vector2] = [Vector2(0.0002, 0), Vector2(WIDE * 0.5, 0), Vector2(WIDE, 0)]
 	for i in range(1, 13):
 		var a := PI / 2.0 * i / 12.0
 		line.append(Vector2(WIDE + sin(a) * 1.6, 1.6 - cos(a) * 1.6))
