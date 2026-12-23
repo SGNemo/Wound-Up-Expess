@@ -136,7 +136,9 @@ func show_pause(on: bool) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
-		if demo.player.building != &"" and not demo.paused:
+		if demo.player.tool != null and not demo.paused:
+			demo.player.tool.call(&"stop_building")
+		elif demo.player.building != &"" and not demo.paused:
 			demo.player.choose(&"")
 		else:
 			demo.pause(not demo.paused)
@@ -163,7 +165,12 @@ func _process(delta: float) -> void:
 			hint = "E  " + player.hint_of(player.aim_body)
 	_hint.text = hint
 	_build_hint.text = ""
-	if player.building != &"":
+	if player.tool != null:
+		_hint.text = ""
+		_build_hint.text = player.tool.call(&"hint")
+	elif player.seat != null:
+		_build_hint.text = "W schneller   S langsamer   Leertaste abspringen"
+	elif player.building != &"":
 		_build_hint.text = "Linksklick bauen   R drehen   Rechtsklick abreißen   Esc fertig"
 	for i in _cards.size():
 		var kind := demo.build_list[i]

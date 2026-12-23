@@ -46,6 +46,11 @@ func status() -> String:
 	return ""
 
 
+## Tasten, während die Figur irgendwo mitfährt.
+func on_seat_key(_code: Key) -> void:
+	pass
+
+
 func on_fall() -> void:
 	player.position = player.home
 	player.velocity = Vector3.ZERO
