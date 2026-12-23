@@ -1,21 +1,24 @@
 """Rechnet alle Klänge des Spiels aus und legt sie nach app/sounds. Keine Aufnahmen, keine fremden Dateien.
 
 Der Zug ist genietet und geschweißt, also klingt alles nach schwerer Maschine: Gusseisen, Bolzen, Ketten,
-Dampf. Keine Glöckchen, keine Melodien, keine einzelnen klaren Töne (Ausnahme: die Dampfpfeife).
+Dampf. Keine Glöckchen, keine Melodien, nichts, was hell nachklingelt. Der Automat ist ein Kessel: Er
+atmet, brennt und brummt, seine Schläge sind dumpf und schwer.
 
-Drei Bausteine: iron() schlägt ein Stück Eisen an, noise() ist gefiltertes Rauschen (Dampf, Rollen,
+Bausteine: iron() schlägt ein Stück Eisen an, thud() eine gedämpfte Masse, breath() ist Luft, die
+durch den Kessel zieht, horn() Dampf in einem dicken Rohr, noise() ist gefiltertes Rauschen (Dampf, Rollen,
 Schleifen), put() setzt beides auf die Zeitachse. In Schleifen läuft put() über das Ende
 hinaus vorn weiter, darum gibt es dort keine Naht. Am Ende sind alle ähnlich laut, die Lautstärke
 im Spiel steht beim Aufruf von Sound.play und Sound.keep.
     python3 tools/sounds.py   (braucht numpy)
 """
 import wave
+import zlib
 from pathlib import Path
 import numpy as np
 
 RATE = 32000
 OUT = Path(__file__).parent.parent / "app" / "sounds"
-rng = np.random.default_rng(7)
+rng = np.random.default_rng()
 
 
 def time(seconds):
@@ -56,6 +59,59 @@ def puff(seconds, low, high, rise, fall, slope=-0.4):
     """Dampfstoß."""
     t = time(seconds)
     return noise(seconds, low, high, slope) * (1 - np.exp(-t / rise)) * np.exp(-t / fall) * np.minimum((seconds - t) / 0.02, 1)
+
+
+def thud(seconds, body, fall, touch=0.5, dull=900, weight=1.0):
+    """Schwere Masse schlägt an und klingt nicht nach: Der Ton sackt beim Aufprall ab, wie bei allem,
+    was nachgibt. body: Tonhöhe in Hz, fall: Ausklang in Sekunden, touch: Aufprall, dull: Obergrenze davon."""
+    t = time(seconds)
+    phase = 2 * np.pi * np.cumsum(body * (1 + 0.55 * np.exp(-t / 0.018))) / RATE
+    x = np.zeros(len(t))
+    for ratio, gain in [(1.0, 1.0), (1.62, 0.8), (2.37, 0.7), (3.4, 0.5), (4.7, 0.32), (6.3, 0.18)]:
+        x += gain * np.sin(ratio * rng.uniform(0.96, 1.04) * phase + rng.uniform(0, 1)) * np.exp(-t * ratio ** 0.6 / fall)
+    x += touch * noise(seconds, 150, dull, -0.5) * np.exp(-t / 0.02)
+    x += 0.25 * weight * noise(seconds, 40, 160, -0.3) * np.exp(-t / (1.6 * fall))
+    x = np.tanh(1.3 * x)
+    return x * np.minimum(t / 0.002, 1) * np.minimum((seconds - t) / 0.03, 1)
+
+
+def breath(seconds, path, width=0.5):
+    """Luft im Kessel: Rauschen, dessen Klangfarbe dem Weg folgt. path: Punkte (Sekunde, Hz), width: klein = hohler."""
+    t = time(seconds)
+    middle = np.exp(np.interp(t, [p[0] for p in path], [np.log(p[1]) for p in path]))
+    x = rng.standard_normal(len(t))
+    low = band = 0.0
+    out = np.zeros(len(t))
+    for i, f in enumerate(2 * np.sin(np.pi * middle / RATE)):  # Filter, das sich beim Rechnen verstimmt
+        low += f * band
+        band += f * (x[i] - low - 2 * width * band)
+        out[i] = band + 0.5 * low
+    smooth = np.sqrt(np.convolve(out ** 2, np.ones(1600) / 1600, "same")) + 1e-6
+    return out / smooth
+
+
+def horn(seconds, tones, rise, fall, air=0.5):
+    """Dampf in dicken Rohren, wie ein fernes Schiffshorn: tief, rau, jedes Rohr zittert für sich."""
+    t = time(seconds)
+    x = np.zeros(len(t))
+    for f, gain in tones:
+        for part in range(1, 7):
+            drift = 1 + 0.004 * noise(seconds, 0.5, 5) - 0.05 * np.exp(-t / 0.09)
+            shake = 1 + 0.22 * noise(seconds, 3, 30)
+            x += gain / part ** 1.5 * shake * np.sin(2 * np.pi * f * part * np.cumsum(drift) / RATE + rng.uniform(0, 6))
+    x = np.tanh(0.8 * x) + air * noise(seconds, 120, 1400, -0.7)
+    return x * (1 - np.exp(-t / rise)) * np.exp(-np.maximum(t - 3 * rise, 0) / fall) * np.clip((seconds - t) / 0.25, 0, 1)
+
+
+def crackle(target, count, loop=False, until=None):
+    """Brennende Kohle: viele kleine dumpfe Knacker, ab und zu springt ein Brocken."""
+    end = until or len(target) / RATE
+    for _ in range(count):
+        size = min(rng.lognormal(0, 0.7), 4.0)
+        long = rng.uniform(0.012, 0.035)
+        t = time(long)
+        pop = noise(long, 250, rng.uniform(900, 2400), -0.4) * np.exp(-t / (long / 5)) * np.minimum(t / 0.001, 1)
+        put(target, pop, rng.uniform(0, end), 0.3 * size, loop)
 
 
 def put(target, sound, at, gain=1.0, loop=False):
@@ -226,27 +282,86 @@ def lever(notches, low):
     return room(x, 0.25, 0.12)
 
 
-def reels():
-    """Fünf gusseiserne Walzen: rumpeln, dazu Kette und Zahnrad, nie ganz gleichmäßig."""
-    x = 0.6 * noise(3.0, 42, 260, -0.4) + 0.12 * noise(3.0, 500, 1700, -0.5)
-    x *= 1 + 0.16 * np.sin(2 * np.pi * 4 * time(3.0))
-    for i in range(48):
-        put(x, iron(0.09, 300 * rng.uniform(0.85, 1.15), 0.02, 0.7, 0.8, 1200), (i + rng.uniform(-0.12, 0.12)) / 16, rng.uniform(0.25, 0.5) * (1.4 if i % 4 == 0 else 1), loop=True)
+def fire():
+    """Das Feuer im Kessel: zieht, flackert und knackt."""
+    x = 0.55 * noise(8.0, 45, 210, -0.5) * (1 + 0.35 * noise(8.0, 0.4, 5)) + 0.3 * noise(8.0, 250, 1100, -0.7) * (1 + 0.5 * noise(8.0, 1, 9))
+    crackle(x, 95, loop=True)
     return x
+
+
+def reels():
+    """Fünf schwere Walzen in fettigen Lagern: ein Brummen, das sich dreht, darin schlägt es dumpf im Takt."""
+    t = time(3.0)
+    turn = 0.75 + 0.25 * np.sin(2 * np.pi * 4 * t) + 0.12 * np.sin(2 * np.pi * 9 * t + 1)
+    x = 0.6 * noise(3.0, 48, 300, -0.5) * turn + 0.3 * noise(3.0, 250, 1000, -0.8) * turn
+    for part, gain in [(58, 0.4), (87, 0.3), (116, 0.25), (174, 0.16), (232, 0.1)]:  # Zahneingriff, geht in 3 s auf
+        x += gain * np.sin(2 * np.pi * part * t + 0.8 * np.sin(2 * np.pi * 4 * t + part)) * turn
+    for i in range(36):
+        put(x, thud(0.11, 165 * rng.uniform(0.85, 1.15), 0.02, 0.5, 800, 0.4), (i + rng.uniform(-0.1, 0.1)) / 12, rng.uniform(0.35, 0.6) * (1.5 if i % 3 == 0 else 1), loop=True)
+    return x
+
+
+def slot_pull():
+    """Der Hebel fällt, der Kessel holt Luft: Zug nach oben, dann packen die Walzen zu."""
+    x = np.zeros(int(1.1 * RATE))
+    for i in range(2):
+        put(x, thud(0.12, 210, 0.022, 0.8, 1100, 0.4), 0.06 * i, 0.4)
+    put(x, thud(0.5, 78, 0.085, 0.7, 900), 0.15)
+    t = time(0.8)
+    put(x, breath(0.8, [(0, 170), (0.45, 620), (0.8, 260)], 0.45) * np.sin(np.pi * np.clip(t / 0.8, 0, 1)) ** 1.5, 0.16, 0.3)
+    return room(x, 0.3, 0.14)
 
 
 def reel_stop():
-    """Ein Bolzen fährt in die Walze, die Masse steht mit einem Ruck."""
-    x = np.zeros(int(0.45 * RATE))
-    put(x, iron(0.08, 420, 0.018, 0.3, 1.0, 2000), 0.0, 0.45)
-    put(x, iron(0.4, 150, 0.08, 1.2, 0.9, 1500, loose=1), 0.028)
-    return x
+    """Die Walze läuft in den Klotz: ein satter Schlag, der Kasten gibt nach, etwas Luft entweicht."""
+    x = np.zeros(int(0.5 * RATE))
+    put(x, thud(0.09, 230 * rng.uniform(0.9, 1.1), 0.018, 0.9, 1200, 0.3), 0.0, 0.4)
+    put(x, thud(0.42, 118 * rng.uniform(0.92, 1.08), 0.07, 0.8, 950), 0.022)
+    put(x, thud(0.2, 120 * rng.uniform(0.9, 1.1), 0.03, 0.4, 700, 0.5), 0.022 + rng.uniform(0.07, 0.1), 0.3)
+    put(x, puff(0.3, 180, 1300, 0.02, 0.06, -0.6), 0.04, 0.12)
+    return room(x, 0.25, 0.12)
+
+
+def swallow():
+    """Niete: Der Kessel schluckt den Einsatz. Er zieht kurz an, das Feuer schlägt hoch, Glut knistert nach."""
+    x = np.zeros(int(1.6 * RATE))
+    t = time(0.18)
+    put(x, breath(0.18, [(0, 240), (0.18, 520 * rng.uniform(0.9, 1.1))], 0.4) * (t / 0.18) ** 2 * np.clip((0.18 - t) / 0.03, 0, 1), 0.0, 0.35)
+    put(x, thud(0.5, 62 * rng.uniform(0.94, 1.08), 0.11, 0.25, 500), 0.16, 0.8)
+    t = time(1.15)
+    flame = breath(1.15, [(0, 480), (0.12, 330), (1.15, 110)], 0.7) * (1 + 0.3 * noise(1.15, 7, 22))
+    put(x, flame * (1 - np.exp(-t / 0.04)) * np.exp(-t / 0.27) * np.clip((1.15 - t) / 0.2, 0, 1), 0.16, 0.75)
+    glow = np.zeros(int(0.9 * RATE))
+    crackle(glow, 26)
+    glow *= 0.4
+    put(x, glow * np.linspace(1, 0.15, len(glow)), 0.27, 1.1)
+    return room(x, 0.4, 0.16)
+
+
+def swell():
+    """Kleiner Gewinn: Dampf fährt in die Rohre, ein kurzes warmes Brummen."""
+    x = np.zeros(int(1.3 * RATE))
+    put(x, thud(0.4, 98, 0.07, 0.4, 700), 0.0, 0.7)
+    put(x, horn(1.2, [(98, 0.7), (147, 0.6), (196, 0.45)], 0.05, 0.28), 0.03, 0.8)
+    return room(x, 0.5, 0.2)
+
+
+def swell_big():
+    """Großer Gewinn: Der ganze Kessel stimmt ein, das Feuer brüllt."""
+    x = np.zeros(int(3.0 * RATE))
+    put(x, forge(), 0.0, 0.9)
+    put(x, horn(2.8, [(65.4, 0.7), (98, 0.8), (130.8, 0.6), (196, 0.5), (247, 0.3)], 0.12, 0.8), 0.06, 1.0)
+    t = time(2.6)
+    put(x, breath(2.6, [(0, 200), (0.5, 700), (2.6, 160)], 0.8) * np.minimum(t / 0.3, 1) * np.exp(-t / 0.8) * np.clip((2.6 - t) / 0.4, 0, 1), 0.1, 0.4)
+    crackle(x, 60)
+    return room(x, 0.8, 0.25)
 
 
 def forge():
-    """Der große Schlag: Hammer auf Kesselblech."""
-    x = np.zeros(int(1.4 * RATE))
-    put(x, iron(1.3, 92, 0.34, 2.0, 1.0, 1300, loose=3), 0.0)
+    """Der große Schlag: Hammer auf den vollen Kessel. Mehr Wucht als Klang."""
+    x = np.zeros(int(1.3 * RATE))
+    put(x, thud(1.2, 74, 0.2, 1.3, 1300, 1.2), 0.0)
+    put(x, iron(0.7, 105, 0.12, 1.0, 0.5, 700), 0.004, 0.7)
     return room(x, 0.7, 0.3)
 
 
@@ -260,9 +375,9 @@ def vent():
 
 
 def piston():
-    x = np.zeros(int(0.7 * RATE))
-    put(x, iron(0.45, 100, 0.08, 2.0, 0.7, 1000), 0.0)
-    put(x, puff(0.6, 250, 3800, 0.008, 0.12, -0.6), 0.03, 0.5)
+    x = np.zeros(int(0.8 * RATE))
+    put(x, thud(0.5, 74, 0.09, 0.7, 900, 1.3), 0.0)
+    put(x, breath(0.6, [(0, 700), (0.6, 200)], 0.7) * np.exp(-time(0.6) / 0.12) * np.clip((0.6 - time(0.6)) / 0.1, 0, 1), 0.03, 0.45)
     return x
 
 
@@ -276,18 +391,22 @@ SOUNDS = {
     # Schleifen
     "chuff": lambda: chuff_loop(8, 2.4), "chuff_slow": lambda: chuff_loop(4, 2.8), "chuff_quick": lambda: chuff_loop(12, 2.0),
     "rail_slow": lambda: rail_loop(6.0, 3, 260, 0.35), "rail_fast": lambda: rail_loop(4.8, 4, 420, 0.6), "rail_quick": lambda: rail_loop(4.2, 6, 560, 0.85),
-    "platform": platform, "reels": reels, "ball": ball,
+    "platform": platform, "reels": reels, "ball": ball, "fire": fire,
     # Lok und Zug
     "winding": winding, "pawl": pawl, "pull_away": pull_away, "loco_stop": loco_stop, "safety_valve": safety_valve, "vent": vent,
     "chime_whistle": lambda: whistle(1.7, [(392, 1.0), (494, 0.8), (587, 0.75), (784, 0.5)]),
     "whistle": lambda: whistle(0.8, [(494, 1.0), (622, 0.8), (740, 0.6)]),
     "coupling": coupling, "door_slam": door_slam, "steam_burst": lambda: puff(0.8, 350, 5000, 0.012, 0.16, -0.5),
     # Spiele und Tasten
-    "lever_throw": lambda: lever(3, 120), "lever_pull": lambda: lever(5, 150), "reel_stop": reel_stop, "piston": piston,
-    "forge": forge, "hammer": lambda: room(iron(0.6, 170, 0.13, 1.4, 0.9, 1600), 0.3, 0.15),
-    "bolt": bolt, "knock": lambda: iron(0.12, 360, 0.022, 0.6, 0.9, 1500),
-    "scrap": lambda: iron(0.14, 620, 0.03, 0.25, 0.9, 2600, loose=2),
+    "lever_throw": lambda: lever(3, 120), "lever_pull": lambda: lever(5, 150), "piston": piston,
+    "forge": forge, "hammer": lambda: room(thud(0.7, 92, 0.13, 1.2, 1100, 1.0), 0.4, 0.2),
+    "bolt": bolt, "knock": lambda: thud(0.14, 175, 0.026, 0.8, 1000, 0.5),
+    "scrap": lambda: thud(0.12, 290, 0.016, 1.2, 1500, 0.3),
     "switch": lambda: iron(0.14, 240, 0.02, 1.0, 0.9, 1500), "switch_off": lambda: iron(0.14, 190, 0.018, 1.0, 0.8, 1000),
+    # Automat: von dem, was oft kommt, je drei Fassungen
+    "slot_pull": slot_pull, "swell": swell, "swell_big": swell_big,
+    "reel_stop_1": reel_stop, "reel_stop_2": reel_stop, "reel_stop_3": reel_stop,
+    "swallow_1": swallow, "swallow_2": swallow, "swallow_3": swallow,
 }
 
 
@@ -312,4 +431,5 @@ def write(name, x):
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     for name, make in SOUNDS.items():
+        rng = np.random.default_rng(zlib.crc32(name.encode()))  # Neues ändert an den anderen nichts
         write(name, make())

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cuhk83ear4f6e"
-path="res://.godot/imported/reel_stop.wav-162f59f18ed672da57ffb828260871fb.sample"
+uid="uid://bxba7f2imhdau"
+path="res://.godot/imported/reel_stop_1.wav-dd9f0fd0f7f83fda1973884c90dca041.sample"
 
 [deps]
 
-source_file="res://app/sounds/reel_stop.wav"
-dest_files=["res://.godot/imported/reel_stop.wav-162f59f18ed672da57ffb828260871fb.sample"]
+source_file="res://app/sounds/reel_stop_1.wav"
+dest_files=["res://.godot/imported/reel_stop_1.wav-dd9f0fd0f7f83fda1973884c90dca041.sample"]
 
 [params]
 

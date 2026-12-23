@@ -15,6 +15,8 @@ const LEVER_KNOB := Vector3(0.08, 0.78, 0)
 const LEVER_REST := 0.3
 const LEVER_SWING := 0.75
 const START_GRID: Array[int] = [0, 7, 4, 1, 7, 6, 9, 7, 2, 5, 7, 3, 6, 7, 1]
+const REEL_STOPS: Array[StringName] = [&"reel_stop_1", &"reel_stop_2", &"reel_stop_3"]
+const SWALLOWS: Array[StringName] = [&"swallow_1", &"swallow_2", &"swallow_3"]
 ## Ab diesem Vielfachen des Einsatzes die große Meldung.
 const TITLES: Dictionary[int, String] = {75: "Jackpot!", 30: "Riesengewinn!", 12: "Großer Gewinn!"}
 ## Ablauf nach neuen Freispielen, in Sekunden: große Meldung, Ziehung, Glutzeichen steht.
@@ -46,6 +48,7 @@ var _smoke: Haze
 var _marquee := Label3D.new()
 var _marquee_symbols: Array[Sprite3D] = []
 var _pips := MultiMesh.new()  ## je Glutzeichen drei Lämpchen: auf so vielen Walzen liegt es schon
+var _surge := 0.0  ## Feuer schlägt hoch, wenn der Kessel eine Niete schluckt
 var _whistle := 0.0  ## Dampfstoß bei großen Gewinnen
 var _flash := OmniLight3D.new()
 var _coins := CPUParticles3D.new()
@@ -411,10 +414,14 @@ func _stoke(delta: float) -> void:
 	var goal := 1.0 if _shown_free > 0 else float(_shown_pressure) / _sim.pressure_full(simulation)
 	_heat = lerpf(_heat, goal, 1.0 - exp(-3.0 * delta))
 	var flicker := 0.85 + 0.1 * sin(_clock * 11.0) + 0.05 * sin(_clock * 23.7)
-	_needle.rotation_degrees.z = -lerpf(-GAUGE_SWING, GAUGE_SWING, _heat) + sin(_clock * 31.0) * 2.5 * _heat * _heat
-	_embers.set_shader_parameter("heat", _heat)
+	_surge = move_toward(_surge, 0.0, delta * 0.7)
+	# Der Schluck kommt an, wenn man ihn hört: kurz nach dem Stillstand.
+	var blaze := _surge * smoothstep(0.05, 0.2, _since_stop)
+	Sound.keep(&"fire", lerpf(-25.0, -15.0, _heat) + 4.0 * blaze, lerpf(0.9, 1.1, _heat))
+	_needle.rotation_degrees.z = -lerpf(-GAUGE_SWING, GAUGE_SWING, minf(_heat + 0.12 * blaze, 1.0)) + sin(_clock * 31.0) * 2.5 * _heat * _heat
+	_embers.set_shader_parameter("heat", minf(_heat + 0.45 * blaze, 1.0))
 	_embers.set_shader_parameter("clock", fposmod(_clock, 600.0))
-	_fire.light_energy = lerpf(0.7, 3.4, _heat) * flicker
+	_fire.light_energy = (lerpf(0.7, 3.4, _heat) + 3.0 * blaze) * flicker
 	_whistle = move_toward(_whistle, 0.0, delta * 0.5)
 	_steam.set_density(clampf(maxf((_heat - 0.55) * 1.6, 0.0) + 0.6 * _whistle, 0.0, 1.0))
 	_smoke.set_density(lerpf(0.4, 0.95, _heat) * lerpf(0.4, 1.0, stage.wear))
@@ -481,7 +488,7 @@ func _start_reels() -> void:
 	_grid = _sim.last_grid
 	_heard_reels = 0
 	_heard_fills = 0
-	_hear(&"lever_throw", -9.0)
+	_hear(&"slot_pull", -8.0, randf_range(0.96, 1.04))
 	_reels.spin_to(_grid)
 	_reels.clear_fill()
 	_reels.light([])
@@ -520,7 +527,7 @@ func _draw_reels() -> void:
 		stops.append(stop)
 		stopped += int(now >= stop)
 	_reels.roll(now, stops, from)
-	_hear_reels(stopped, from)
+	_hear_reels(now, stopped, from)
 	_glow_cells(stopped)
 	_tell_hope(from, stopped)
 	if now < length:
@@ -728,33 +735,41 @@ func _hear(id: StringName, db: float, pitch := 1.0) -> void:
 		Sound.play(id, db, pitch)
 
 
-## Jede Walze wird von einem Bolzen gestoppt, Fahrscheine bekommen einen Hammerschlag dazu, jeder
-## schwerer als der letzte. Wer noch hoffen darf, hört die Walzen lauter rumpeln. Keine Melodie.
-func _hear_reels(stopped: int, from: int) -> void:
+## Jede Walze schlägt satt an, Fahrscheine bekommen einen Hammerschlag dazu, jeder schwerer als der
+## letzte. Das Brummen läuft an und wird mit jeder stehenden Walze tiefer und leiser. Wer noch
+## hoffen darf, hört die letzten lauter und schneller. Keine Melodie.
+func _hear_reels(now: float, stopped: int, from: int) -> void:
 	if stopped < SlotGame.REELS:
-		Sound.keep(&"reels", -12.0 if stopped >= from else -19.0, 1.1 if stopped >= from else 1.0)
+		var hoping := stopped >= from
+		var pitch := 1.18 if hoping else (1.0 - 0.06 * stopped) * lerpf(0.55, 1.0, smoothstep(0.1, 0.7, now))
+		Sound.keep(&"reels", -10.0 if hoping else -14.0 - 1.2 * stopped, pitch)
 	while _heard_reels < stopped:
-		_hear(&"reel_stop", -7.0, randf_range(0.95, 1.05))
+		_hear(REEL_STOPS.pick_random(), -7.0 + 0.5 * _heard_reels, randf_range(0.95, 1.05))
 		if SlotGame.on_reel(_grid, _heard_reels, SlotGame.TICKET):
 			var tickets := 0
 			for reel in _heard_reels + 1:
 				tickets += int(SlotGame.on_reel(_grid, reel, SlotGame.TICKET))
-			_hear(&"hammer", -15.0 + 3.0 * tickets, randf_range(0.94, 0.98))
+			_hear(&"hammer", -12.0 + 3.0 * tickets, randf_range(0.94, 0.98))
 		_heard_reels += 1
 
 
-## Nur ein Klang je Ergebnis. Nieten bleiben still, die Knöpfe klimpern im Geldbeutel.
+## Nur ein Klang je Ergebnis, die Knöpfe klimpern im Geldbeutel. Auch eine Niete bewirkt etwas:
+## Der Kessel schluckt sie, das Feuer schlägt hoch, und je voller er ist, desto wuchtiger.
 func _hear_result(times: int) -> void:
 	if _sim.last_award > 0:
-		_hear(&"chime_whistle", -9.0, 0.94)
-		_hear(&"safety_valve", -15.0)
+		_hear(&"chime_whistle", -9.0, 0.8)
+		_hear(&"swell_big", -7.0)
 	elif times >= TITLES.keys().min():
-		_hear(&"forge", -4.0, 0.88)
-		_hear(&"vent", -8.0)
+		_hear(&"swell_big", -3.0, 0.92)
+		_hear(&"vent", -12.0, 0.8)
 	elif times >= SlotSim.BIG_WIN:
-		_hear(&"forge", -9.0)
-	elif times >= 1:
-		_hear(&"steam_burst", -14.0)
+		_hear(&"swell_big", -7.0, 1.06)
+	elif _sim.last_payout > 0:
+		_hear(&"swell", -7.0 + minf(times, 3.0), 1.0 + 0.03 * mini(times, 4))
+	else:
+		var full := 0.3 if _sim.last_free else float(_shown_pressure) / _sim.pressure_full(simulation)
+		_surge = lerpf(0.5, 1.0, full)
+		_hear(SWALLOWS.pick_random(), lerpf(-14.0, -9.0, full), lerpf(1.08, 0.88, full) * randf_range(0.97, 1.03))
 
 
 func _show_result(text: String, color := Hud.CREAM, size := 24) -> void:

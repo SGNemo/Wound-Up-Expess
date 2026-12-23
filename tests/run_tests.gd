@@ -1524,7 +1524,7 @@ func _test_offline_month_is_fast() -> void:
 ## Jeder Klang, den der Code nennt, muss in der Datei stecken, sonst bleibt er unbemerkt still.
 func _test_sounds() -> void:
 	print("Klänge")
-	for id: String in ["chuff", "rail_slow", "rail_fast", "platform", "reels", "ball"]:
+	for id: String in ["chuff", "rail_slow", "rail_fast", "platform", "reels", "ball", "fire"]:
 		_check((load(Sound.FOLDER + id + ".wav") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s läuft nicht im Kreis" % id)
 	var pattern := RegEx.create_from_string("(?:Sound\\.play|Sound\\.keep|_hear|\\bplay)\\(&\"(\\w+)\"")
 	var named := 0
@@ -1532,6 +1532,9 @@ func _test_sounds() -> void:
 		for found in pattern.search_all(FileAccess.get_file_as_string(path)):
 			named += 1
 			_check(ResourceLoader.exists(Sound.FOLDER + found.get_string(1) + ".wav"), "%s: Klang %s fehlt" % [path, found.get_string(1)])
+	var slot := load("res://modules/slot/slot_view.gd")
+	for id: StringName in slot.REEL_STOPS + slot.SWALLOWS:
+		_check(ResourceLoader.exists(Sound.FOLDER + id + ".wav"), "Klang %s fehlt" % id)
 	_check(named > 30, "Nur %d Klänge im Code gefunden" % named)
 	var sound := Sound.new(false)
 	root.add_child(sound)
