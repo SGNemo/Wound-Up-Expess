@@ -5,3 +5,4 @@
 *.res binary
 *.webp binary
 *.bin binary
+*.hdr binary

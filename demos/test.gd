@@ -12,12 +12,15 @@ func _initialize() -> void:
 		if argument.begins_with("--nur="):
 			only = argument.trim_prefix("--nur=")
 	await process_frame
-	for name_now: String in ["auswahl", "keller", "zug", "jahrmarkt", "nachtzug", "spass", "automat"]:
+	for name_now: String in ["auswahl", "keller", "zug", "jahrmarkt", "nachtzug", "spass", "automat", "figuren"]:
 		if only != "" and only != name_now:
 			continue
 		seed(7)
 		if name_now == "auswahl":
 			await _selection()
+			continue
+		if name_now == "figuren":
+			await _figures()
 			continue
 		demo = (load("res://%s.gd" % ("nachtzug" if name_now == "spass" else name_now)) as GDScript).new()
 		root.add_child(demo)
@@ -101,10 +104,10 @@ func _selection() -> void:
 	var scene: Node = (load("res://auswahl.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	await ticks(3)
-	check(scene.find_children("*", "Button", true, false).size() == 5, "Auswahl zeigt vier Karten und Beenden")
+	check(scene.find_children("*", "Button", true, false).size() == 6, "Auswahl zeigt fünf Karten und Beenden")
 	for entry: Dictionary in scene.DEMOS:
 		check(ResourceLoader.exists("res://bilder/%s.webp" % entry["id"]), "Bild für %s da" % entry["title"])
-	scene.start(scene.DEMOS[1])
+	scene.start(scene.DEMOS[2])
 	await ticks(5)
 	demo = scene.get_child(-1) as Demo
 	check(demo != null and demo.title == "Schrottzug", "Karte startet ihre Demo")
@@ -807,3 +810,80 @@ func _play_automat() -> void:
 	while game.missed == missed and demo.clock < before + 80.0:
 		await ticks(30)
 	check(game.missed > missed, "Wer nicht liefert, bekommt einen Tritt")
+
+
+## Vier Zottel in einem Zimmer: laufen, umfallen, aufstehen, und keiner geht dabei kaputt.
+func _figures() -> void:
+	var room := Zimmer.new()
+	root.add_child(room)
+	await ticks(5)
+	room.set_process(false)
+	var step := func(count: int, think := false) -> void:
+		for i in count:
+			if think:
+				for one in room.all:
+					if one != room.me:
+						room.minds[one].think(1.0 / 60, room.all, Vector3.INF)
+			for one in room.all:
+				one.advance(1.0 / 60)
+			Puppe.mingle(room.all)
+			for one in room.all:
+				room._wall(one)
+	for i in room.all.size():
+		room.choose(i)
+		var me := room.me
+		me.place(Vector3(0, 0, -3), 0.0)
+		for one in room.all:
+			one.wish = Vector3.ZERO
+			if one != me:
+				one.place(Vector3(-6 + room.all.find(one) * 1.4, 0, 4), 0.0)
+		me.wish = Vector3(0, 0, 1)
+		step.call(90)
+		check(me.pos.z > -2.4 and me.state == Puppe.State.UP, "%s geht %.1f m weit" % [me.kind, me.pos.z + 3.0])
+		me.wish = Vector3.ZERO
+		step.call(60)
+		me.fall()
+		step.call(55)
+		check(me.points[Puppe.HEAD].y < me.joints["head"].y * 0.75, "%s liegt (Kopf auf %.2f von %.2f m)" % [me.kind, me.points[Puppe.HEAD].y, me.joints["head"].y])
+		step.call(420)
+		check(me.state == Puppe.State.UP and absf(me.points[Puppe.HEAD].y - me.joints["head"].y) < 0.25, "%s steht wieder" % me.kind)
+		me.place(Vector3(0, 0, Raum.WIDE - 3.0), 0.0)
+		for one in room.all:
+			if one != me:
+				one.place(Vector3(-4 + room.all.find(one) * 1.4, 0, -4), 0.0)
+		me.wish = Vector3(0, 0, 2)
+		var fell := false
+		for k in 150:
+			step.call(1)
+			fell = fell or me.state == Puppe.State.DOWN
+		check(fell, "%s rennt gegen die Wand und liegt" % me.kind)
+		me.wish = Vector3.ZERO
+	# Schrank schubst Kugel: die fliegt. Kugel schubst Schrank: die fliegt auch.
+	for i: int in [3, 1]:
+		room.choose(i)
+		var hit := room.all[4 - i]
+		for one in room.all:
+			one.place(Vector3(-4 + room.all.find(one) * 1.4, 0, -4), 0.0)
+		room.me.place(Vector3.ZERO, 0.0)
+		hit.place(Vector3(0, 0, 1.0), PI)
+		step.call(5)
+		check(room.before_me() == hit, "%s hat %s vor sich" % [room.me.kind, hit.kind])
+		room.shove()
+		for k in 60:
+			room._reach(1.0 / 60)
+			step.call(1)
+		check(room.all[1].state != Puppe.State.UP and room.all[3].state == Puppe.State.UP, "Nach dem Schubs liegt die Kugel, der Schrank steht")
+	var acts: Dictionary[StringName, bool] = {}
+	var far := 0.0
+	room.choose(0)
+	for k in 90:
+		step.call(20, true)
+		for one in room.all:
+			acts[room.minds[one].what] = true
+			for point in one.points:
+				far = maxf(far, point.length() if point.is_finite() else INF)
+	check(acts.size() >= 4 and far < Raum.WIDE + 2.5, "Eine halbe Minute Launen: %s, keiner entkommt (%.1f m)" % [acts.keys(), far])
+	room.voice.hear(PackedVector2Array([Vector2(0.001, 0), Vector2(-0.001, 0)]), 0.1)
+	check(room.voice.hear(PackedVector2Array([Vector2(0.2, 0), Vector2(-0.2, 0)]), 0.1) > 0.8, "Laute Stimme macht den Mund auf")
+	room.queue_free()
+	await ticks(3)
